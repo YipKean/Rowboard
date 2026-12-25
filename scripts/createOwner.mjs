@@ -8,6 +8,9 @@ import { createInterface } from "node:readline/promises";
 import { createOwner, openAccountDb, resetOwnerPassword } from "../src/server/accounts/accountDb.mjs";
 import { keepsInDatabase, resolveDataDir } from "../src/server/dataDir.mjs";
 
+// A hosted database that sleeps when unused can take a while to wake up.
+const CONNECT_MILLIS = 30_000;
+
 function _fail( message ) {
 	console.error( message );
 	process.exit( 1 );
@@ -97,7 +100,8 @@ async function _openPostgres() {
 		import( "../src/server/workspacePg.mjs" ),
 	] );
 	async function save( username, password, reset ) {
-		const connection = openPostgres( url );
+		console.log( "Connecting to the database..." );
+		const connection = openPostgres( url, CONNECT_MILLIS );
 		const change     = reset ? accounts.resetOwnerPassword : accounts.createOwner;
 		return change( workspacePg( connection ), username, password ).finally( () => connection.close() );
 	}

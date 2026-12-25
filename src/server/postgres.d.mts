@@ -7,4 +7,4 @@ export type Postgres = {
 	transaction<T>( work: ( query: Query ) => Promise<T> ): Promise<T>;
 };
 
-export function openPostgres( url: string ): Postgres & { close(): Promise<void> };
+export function openPostgres( url: string, connectMillis?: number ): Postgres & { close(): Promise<void> };

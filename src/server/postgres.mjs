@@ -3,13 +3,13 @@ import pg from "pg";
 
 function _ignore() {}
 
-/** A small pool for the PostgreSQL database at `url`. It connects on first use. */
-export function openPostgres( url ) {
+/** A small pool for the PostgreSQL database at `url`. It connects on first use, within `connectMillis`. */
+export function openPostgres( url, connectMillis = 8000 ) {
 	const pool = new pg.Pool( {
 		connectionString: url,
 		max: 3,
 		idleTimeoutMillis: 5000,
-		connectionTimeoutMillis: 8000,
+		connectionTimeoutMillis: connectMillis,
 		query_timeout: 8000,
 	} );
 	// Without a listener, a connection the database closes while idle would end the process.
