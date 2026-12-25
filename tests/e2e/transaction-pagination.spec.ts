@@ -1103,6 +1103,8 @@ test( "the current-page pill settles on the current page, and lands at once with
 
 	await page.emulateMedia( { reducedMotion: "reduce" } );
 	await numberButton( page, total ).click();
+	// The pill's new place is written on the next frame, before it is painted.
+	await page.evaluate( () => new Promise( requestAnimationFrame ) );
 	expectSameRect( await rectOf( pill ), await rectOf( current ), "pill" );
 	// The pill's accent copy of the number sits exactly over the real one.
 	expectSameRect(
