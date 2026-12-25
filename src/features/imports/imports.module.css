@@ -1,0 +1,165 @@
+.importPanel {
+	display: grid;
+	gap: 12px;
+	padding-top: 16px;
+	border-top: 1px solid var(--line);
+}
+.importPanel h3,
+.importPanel p {
+	margin: 0;
+}
+.importPanel h3 {
+	font-size: 15px;
+}
+.importPanel > p {
+	color: var(--muted);
+	font-size: 12px;
+}
+.fileLabel,
+.datasetLabel {
+	display: grid;
+	gap: 6px;
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 600;
+}
+.fileLabel input {
+	width: 100%;
+	min-height: 44px;
+	padding: 8px;
+	border: 1px solid var(--control-border);
+	border-radius: 12px;
+	background: #fff;
+	color: var(--ink);
+}
+.fileLabel input:focus-visible,
+.datasetLabel input:focus-visible,
+.visibleField input:focus-visible {
+	outline: 3px solid rgb(101 70 215 / 40%);
+	outline-offset: 2px;
+}
+.preview {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+}
+.datasetLabel input {
+	width: 100%;
+	min-height: 44px;
+	padding: 8px 12px;
+	border: 1px solid var(--control-border);
+	border-radius: 12px;
+}
+.count {
+	color: var(--ink) !important;
+	font-weight: 600;
+}
+.fieldList {
+	display: grid;
+	gap: 10px;
+}
+.fieldSettings {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(180px, 1fr);
+	align-items: center;
+	gap: 12px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--line);
+}
+.visibleField {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	min-height: 44px;
+	color: var(--ink);
+	font-size: 13px;
+}
+.visibleField input {
+	width: 18px;
+	height: 18px;
+	accent-color: var(--accent);
+}
+.previewTableWrap {
+	max-width: 100%;
+	overflow: auto;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+}
+.previewTable {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 12px;
+}
+.previewTable caption {
+	padding: 10px 12px;
+	text-align: left;
+	color: var(--muted);
+}
+.previewTable th,
+.previewTable td {
+	max-width: 260px;
+	padding: 8px 10px;
+	border-top: 1px solid var(--line);
+	text-align: left;
+	vertical-align: top;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+.previewTable th {
+	background: #fbfaff;
+	font-weight: 600;
+}
+.endAction {
+	justify-self: end;
+}
+.startAction {
+	justify-self: start;
+}
+.impactReview {
+	display: grid;
+	gap: 10px;
+	min-width: 0;
+	padding-top: 14px;
+	border-top: 1px solid var(--line);
+}
+.impactReview h4,
+.impactReview p,
+.impactReview ul {
+	margin: 0;
+}
+.impactReview h4 {
+	font-size: 14px;
+}
+.impactReview ul {
+	padding-inline-start: 20px;
+	color: var(--muted);
+	font-size: 12px;
+}
+.impactField {
+	display: grid;
+	gap: 6px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--line);
+}
+.impactReferences {
+	padding-inline-start: 20px !important;
+}
+.impactActions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+}
+.error {
+	padding: 10px 12px;
+	border: 1px solid #eab4ba;
+	border-radius: 10px;
+	background: #fff7f8;
+	color: #8f2432 !important;
+}
+@media (max-width: 560px) {
+	.fieldSettings {
+		grid-template-columns: 1fr;
+		gap: 4px;
+	}
+}

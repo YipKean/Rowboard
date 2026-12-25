@@ -1,0 +1,273 @@
+# Rowboard
+
+A self-hosted dashboard for reviewing and charting your own data. Import a JSON or SQLite file, or connect a live HTTP source, then build views with tables and charts, add your own review fields, and let keyword rules suggest values.
+
+Built with Next.js 16, React 19 and TypeScript. It runs on your own machine or on Vercel, and your data stays in your browser, on your server or in your own database.
+
+![Dashboard with tables and a chart](docs/screenshots/dashboard.png)
+
+<img src="docs/screenshots/mobile.png" alt="The same view on a phone, with records as cards" width="280">
+
+All records in the screenshots are made up.
+
+## Features
+
+- **Views:** save named views, each with its own tables and charts. Drag to reorder, pin the ones you use most, and set fields, widths and filters per table.
+- **Imports:** preview a JSON array or a table from a SQLite file, confirm the field types, and add it as a table. Replace a snapshot later and your notes follow the matching records.
+- **Review fields:** add your own fields next to the source data without changing it.
+- **Smart Lookup:** keyword rules suggest a value for each record, such as a category from a merchant name. You confirm or change it. No AI service is involved.
+- **Charts:** count, sum or average by any field, filter, and open the records behind a bar or point.
+- **Live sources:** read one or more paginated HTTP APIs side by side, or receive phone notifications directly with the optional built-in receiver. Read tokens are kept in browser memory only.
+- **Works offline:** the production build reopens saved views and imported data without a connection.
+- **Accounts:** one owner, plus editors and viewers, sharing a workspace on your server.
+- **Phone layout:** tables become record cards on small screens.
+
+## Quick start
+
+You need [Node.js 24](https://nodejs.org/). Clone or download this repository, then in its folder:
+
+```sh
+npm ci
+```
+
+Create a file named `.env.local` with this line. It keeps everything in your browser, so you don't need an account:
+
+```sh
+DATA_DIR=off
+```
+
+Then start it and open http://localhost:3001:
+
+```sh
+npm run dev
+```
+
+The dashboard opens with made-up field notes. To try your own data, choose **Add table**, then **Choose JSON or SQLite file**. [`sample/test-json/test.json`](sample/test-json/test.json) is a small file to start with.
+
+To open it on a phone on the same Wi-Fi, scan the QR code printed in the terminal.
+
+### Try it with a live source
+
+This starts a mock API with 60 made-up receipts, and a second dashboard connected to it on http://localhost:3003:
+
+```sh
+npm run build
+node scripts/mockLiveSource.mjs
+```
+
+On a live table, choose **Connect live source** and enter `mock-read-token`.
+
+## Run it with Docker
+
+Docker keeps views, review data, accounts and imports on the server, so all your devices share them.
+
+1. Copy `env.compose.example` to `.env`. Set `RECEIVER_URL` to your live source, or leave the example value if you only use imports.
+2. Start it: `docker compose up --build -d`
+3. Create the owner account: `docker compose exec dashboard node scripts/createOwner.mjs`
+4. Open http://localhost:3001 and choose **Sign in**.
+
+By default only the computer running it can open the dashboard. To let other devices on your network in, set `DASHBOARD_HOST=0.0.0.0` in `.env`. Plain HTTP sends passwords unencrypted, so put HTTPS in front of it on any network you don't trust.
+
+If it runs behind a proxy that sets the visitor's address in a header, name that header in `CLIENT_IP_HEADER` so the sign-in limits count each visitor separately. Leave it empty otherwise.
+
+### Roles
+
+| Role | Can do |
+| --- | --- |
+| Owner | Everything an editor can, plus manage accounts and shared imports |
+| Editor | Save views, review fields and values for everyone |
+| Viewer | Open, filter and sort. Their review edits stay in their own browser |
+
+The owner adds people under **Accounts**. If the owner forgets the password, run the `createOwner.mjs` command again with `--reset`.
+
+To use accounts without Docker, remove `DATA_DIR=off` from `.env.local` and run `node scripts/createOwner.mjs`. Data is then kept in `data/`.
+
+## Host it on Vercel
+
+One Vercel project can both receive your phone's notifications and show them, so no computer at home has to stay on. Notifications are kept in a PostgreSQL database, such as one from [Neon](https://neon.com). Views, review data and imports stay in your browser there, because Vercel doesn't keep files.
+
+1. Import this repository as a new Vercel project.
+2. Give it a PostgreSQL database. If you connect Neon from the project's **Storage** tab, choose Production only and keep the default password login. It then adds `DATABASE_URL` for you. With any other database, copy its connection string.
+3. Make two tokens. They work like passwords that you choose yourself, so keep them private. In a terminal on your computer, run this twice and save both results:
+
+   ```sh
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+
+4. Add these environment variables for **Production** only, then deploy again:
+
+   | Variable | Value |
+   | --- | --- |
+   | `DATA_DIR` | `off` |
+   | `DATABASE_URL` | The connection string, unless Neon already added it |
+   | `WEBHOOK_BEARER_TOKEN` | The first token, for the phone |
+   | `DASHBOARD_BEARER_TOKEN` | The second token, for reading |
+
+5. In the [NotificationForwarder](https://github.com/YipKean/NotificationForwarder) app, set **Webhook URL** to `https://<your project>.vercel.app/api/webhook` and **Bearer token** to the first token. Use your project's main address, not the longer address of a single deployment. Vercel asks for a login there, so notifications sent to it are lost.
+6. Open the dashboard, choose **Connect live source** and enter the second token.
+
+To add another phone, see [Several phones on one server](#several-phones-on-one-server).
+
+The table is created on the first request. One-time codes, sign-in alerts and approval requests are refused, and the phone's device ID is not stored. Everything else the app sends stays in the database until you delete it, so choose carefully which apps to forward.
+
+Amount, Direction and Merchant are filled in for the banks under [Bank rules](#bank-rules).
+
+For a public demo, set only `DATA_DIR=off`. Visitors then see the made-up field notes, and anything they import stays in their own browser.
+
+## Settings
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `RECEIVER_URL` | Origin of the live source, with no path or credentials | `http://127.0.0.1:3000` |
+| `LIVE_SOURCES` | [More live sources](#more-than-one-live-source), or [more phones on this server](#several-phones-on-one-server), as a JSON list | none |
+| `WEBHOOK_BEARER_TOKEN` | Turns on the built-in receiver, which replaces `RECEIVER_URL`. The phone sends this token | off |
+| `DASHBOARD_BEARER_TOKEN` | Read token for the built-in receiver. Both tokens need 32 characters or more and must differ | none |
+| `DATABASE_URL` | PostgreSQL database for the built-in receiver | none |
+| `NOTIFICATION_RULES` | [Bank rules](#bank-rules) for the built-in receiver: `on`, `off`, or the names to use, such as `tng,mae` | `on` |
+| `DATA_DIR` | Folder for server data, or `off` to keep everything in the browser | `data` |
+| `DEV_ALLOWED_ORIGINS` | Extra hostnames allowed to use the development server | none |
+| `DASHBOARD_HOST`, `DASHBOARD_PORT` | Address and port Docker publishes | `127.0.0.1`, `3001` |
+| `CLIENT_IP_HEADER` | Trusted proxy header with the visitor's address | none |
+
+## Connect a live source
+
+With the built-in receiver on, this is already done: see [Host it on Vercel](#host-it-on-vercel).
+
+[NotificationForwarder](https://github.com/YipKean/NotificationForwarder) also has its own receiver, which you can run on your computer instead. Its Android app sends chosen phone notifications there. Set `RECEIVER_URL` to that receiver's address, then choose **Connect live source** and enter its `DASHBOARD_BEARER_TOKEN`.
+
+Any other service works too, if it answers these requests with an `Authorization: Bearer <token>` header:
+
+| Request | Response |
+| --- | --- |
+| `GET /api/notifications?limit=&before=&packageName=` | `{ "items": [ … ], "nextCursor": "…" or null }`, newest first, up to 100 items |
+| `GET /api/notifications/<receiptId>` | One item |
+| `GET /api/notification-apps` | `{ "items": [ { "packageName": "…", "appName": "…" } ] }` |
+
+Each item needs a `receiptId` in lowercase UUID format. The dashboard recognises `receivedAt`, `appName`, `title`, `text` and a few others, and offers any other field it finds as a column. [`scripts/mockLiveSource.mjs`](scripts/mockLiveSource.mjs) is a complete example.
+
+### More than one live source
+
+`RECEIVER_URL`, or the built-in receiver when it is on, is the first live source. List more in `LIVE_SOURCES` and restart the dashboard:
+
+```text
+LIVE_SOURCES='[{"id":"shop","label":"Shop phone","url":"https://shop.example.com"}]'
+```
+
+On Vercel, paste only the part between the single quotes, then deploy again.
+
+Reload the page and choose **Add table**. Each source is listed there under its label, and one view can show several. Each table's **Connect live source** asks for that source's own read token.
+
+- Each of these is a server that answers the requests above, with its own address and read token. Don't add its token here: you enter it in the browser.
+- `id` takes lowercase letters, digits and dashes, up to 40 characters. Keep it for good, because saved views and review data are stored under it. You can change `label` at any time.
+- `url` takes a scheme, a host and a port, with no path. Use `https` for anything outside your computer or private network, because the token travels with every read.
+- If you remove a source, views with its tables are hidden and stay saved. They return when you add the source again under the same `id`.
+- A source that does not show up was left out because of a mistake in its entry. The server log says which one and why.
+
+With accounts on, only signed-in members see the names. With `DATA_DIR=off`, anyone who can open the dashboard sees them, but still needs a token to read records.
+
+#### Several phones on one server
+
+The built-in receiver can keep several phones apart, so they can all use one address and one database. Give each extra phone an entry with two tokens instead of a `url`:
+
+```text
+LIVE_SOURCES='[{"id":"shop","label":"Shop phone","uploadToken":"<token 3>","readToken":"<token 4>"}]'
+```
+
+Make the tokens as in [Host it on Vercel](#host-it-on-vercel). Enter the `uploadToken` in that phone's app with the same **Webhook URL**, and the `readToken` under **Connect live source** for that table. Each table shows only what its own phone sent, and another source's token is refused.
+
+- Every token needs 32 characters or more and must differ from all the others. Otherwise the receiver refuses everything until you fix it. Phones keep their messages meanwhile and send them again.
+- This setting now holds secrets, so treat it like the other tokens.
+- Notifications belong to the `id`, so you can replace a leaked token without losing them. Change it in the phone app at the same time, because messages sent with an old token are refused and not sent again.
+- Before you remove a source, stop its phone, for the same reason.
+
+## Bank rules
+
+The built-in receiver reads the amount, direction and merchant out of messages whose wording it knows. It never guesses: a message with an amount that no rule recognises gets the kind `needs_review`, which you can show as a column.
+
+| Name | Messages from |
+| --- | --- |
+| `mae` | MAE by Maybank |
+| `ryt` | Ryt Bank |
+| `tng` | Touch 'n Go eWallet |
+
+`NOTIFICATION_RULES` turns them on or off. Rules run when notifications are read, so a change also applies to the ones already stored. On Vercel, redeploy after changing the setting.
+
+### Add your bank
+
+Each bank is one file in [`src/server/notifications/rules`](src/server/notifications/rules).
+
+1. Copy `tng.ts`, name it after your bank, and set its `currency` and `symbol`.
+2. Write a rule for each message, using real wording with made-up names and numbers:
+
+   ```ts
+   {
+   	id: "paid",
+   	pattern: String.raw`^You have paid {amount} to {merchant}$`,
+   	direction: "debit",
+   	examples: [ { message: "You have paid RM1.00 to Test Shop", amount: "1.00", merchant: "Test Shop" } ],
+   }
+   ```
+
+3. Add the file to the list in `index.ts`, and to the table above.
+4. Run `npm test`. It checks every example, and that no bank's rules read another bank's messages differently.
+
+[`contract.ts`](src/server/notifications/rules/contract.ts) explains each field and placeholder. Amounts need the symbol in front, commas between thousands and a dot before the cents.
+
+## Back up and restore
+
+The backup script copies the data folder while the dashboard runs, and checks the copy. With Docker, in PowerShell:
+
+```powershell
+docker compose run --rm -v "${PWD}\backups:/backups" dashboard node scripts/backupData.mjs "/backups/2026-01-31"
+```
+
+Without Docker:
+
+```sh
+node scripts/backupData.mjs backups/2026-01-31
+```
+
+To restore, stop the dashboard first, then run the same command with `--restore` before the backup folder. The files it replaces are kept in a `.rollback-…` folder, and everyone has to sign in again.
+
+Backups contain password hashes, so keep them private.
+
+## How it is built
+
+```text
+src/app          Pages and API routes
+src/features     Dashboard, imports, live source and demo data. Features don't import each other
+src/components   Shared interface parts
+src/lib          Shared rules with no knowledge of any feature: charts, filters, review fields
+src/server       Accounts, sessions and storage. Never sent to the browser
+tests/unit       Unit tests, in one folder per module
+tests/e2e        Browser tests
+```
+
+`npm run lint` fails if code crosses these boundaries, or if a test file is outside these two test folders. Charts are drawn as SVG without a chart library, and server data uses JSON files and Node's built-in SQLite.
+
+`/prototypes/transaction-review` and `/prototypes/daily-review` are the design prototypes the dashboard grew from. They use made-up data.
+
+## Checks
+
+```sh
+npm run lint
+npm run format:check
+npm test
+npm run build
+npm run typecheck
+npx playwright install chromium
+npm run test:e2e
+```
+
+`node scripts/composeSmoke.mjs` builds and checks the Docker image.
+
+## Limits
+
+- An import can have up to 1,000 records and 16 MB. Larger files are refused, never cut short.
+- SQLite files are read as snapshots. There is no live database connection and no custom SQL.
+- Each installation has one shared workspace and one owner.
+- Members can't change their own password yet. The owner resets it.
+
+## License
+
+[MIT](LICENSE)

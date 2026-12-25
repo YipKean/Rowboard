@@ -1,0 +1,152 @@
+.pager {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 14px 20px;
+}
+.step:first-child {
+	grid-column: 1;
+	justify-self: start;
+}
+.step:last-of-type {
+	grid-column: 3;
+	justify-self: end;
+}
+/* Fills the space between Previous and Next; Pager.tsx lists as many pages
+   as fit and centres them. */
+.track {
+	grid-column: 2;
+	grid-row: 1;
+	min-width: 0;
+	position: relative;
+	isolation: isolate;
+}
+/* The current page's pill sits over the list and shows its own copy of the
+   numbers in the accent ink. Pager.tsx springs its edges between slots. */
+.pill {
+	position: absolute;
+	left: 0;
+	z-index: 1;
+	overflow: hidden;
+	border: 1px solid #cfc6eb;
+	border-radius: 12px;
+	background: #eae5ff;
+	pointer-events: none;
+	will-change: transform, width;
+}
+/* Same geometry as .pages, so each copy sits over its number. */
+.pillPages {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 4px;
+}
+.pillPages > span {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	min-height: 44px;
+	color: var(--accent, #6546d7);
+	font-weight: 600;
+	line-height: 1.25;
+	font-variant-numeric: tabular-nums;
+}
+.pages {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.pages > li {
+	flex: none;
+	width: 44px;
+}
+.gap {
+	color: var(--muted, #626780);
+	text-align: center;
+}
+.number {
+	width: 100%;
+	min-width: 0;
+	padding-inline: 0;
+	font-variant-numeric: tabular-nums;
+}
+.step[aria-disabled="true"] {
+	--button-border: var(--line, #e3e3ef);
+	--button-fill: #f6f5fa;
+	--button-ink: var(--muted, #626780);
+	--button-hover: #f6f5fa;
+	cursor: not-allowed;
+}
+/* The current page opens in place as a field: type a page, Enter jumps. */
+.number[aria-current="page"] {
+	cursor: text;
+}
+.pages > li[data-editing] {
+	position: relative;
+	z-index: 2;
+}
+/* Specific enough to beat a page's general input styles. */
+.pages > li > input.edit {
+	display: block;
+	width: 100%;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: 12px;
+	background: transparent;
+	color: var(--accent, #6546d7);
+	font: inherit;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+	appearance: none;
+}
+.pages > li > input.edit:focus-visible {
+	outline: 3px solid var(--accent, #6546d7);
+	outline-offset: 2px;
+}
+.count {
+	display: none;
+	color: var(--muted, #626780);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.visuallyHidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+@media (max-width: 700px) {
+	.pager {
+		padding: 4px 10px 14px;
+	}
+	/* Only the current page, editable, with the page count beside it. */
+	.track {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+	}
+	.pages > li:not([data-current]),
+	.pillPages > span:not([data-current]) {
+		display: none;
+	}
+	.count {
+		display: block;
+	}
+}

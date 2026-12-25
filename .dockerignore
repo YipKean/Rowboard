@@ -1,0 +1,11 @@
+node_modules
+.next
+.env*
+*.sqlite*
+*.db*
+data
+backups
+test-results
+playwright-report
+*.tsbuildinfo
+.git

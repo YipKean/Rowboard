@@ -1,0 +1,798 @@
+.pickerRoot {
+	position: relative;
+	z-index: 4;
+	margin-bottom: 16px;
+}
+
+.activeRow {
+	display: flex;
+	align-items: stretch;
+	gap: 12px;
+}
+
+.activeCard {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	width: 100%;
+	min-height: 68px;
+	padding: 12px 16px;
+	border: 1px solid #e1dcf1;
+	border-radius: 16px;
+	background: #fff;
+	color: #28233b;
+	text-align: left;
+	box-shadow: 0 2px 8px rgb(55 39 100 / 4%);
+	cursor: pointer;
+}
+
+.activeCard:hover {
+	border-color: #c4b6ee;
+	background: #fdfcff;
+}
+
+.activeCard:focus-visible,
+.shortcutSelect:focus-visible,
+.shortcutHandle:focus-visible,
+.moreButton:focus-visible,
+.pickerClose:focus-visible,
+.pickerSearch:focus-visible,
+.rowMain:focus-visible,
+.pinButton:focus-visible,
+.moveButton:focus-visible,
+.dragHandle:focus-visible {
+	outline: 3px solid #c9bafa;
+	outline-offset: 2px;
+}
+
+.documentIcon {
+	display: grid;
+	place-items: center;
+	flex: 0 0 40px;
+	width: 40px;
+	height: 40px;
+	border-radius: 12px;
+	background: #efeaff;
+	color: #6546d7;
+}
+
+.documentIcon svg,
+.chevron,
+.starIcon {
+	width: 18px;
+	height: 18px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.7;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.activeText {
+	display: grid;
+	min-width: 0;
+	gap: 4px;
+}
+
+.activeText strong {
+	overflow: hidden;
+	font-size: 15px;
+	font-weight: 700;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.activeText span {
+	color: #706884;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.activeCard > .chevron {
+	flex: none;
+	margin-left: auto;
+	color: #74698c;
+	transition: transform 180ms ease;
+}
+
+.activeCard[aria-expanded="true"] > .chevron {
+	transform: rotate(180deg);
+}
+
+.shortcutRow {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	min-height: 46px;
+	margin-top: 10px;
+	overflow: hidden;
+}
+
+.shortcutItem {
+	display: inline-flex;
+	align-items: stretch;
+	flex: 0 0 auto;
+	min-width: 0;
+	border: 1px solid #ded8ee;
+	border-radius: 999px;
+	background: #fff;
+	color: #51456e;
+}
+
+.shortcutSelect {
+	display: inline-flex;
+	align-items: center;
+	min-width: 0;
+	gap: 7px;
+	min-height: 44px;
+	padding: 6px 4px 6px 12px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.shortcutSelect span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.shortcutSelect .starIcon {
+	flex: 0 0 15px;
+	width: 15px;
+	height: 15px;
+	color: #8068dc;
+}
+
+.shortcutCount {
+	color: #817893;
+	font-variant-numeric: tabular-nums;
+}
+
+.shortcutHandle {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	min-height: 44px;
+	padding: 0 8px 0 2px;
+	border: 0;
+	background: transparent;
+	color: #a39ab8;
+	cursor: grab;
+	touch-action: none;
+}
+
+.shortcutHandle:active,
+.dragHandle:active {
+	cursor: grabbing;
+}
+
+.handleDots {
+	width: 12px;
+	height: 18px;
+	background-image: radial-gradient(circle, currentColor 1.2px, transparent 1.4px);
+	background-position: 0 1px;
+	background-size: 6px 6px;
+}
+
+.moreButton {
+	display: inline-flex;
+	align-items: center;
+	flex: 0 0 auto;
+	min-height: 44px;
+	padding: 6px 13px;
+	border: 1px solid #d7d0e8;
+	border-radius: 999px;
+	background: #f6f3ff;
+	color: #6546d7;
+	cursor: pointer;
+	font-size: 12px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.measureStrip {
+	position: absolute;
+	left: 0;
+	top: 0;
+	display: flex;
+	gap: 8px;
+	width: 100%;
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+	pointer-events: none;
+}
+
+.measureMore {
+	position: absolute;
+	left: 0;
+	top: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.pickerPopover,
+.pickerDialog {
+	width: min(620px, calc(100vw - 32px));
+	max-height: min(640px, calc(100dvh - 32px));
+	padding: 0;
+	border: 1px solid #ddd6ef;
+	border-radius: 20px;
+	background: #fff;
+	color: #28233b;
+	box-shadow: 0 18px 48px rgb(54 39 97 / 18%);
+}
+
+.pickerPopover {
+	position: fixed;
+	top: calc(100% + 10px);
+	left: 0;
+	width: min(900px, calc(100vw - 24px));
+	overflow: hidden;
+	transform-origin: var(--picker-transform-origin, top left);
+	--picker-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	clip-path: inset(0);
+	opacity: 1;
+	transform: translateY(0) scale(1);
+	transition:
+		clip-path 200ms var(--picker-ease-out),
+		opacity 200ms var(--picker-ease-out),
+		transform 200ms var(--picker-ease-out);
+}
+
+.pickerPopover[data-state="closing"] {
+	clip-path: inset(0 0 100% 0);
+	opacity: 0;
+	transform: translateY(-5px) scale(0.99);
+	pointer-events: none;
+	transition-duration: 150ms;
+}
+
+.pickerPopover[data-state="open"] .pickerRow {
+	animation: pickerRowEnter 135ms var(--picker-ease-out) backwards;
+	animation-delay: calc(var(--picker-stagger-index, 0) * 18ms);
+}
+
+@starting-style {
+	.pickerPopover[data-state="open"] {
+		clip-path: inset(0 0 100% 0);
+		opacity: 0;
+		transform: translateY(-7px) scale(0.99);
+	}
+}
+
+.pickerDialog {
+	overflow: clip;
+	position: fixed;
+	inset: 0 0 auto;
+	width: 100%;
+	max-width: none;
+	height: var(--picker-viewport-height, 100dvh);
+	max-height: none;
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.pickerDialog::backdrop {
+	background: transparent;
+}
+
+.sheetBackdrop {
+	position: absolute;
+	inset: 0;
+	background: rgb(31 24 55 / 30%);
+	opacity: 0;
+}
+
+.sheetSurface[data-motion="enter"] {
+	transition: transform var(--sheet-enter);
+}
+
+.sheetSurface[data-motion="exit"] {
+	transition: transform var(--sheet-exit);
+}
+
+/* A released sheet is already moving, so it only slows down. */
+.sheetSurface[data-motion="release"] {
+	transition: transform 280ms var(--ease-out);
+}
+
+.sheetBackdrop[data-motion="enter"] {
+	transition: opacity var(--sheet-enter);
+}
+
+.sheetBackdrop[data-motion="exit"],
+.sheetBackdrop[data-motion="release"] {
+	transition: opacity var(--sheet-exit);
+}
+
+.sheetSurface {
+	position: absolute;
+	inset: auto 0 -32px;
+	height: calc(var(--sheet-height, 92dvh) + 32px);
+	overflow: hidden;
+	border-radius: 24px 24px 0 0;
+	background: #fff;
+	box-shadow: 0 18px 48px rgb(54 39 97 / 18%);
+	will-change: transform;
+}
+
+.pickerRoot .sheetHandle {
+	display: grid;
+	place-items: center;
+	width: 100%;
+	height: 40px;
+	min-height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: 24px 24px 0 0;
+	background: transparent;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+
+.sheetHandle:active {
+	cursor: grabbing;
+}
+
+.pickerRoot .sheetHandle:hover,
+.pickerRoot .sheetHandle:active {
+	background: transparent;
+}
+.sheetHandle:focus-visible {
+	outline: 3px solid #c9bafa;
+	outline-offset: -4px;
+}
+.sheetHandle span {
+	width: 40px;
+	height: 5px;
+	border-radius: 999px;
+	background: #c6bed7;
+}
+.sheetContent {
+	overflow: hidden;
+}
+.sheetContent .pickerPanel {
+	height: 100%;
+	max-height: 100%;
+}
+
+.overlayHost {
+	position: fixed;
+	inset: 0;
+	overflow: visible;
+	pointer-events: none;
+	z-index: 2;
+}
+
+.pickerPanel {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	max-height: inherit;
+	overflow: hidden;
+}
+
+.pickerHeader {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 20px 20px 12px;
+}
+
+.pickerHeader h2 {
+	margin: 0;
+	font-size: 18px;
+	letter-spacing: -0.2px;
+}
+
+.pickerHeader p {
+	margin: 4px 0 0;
+	color: #756b89;
+	font-size: 12px;
+}
+
+.pickerClose {
+	display: grid;
+	place-items: center;
+	flex: 0 0 40px;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: 12px;
+	background: #f5f2fb;
+	color: #615676;
+	cursor: pointer;
+	font-size: 22px;
+	line-height: 1;
+}
+
+.pickerSearchWrap {
+	padding: 0 20px 14px;
+}
+
+.pickerSearch {
+	width: 100%;
+	min-height: 44px;
+	padding: 10px 13px;
+	border: 1px solid #d8d1e8;
+	border-radius: 12px;
+	background: #faf9fd;
+	color: #28233b;
+	font: inherit;
+}
+
+.pickerSearch::placeholder {
+	color: #958ba7;
+}
+
+.pickerList {
+	min-height: 0;
+	padding: 0 12px 16px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.desktopColumns {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: start;
+	gap: 16px;
+}
+
+.desktopColumn {
+	min-width: 0;
+}
+
+.pickerSection + .pickerSection {
+	margin-top: 10px;
+}
+
+.sectionLabel {
+	padding: 8px 8px 6px;
+	color: #817792;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.pickerRow {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px;
+	min-height: 60px;
+	padding: 6px 8px;
+	border-radius: 12px;
+}
+
+.pickerRow[data-dragging="true"],
+.shortcutItem[data-dragging="true"] {
+	opacity: 0.32;
+}
+
+.dragPreview {
+	border-color: #c9bafa;
+	background: #fff;
+	box-shadow: 0 10px 28px rgb(54 39 97 / 22%);
+	opacity: 1;
+	transform: scale(1.015);
+}
+
+.pickerRow.dragPreview {
+	width: 100%;
+}
+
+@media (min-width: 701px) {
+	.pickerRow.dragPreview {
+		width: calc((min(900px, 100vw - 24px) - 42px) / 2);
+	}
+}
+
+.dragPreview .dragHandle,
+.dragPreview .shortcutHandle {
+	cursor: grabbing;
+}
+
+.pickerRow:hover,
+.pickerRow[data-selected="true"] {
+	background: #f8f5ff;
+}
+
+.rowMain {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	gap: 10px;
+	min-height: 44px;
+	padding: 6px 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.rowCheck {
+	display: grid;
+	place-items: center;
+	flex: 0 0 22px;
+	width: 22px;
+	height: 22px;
+	border: 1px solid #c8bfdc;
+	border-radius: 7px;
+	color: #fff;
+}
+
+.pickerRow[data-selected="true"] .rowCheck {
+	border-color: #6546d7;
+	background: #6546d7;
+}
+
+.rowCheck svg {
+	width: 14px;
+	height: 14px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.rowText {
+	display: grid;
+	min-width: 0;
+	gap: 3px;
+}
+
+.rowText strong {
+	overflow: hidden;
+	font-size: 14px;
+	font-weight: 650;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rowText span {
+	color: #817792;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.rowActions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.pinButton,
+.moveButton,
+.dragHandle {
+	display: grid;
+	place-items: center;
+	flex: 0 0 40px;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: 10px;
+	background: transparent;
+	color: #867b9e;
+	cursor: pointer;
+}
+
+.pinButton[data-pinned="true"] {
+	color: #6546d7;
+}
+
+.pinButton svg {
+	width: 18px;
+	height: 18px;
+	fill: currentColor;
+	stroke: currentColor;
+	stroke-width: 1.5;
+}
+
+.moveButton:disabled {
+	opacity: 0.35;
+	cursor: not-allowed;
+}
+
+.dragHandle {
+	cursor: grab;
+	touch-action: none;
+}
+
+.emptySearch {
+	padding: 24px 8px;
+	color: #817792;
+	font-size: 13px;
+	text-align: center;
+}
+
+.emptyRecent {
+	margin: 0;
+	padding: 14px 8px;
+	border-radius: 10px;
+	background: #faf9fd;
+	color: #817792;
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+@media (max-width: 700px) {
+	.activeRow[data-has-action="true"] .activeCard {
+		gap: 8px;
+		padding-inline: 10px;
+	}
+
+	.activeRow[data-has-action="true"] .documentIcon {
+		flex-basis: 32px;
+		width: 32px;
+		height: 32px;
+	}
+
+	.activeRow[data-has-action="true"] .activeText strong {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	.shortcutRow {
+		margin-top: 8px;
+	}
+
+	.pickerHeader {
+		padding-top: 0;
+	}
+
+	.pickerList {
+		padding-bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--sheet-spare, 0px));
+	}
+}
+
+@keyframes pickerRowEnter {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.activeCard > .chevron,
+	.pickerDialog {
+		transition: none;
+		animation: none;
+	}
+
+	.pickerPopover {
+		clip-path: inset(0);
+		transform: none;
+		transition: opacity 100ms ease-out;
+	}
+
+	.pickerPopover[data-state="closing"] {
+		clip-path: inset(0);
+		transform: none;
+		transition-duration: 100ms;
+	}
+
+	.pickerPopover[data-state="open"] .pickerRow {
+		animation-duration: 100ms;
+		animation-delay: 0ms;
+	}
+
+	@starting-style {
+		.pickerPopover[data-state="open"] {
+			clip-path: inset(0);
+			transform: none;
+			opacity: 0;
+		}
+	}
+
+	.pickerRow,
+	.shortcutItem {
+		transition: none !important;
+	}
+}
+
+@media (max-width: 380px) {
+	.rowActions[data-arranging="true"] {
+		grid-column: 1 / -1;
+		justify-content: flex-start;
+		padding-left: 32px;
+	}
+}
+
+/* Match actual and measuring controls; override the workspace's base buttons. */
+.pickerRoot .shortcutSelect,
+.dragPreview .shortcutSelect {
+	font:
+		600 14px Arial,
+		Helvetica,
+		sans-serif;
+	border-radius: 999px;
+}
+.pickerRoot .shortcutHandle {
+	flex: 0 0 28px;
+}
+.pickerRoot .activeCard {
+	background: #fff;
+}
+.pickerRoot .activeCard:hover {
+	background: #faf8ff;
+}
+.pickerRoot .moveButton svg {
+	width: 18px;
+	height: 18px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.7;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.rowActions:not([data-arranging="true"]) .moveButton {
+	display: none;
+}
+.pickerRoot .arrangeButton {
+	margin: 0 0 4px 8px;
+	padding: 4px 10px;
+	min-height: 36px;
+	border: 0;
+	background: #f4f0ff;
+	color: #6546d7;
+	font-size: 12px;
+}
+.pickerRoot .pickerSearch {
+	font-size: 16px;
+}
+.pickerRoot .pickerClose {
+	width: 44px;
+	flex-basis: 44px;
+	font-size: 24px;
+}
+.pickerHeader,
+.pickerSearchWrap {
+	flex-shrink: 0;
+}
+.pickerRoot .rowCheck {
+	border: 0;
+	background: transparent;
+	color: #6546d7;
+}
+
+.pickerRoot .pickerRow[data-selected="true"] .rowCheck {
+	background: transparent;
+	color: #6546d7;
+}
+.pickerRoot .rowText strong {
+	white-space: normal;
+}

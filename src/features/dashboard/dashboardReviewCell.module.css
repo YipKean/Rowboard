@@ -1,0 +1,379 @@
+.smartLookupCell {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 44px;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+.smartLookupValue {
+	grid-column: 1;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-width: 0;
+	min-height: 44px;
+	padding: 6px 9px;
+	border: 1px solid #d8d0ef;
+	border-radius: 10px;
+	background: #faf8ff;
+	color: #433669;
+	font-size: 12px;
+	font-weight: 600;
+	text-align: left;
+}
+.smartLookupValue span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.smartLookupValue svg {
+	flex: none;
+	width: 18px;
+	height: 18px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.smartLookupValue:hover {
+	background: #f2edff;
+}
+.smartLookupValue:focus-visible,
+.confirmSuggestion:focus-visible,
+.smartLookupOptions button:focus-visible,
+.smartLookupSearch button:focus-visible,
+.smartLookupAdvancedActions button:focus-visible {
+	outline: 3px solid #6546d7;
+	outline-offset: 2px;
+}
+.saveRuleChoice {
+	flex-basis: 100%;
+	min-width: 0;
+	padding-top: 8px;
+	border-top: 1px solid #e4e2eb;
+}
+.saveRuleChoice label {
+	display: flex;
+	min-height: 44px;
+	align-items: center;
+	gap: 9px;
+	font-size: 13px;
+	font-weight: 650;
+}
+.saveRuleChoice input {
+	width: 18px;
+	height: 18px;
+	margin: 0;
+	accent-color: #6d48d7;
+}
+.saveRuleChoice input:focus-visible {
+	outline: 3px solid #9376ed;
+	outline-offset: 2px;
+}
+.saveRuleChoice input:disabled {
+	cursor: not-allowed;
+}
+.saveRuleChoice p {
+	margin: 0;
+	color: #74768b;
+	font-size: 12px;
+	line-height: 1.4;
+}
+.confirmSuggestion {
+	grid-column: 2;
+	grid-row: 1;
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border: 1px solid #b6d7c3;
+	border-radius: 10px;
+	background: #edf8f0;
+	color: #21633f;
+}
+.confirmSuggestion svg {
+	width: 17px;
+	height: 17px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.smartLookupStatus {
+	grid-column: 1 / -1;
+	color: #805307;
+	font-size: 11px;
+	line-height: 1.35;
+}
+.smartLookupStatus[data-status="suggested"] {
+	width: fit-content;
+	max-width: 100%;
+	padding: 3px 7px;
+	border: 1px solid #ead6a7;
+	border-radius: 999px;
+	background: #fff9ec;
+}
+.smartLookupStatus[data-status="conflict"] {
+	color: #a52a23;
+}
+.reviewInputWrap {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+}
+.reviewInputWrap > span:not(.visuallyHidden) {
+	flex: none;
+	max-width: 45%;
+	color: #74768b;
+	overflow-wrap: anywhere;
+}
+.reviewInputWrap input {
+	min-width: 0;
+}
+.visuallyHidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+.smartLookupIntro {
+	margin: 0 0 14px;
+	color: #74768b;
+	font-size: 12px;
+	font-weight: 600;
+}
+.smartLookupSuggestion,
+.smartLookupConflict {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 0 0 14px;
+	padding: 12px;
+	border: 1px solid #ead6a7;
+	border-radius: 12px;
+	background: #fff9ec;
+	color: #59430c;
+}
+.smartLookupSuggestion > div {
+	display: grid;
+	gap: 4px;
+	min-width: 0;
+}
+.smartLookupSuggestion span,
+.smartLookupConflict p {
+	margin: 0;
+	font-size: 12px;
+}
+.confirmButton,
+.createButton {
+	min-height: 44px;
+	padding: 8px 12px;
+	border: 1px solid #d8d0ef;
+	border-radius: 10px;
+	background: #fff;
+	color: #514090;
+	font-weight: 600;
+}
+.confirmButton {
+	flex: none;
+	border-color: #6546d7;
+	background: #6546d7;
+	color: #fff;
+}
+.createButton:disabled {
+	cursor: not-allowed;
+	opacity: 0.55;
+}
+.smartLookupConflict {
+	display: block;
+	border-color: #edc8c3;
+	background: #fff5f3;
+	color: #81251f;
+}
+.smartLookupConflict p {
+	margin-top: 5px;
+}
+.smartLookupConflict ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 20px;
+	margin: 8px 0 0;
+	padding-left: 18px;
+}
+.smartLookupSearch {
+	display: grid;
+	gap: 7px;
+	color: #4f5067;
+	font-size: 12px;
+	font-weight: 600;
+}
+.smartLookupSearch > div {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+.smartLookupSearch input {
+	width: 100%;
+	min-width: 0;
+	min-height: 46px;
+	padding: 9px 11px;
+}
+.smartLookupOptions {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	margin: 12px 0;
+}
+.smartLookupOptions button {
+	min-width: 0;
+	min-height: 44px;
+	padding: 8px 12px;
+	border: 1px solid #e3deed;
+	border-radius: 10px;
+	background: #fff;
+	color: #332f43;
+	text-align: left;
+}
+.smartLookupOptions button[aria-pressed="true"] {
+	border-color: #9f8bdb;
+	background: #f2edff;
+	color: #433669;
+}
+.smartLookupOptions p {
+	grid-column: 1 / -1;
+	margin: 0;
+	color: #74768b;
+	font-size: 12px;
+}
+.reviewStatusControl {
+	display: grid;
+	gap: 6px;
+	margin-top: 16px;
+	color: #4f5067;
+	font-size: 12px;
+	font-weight: 600;
+}
+.reviewStatusControl small {
+	color: #74768b;
+	font-size: 11px;
+	font-weight: 400;
+}
+.smartLookupAdvanced {
+	margin-top: 8px;
+}
+.smartLookupAdvancedActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 8px 0 12px;
+}
+.smartLookupAdvancedActions button {
+	min-height: 44px;
+	padding: 7px 10px;
+	border: 1px solid #e3deed;
+	border-radius: 10px;
+	background: #fff;
+	color: #514090;
+	font-size: 12px;
+}
+.numberChoice {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+}
+.numberChoice svg {
+	width: 14px;
+	height: 14px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+dialog.numberDialog {
+	--modal-desktop-width: min(480px, calc(100vw - 32px));
+}
+.numberOptions {
+	display: grid;
+	gap: 8px;
+	margin: 0 0 4px;
+}
+.numberOptions button {
+	display: grid;
+	gap: 4px;
+	min-width: 0;
+	min-height: 44px;
+	padding: 10px 12px;
+	border: 1px solid #e3deed;
+	border-radius: 10px;
+	background: #fff;
+	color: #332f43;
+	text-align: left;
+}
+.numberOptions button:hover {
+	background: #faf8ff;
+}
+.numberOptions button[aria-pressed="true"] {
+	border-color: #9f8bdb;
+	background: #f2edff;
+	color: #433669;
+}
+.numberOptions button:focus-visible,
+.numberChoice:focus-visible {
+	outline: 3px solid #6546d7;
+	outline-offset: 2px;
+}
+.numberValue {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 14px;
+}
+.numberValue small {
+	flex: none;
+	color: #74768b;
+	font-size: 11px;
+	font-weight: 600;
+}
+.numberContext {
+	color: #74768b;
+	font-size: 12px;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+.numberContext mark {
+	padding: 0 2px;
+	border-radius: 4px;
+	background: #fff1c7;
+	color: #332f43;
+	font-weight: 700;
+}
+@media (max-width: 700px) {
+	.smartLookupSuggestion {
+		align-items: stretch;
+		flex-direction: column;
+	}
+	.smartLookupSearch > div {
+		align-items: stretch;
+		flex-direction: column;
+	}
+	.smartLookupOptions {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.smartLookupOptions button {
+		width: 100%;
+	}
+}

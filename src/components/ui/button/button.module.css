@@ -1,0 +1,72 @@
+.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	min-height: 44px;
+	max-width: 100%;
+	padding: 8px 14px;
+	border: 1px solid var(--button-border);
+	border-radius: 12px;
+	background: var(--button-fill);
+	color: var(--button-ink);
+	font: inherit;
+	font-weight: 600;
+	line-height: 1.25;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.secondary {
+	--button-border: #cfc6eb;
+	--button-fill: white;
+	--button-ink: #493583;
+	--button-hover: #f5f1ff;
+}
+.primary {
+	--button-border: transparent;
+	--button-fill: #6546d7;
+	--button-ink: white;
+	--button-hover: #5237b9;
+}
+.quiet,
+.destructive {
+	--button-border: transparent;
+	--button-fill: transparent;
+	--button-ink: #493583;
+	--button-hover: #f5f1ff;
+}
+.destructive {
+	--button-ink: #a22620;
+	--button-hover: #fff1f0;
+}
+.dangerConfirm {
+	--button-border: transparent;
+	--button-fill: #aa2822;
+	--button-ink: white;
+	--button-hover: #90201b;
+}
+@media (hover: hover) {
+	.button:enabled:hover {
+		background: var(--button-hover);
+	}
+}
+.button:enabled:active {
+	background: var(--button-hover);
+}
+.button:focus-visible {
+	outline: 3px solid #6546d7;
+	outline-offset: 2px;
+}
+.button:disabled {
+	cursor: not-allowed;
+	opacity: 0.6;
+}
+.button[aria-busy="true"] {
+	cursor: wait;
+}
+.iconOnly {
+	width: 44px;
+	height: 44px;
+	flex: 0 0 44px;
+	padding: 0;
+}

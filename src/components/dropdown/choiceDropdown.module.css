@@ -1,0 +1,10 @@
+.field {
+	width: 180px;
+	max-width: 100%;
+	min-width: 90px;
+}
+.separator {
+	height: 1px;
+	margin: 6px;
+	background: #e3e3ef;
+}

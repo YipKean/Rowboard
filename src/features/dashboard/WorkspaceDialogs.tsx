@@ -1,0 +1,345 @@
+"use client";
+
+import { Button } from "@/components/ui/button/Button";
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import SingleChoiceDropdown, { type SingleChoiceOption } from "@/components/dropdown/SingleChoiceDropdown";
+import { Modal } from "@/components/ui/dialog/Modal";
+import { SAVED_RECORD_HOURS } from "@/lib/datasets/contracts";
+import type { ViewPickerItem } from "@/components/view-picker/viewSelection";
+import NumberSetting from "./NumberSetting";
+import styles from "./dashboard.module.css";
+
+export function WorkspaceSettingsDialog( {
+	opener,
+	views,
+	activeViewId,
+	name,
+	ready,
+	dirty,
+	isSavedView,
+	canDeleteView,
+	saveNotice,
+	saveError,
+	savedOnServer,
+	readOnlyReason,
+	onSelectView,
+	onNameChange,
+	onNewView,
+	onDuplicateView,
+	onSaveView,
+	onDiscardChanges,
+	onDeleteView,
+	savedRecordHours,
+	onSavedRecordHours,
+	onClose,
+}: {
+	opener: HTMLElement;
+	views: readonly ViewPickerItem[];
+	activeViewId: string;
+	name: string;
+	ready: boolean;
+	dirty: boolean;
+	isSavedView: boolean;
+	canDeleteView: boolean;
+	saveNotice: string;
+	saveError: string;
+	savedOnServer: boolean;
+	// Why views can be opened and arranged here but not saved. Empty when they can be saved.
+	readOnlyReason: string;
+	onSelectView: ( id: string ) => void;
+	onNameChange: ( name: string ) => void;
+	onNewView: () => void;
+	onDuplicateView: () => void;
+	onSaveView: () => void;
+	onDiscardChanges: () => void;
+	onDeleteView: () => Promise<boolean>;
+	savedRecordHours?: number;
+	onSavedRecordHours?: ( hours: number ) => void;
+	onClose: () => void;
+} ) {
+	const t                                 = useTranslations( "dashboard.workspace" );
+	const pickerT                           = useTranslations( "common.viewPicker" );
+	const formId                            = useId();
+	const readOnlyId                        = useId();
+	const readOnly                          = !!readOnlyReason;
+	const headingId                         = useId();
+	const errorId                           = useId();
+	const savedRecordsId                    = useId();
+	const nameRef                           = useRef<HTMLInputElement>( null );
+	const [ confirmation, setConfirmation ] = useState<"discard" | "delete" | null>( null );
+	const confirmingDelete                  = confirmation === "delete";
+	const confirmButtonRef                  = useRef<HTMLButtonElement>( null );
+	const discardButtonRef                  = useRef<HTMLButtonElement>( null );
+	const deleteButtonRef                   = useRef<HTMLButtonElement>( null );
+	const viewName                          = name.trim() || t( "untitledView" );
+
+	function createDraft( action: () => void ) {
+		action();
+		nameRef.current?.focus();
+		window.requestAnimationFrame( () => nameRef.current?.select() );
+	}
+
+	function viewStateKey() {
+		if ( !isSavedView ) {
+			return "viewDraft";
+		}
+		return dirty ? "unsavedView" : "viewUpToDate";
+	}
+
+	async function confirmChange() {
+		if ( confirmingDelete && !( await onDeleteView() ) ) {
+			return;
+		}
+		if ( !confirmingDelete ) {
+			onDiscardChanges();
+		}
+		setConfirmation( null );
+		window.requestAnimationFrame( () => nameRef.current?.focus() );
+	}
+
+	function cancelConfirmation() {
+		const trigger = confirmingDelete ? deleteButtonRef : discardButtonRef;
+		setConfirmation( null );
+		window.requestAnimationFrame( () => trigger.current?.focus() );
+	}
+
+	function requestConfirmation( action: "discard" | "delete" ) {
+		setConfirmation( action );
+		window.requestAnimationFrame( () => confirmButtonRef.current?.focus() );
+	}
+
+	function cancelOnEscape( event: KeyboardEvent<HTMLFormElement> ) {
+		if ( !confirmation || event.key !== "Escape" ) {
+			return;
+		}
+		event.preventDefault();
+		cancelConfirmation();
+	}
+
+	function submitView( event: FormEvent<HTMLFormElement> ) {
+		event.preventDefault();
+		if ( confirmation || readOnly ) {
+			return;
+		}
+		onSaveView();
+		if ( !name.trim() ) {
+			nameRef.current?.focus();
+		}
+	}
+
+	return (
+		<Modal
+			title    ={ t( "settings" ) }
+			opener   ={ opener }
+			onClose  ={ confirmation ? cancelConfirmation : onClose }
+			className={ styles.workspaceSettings }
+			footer   ={
+				<>
+					<Button type="button" onClick={ onClose }>
+						{ t( "done" ) }
+					</Button>
+					<Button
+						variant         ="primary"
+						type            ="submit"
+						form            ={ formId }
+						disabled        ={ !ready || !!confirmation || readOnly }
+						aria-describedby={ readOnly ? readOnlyId : undefined }
+					>
+						{ t( "saveView" ) }
+					</Button>
+				</>
+			}
+		>
+			<p className={ styles.saveState }>{ t( savedOnServer ? "serverViews" : "localViews" ) }</p>
+			{ readOnly && (
+				<p id={ readOnlyId } className={ styles.saveState }>
+					{ readOnlyReason }
+				</p>
+			) }
+			<form
+				id       ={ formId }
+				className={ styles.workspaceForm }
+				onKeyDown={ cancelOnEscape }
+				onSubmit ={ submitView }
+			>
+				<div className={ styles.workspaceViewSelector }>
+					<SingleChoiceDropdown
+						label   ={ t( "selectedView" ) }
+						value   ={ activeViewId }
+						options ={ views.map( ( view ) => ( { value: view.id, label: view.name } ) ) }
+						onChange={ onSelectView }
+						disabled={ !ready || !!confirmation }
+					/>
+					<Button
+						type    ="button"
+						disabled={ !ready || !!confirmation }
+						onClick ={ () => createDraft( onNewView ) }
+					>
+						{ t( "newView" ) }
+					</Button>
+				</div>
+				<section className={ styles.workspaceViewEditor } aria-labelledby={ headingId }>
+					<div className={ styles.workspaceViewHeader }>
+						<h3 id={ headingId }>{ t( "viewSettings" ) }</h3>
+						<p className={ styles.saveState } role="status">
+							{ saveNotice || t( viewStateKey() ) }
+						</p>
+					</div>
+					<label>
+						{ t( "viewName" ) }
+						<input
+							ref             ={ nameRef }
+							value           ={ name }
+							disabled        ={ !ready || !!confirmation }
+							aria-invalid    ={ ( !!saveError && !name.trim() ) || undefined }
+							aria-describedby={ saveError && !name.trim() ? errorId : undefined }
+							onChange        ={ ( event ) => onNameChange( event.target.value ) }
+						/>
+					</label>
+					<p className={ styles.saveState }>
+						{ pickerT( "tables", {
+							count: views.find( ( view ) => view.id === activeViewId )?.tableCount ?? 0,
+						} ) }
+					</p>
+					{ confirmation ? (
+						<div className={ styles.workspaceConfirmation }>
+							<p>
+								{ t( confirmingDelete ? "confirmDeleteView" : "confirmDiscardView", {
+									name: viewName,
+								} ) }
+							</p>
+							<div className={ styles.workspaceViewActions }>
+								<Button ref={ confirmButtonRef } type="button" onClick={ cancelConfirmation }>
+									{ t( "cancel" ) }
+								</Button>
+								<Button
+									variant={ confirmingDelete ? "dangerConfirm" : "destructive" }
+									type   ="button"
+									onClick={ confirmChange }
+								>
+									{ t( confirmingDelete ? "deleteView" : "discardView" ) }
+								</Button>
+							</div>
+						</div>
+					) : (
+						<div className={ styles.workspaceViewActions }>
+							<Button
+								type    ="button"
+								disabled={ !ready }
+								onClick ={ () => createDraft( onDuplicateView ) }
+							>
+								{ t( "duplicateView" ) }
+							</Button>
+							<Button
+								variant ="destructive"
+								ref     ={ discardButtonRef }
+								type    ="button"
+								disabled={ !ready || !isSavedView || !dirty }
+								onClick ={ () => requestConfirmation( "discard" ) }
+							>
+								{ t( "discardView" ) }
+							</Button>
+							<Button
+								variant         ="destructive"
+								ref             ={ deleteButtonRef }
+								type            ="button"
+								disabled        ={ !ready || !canDeleteView || ( readOnly && isSavedView ) }
+								aria-describedby={ readOnly && isSavedView ? readOnlyId : undefined }
+								onClick         ={ () => requestConfirmation( "delete" ) }
+							>
+								{ t( "deleteView" ) }
+							</Button>
+						</div>
+					) }
+					{ !canDeleteView && <p className={ styles.saveState }>{ t( "keepSavedView" ) }</p> }
+					{ saveError && (
+						<p id={ errorId } className={ styles.tableError } role="alert">
+							{ saveError }
+						</p>
+					) }
+				</section>
+			</form>
+			{ savedRecordHours !== undefined && onSavedRecordHours && (
+				<section className={ styles.workspaceViewEditor } aria-labelledby={ savedRecordsId }>
+					<div className={ styles.workspaceViewHeader }>
+						<h3 id={ savedRecordsId }>{ t( "savedRecords" ) }</h3>
+					</div>
+					<label>
+						{ t( "savedRecordHours" ) }
+						<NumberSetting
+							min        ={ SAVED_RECORD_HOURS.min }
+							max        ={ SAVED_RECORD_HOURS.max }
+							value      ={ savedRecordHours }
+							describedBy={ `${ savedRecordsId }-hint` }
+							onCommit   ={ onSavedRecordHours }
+						/>
+					</label>
+					<p id={ `${ savedRecordsId }-hint` } className={ styles.saveState }>
+						{ t( "savedRecordHint" ) }
+					</p>
+				</section>
+			) }
+		</Modal>
+	);
+}
+
+export function AddTableDialog( {
+	opener,
+	datasetId,
+	options,
+	onDatasetChange,
+	onAddTable,
+	lockDatasetSelection = false,
+	lockAddTable = false,
+	importContent,
+	onClose,
+}: {
+	opener: HTMLElement;
+	datasetId: string;
+	options: SingleChoiceOption[];
+	onDatasetChange: ( id: string ) => void;
+	onAddTable: () => void;
+	lockDatasetSelection?: boolean;
+	lockAddTable?: boolean;
+	importContent?: ReactNode;
+	onClose: () => void;
+} ) {
+	const t = useTranslations( "dashboard.workspace" );
+	return (
+		<Modal
+			title  ={ t( "addTable" ) }
+			opener ={ opener }
+			onClose={ onClose }
+			footer ={
+				<>
+					<Button type="button" onClick={ onClose }>
+						{ t( "cancel" ) }
+					</Button>
+					<Button variant="primary" type="submit" form="add-table-form" disabled={ lockAddTable }>
+						{ t( "addTable" ) }
+					</Button>
+				</>
+			}
+		>
+			<form
+				id       ="add-table-form"
+				className={ styles.viewBar }
+				onSubmit ={ ( event ) => {
+					event.preventDefault();
+					onAddTable();
+				} }
+			>
+				<SingleChoiceDropdown
+					label   ={ t( "dataset" ) }
+					value   ={ datasetId }
+					options ={ options }
+					onChange={ onDatasetChange }
+					disabled={ lockDatasetSelection }
+					focusOnDialogOpen
+				/>
+			</form>
+			{ importContent }
+		</Modal>
+	);
+}

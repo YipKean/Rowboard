@@ -1,0 +1,195 @@
+.account {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	min-width: 0;
+}
+.who {
+	color: var(--muted);
+	font-size: 14px;
+	overflow-wrap: anywhere;
+}
+.failed {
+	color: var(--error);
+	font-size: 13px;
+}
+.signInLink,
+.backLink {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+	padding: 8px 14px;
+	border-radius: 12px;
+	color: #493583;
+	font-weight: 600;
+	line-height: 1.25;
+	text-decoration: none;
+}
+.signInLink:focus-visible,
+.backLink:focus-visible {
+	outline: 3px solid #6546d7;
+	outline-offset: 2px;
+}
+@media (hover: hover) {
+	.signInLink:hover,
+	.backLink:hover {
+		background: #f5f1ff;
+	}
+}
+.page {
+	max-width: 440px;
+}
+.card {
+	display: grid;
+	gap: 14px;
+	padding: 24px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: var(--surface);
+}
+.kicker {
+	margin: 0;
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 600;
+}
+.card h1 {
+	margin: 0;
+}
+.note {
+	margin: 0;
+}
+.backLink {
+	justify-self: start;
+	margin-left: -14px;
+}
+.form {
+	display: grid;
+	gap: 14px;
+}
+.field {
+	display: grid;
+	gap: 5px;
+	color: var(--muted);
+	font-size: 14px;
+	font-weight: 600;
+}
+.field input {
+	width: 100%;
+	color: var(--ink);
+	font-weight: 400;
+}
+.error {
+	margin: 0;
+	padding: 10px 12px;
+	border: 1px solid #f5c7c0;
+	border-radius: 8px;
+	background: #fff5f3;
+	color: var(--error);
+	font-size: 14px;
+}
+.help {
+	margin: 0;
+	color: var(--muted);
+	font-size: 13px;
+}
+.help code {
+	overflow-wrap: anywhere;
+}
+.management {
+	display: contents;
+}
+.accountsPage {
+	display: grid;
+	gap: 16px;
+	max-width: 640px;
+}
+.card h2 {
+	margin: 0;
+}
+.hint {
+	color: var(--muted);
+	font-size: 13px;
+	font-weight: 400;
+}
+.field select {
+	width: 100%;
+	color: var(--ink);
+	font-weight: 400;
+}
+.submit {
+	justify-self: start;
+}
+.done {
+	margin: 0;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--page);
+	font-size: 14px;
+}
+.memberList {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.member {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 12px 0;
+	border-top: 1px solid var(--line);
+}
+.member:first-child {
+	padding-top: 0;
+	border-top: 0;
+}
+.memberWho {
+	display: grid;
+	min-width: 0;
+}
+.memberName {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.memberRole {
+	color: var(--muted);
+	font-size: 14px;
+}
+.memberActions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 4px;
+}
+.memberPanel {
+	display: grid;
+	grid-column: 1 / -1;
+	gap: 12px;
+	padding: 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--page);
+}
+.panelActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+@media (max-width: 600px) {
+	.card {
+		padding: 18px;
+	}
+	.member {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	/* Lines the first quiet button's text up with the username, like the Back link. */
+	.memberActions {
+		justify-content: flex-start;
+		margin-left: -14px;
+	}
+}

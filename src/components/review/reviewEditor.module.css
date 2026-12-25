@@ -1,0 +1,438 @@
+.tableGrid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: 24px;
+}
+.tablePanel {
+	min-width: 0;
+	container: transactionTable / inline-size;
+}
+.tablePanel[data-dragging="true"] {
+	opacity: 0.35;
+}
+[data-transaction-workspace] .tableDragHandle,
+.tableDragHandle {
+	display: grid;
+	place-items: center;
+	flex: 0 0 44px;
+	width: 44px;
+	padding: 0;
+	border-color: transparent;
+	background: transparent;
+	color: var(--muted);
+	cursor: grab;
+	touch-action: none;
+}
+[data-transaction-workspace] .tableDragHandle:active:not(:disabled),
+.tableDragHandle:active:not(:disabled) {
+	cursor: grabbing;
+	transform: none;
+}
+.tableDragPreview,
+.fieldDragPreview {
+	display: grid;
+	gap: 6px;
+	width: 100%;
+	padding: 18px 20px;
+	border-radius: 16px;
+	background: white;
+	box-shadow: 0 10px 32px rgb(35 31 68 / 18%);
+	pointer-events: none;
+}
+.tableDragPreview strong,
+.fieldDragPreview strong {
+	overflow-wrap: anywhere;
+}
+.tableDragPreview span,
+.fieldDragPreview span {
+	color: var(--muted);
+	font-size: 12px;
+}
+.tablePanel h2 {
+	overflow-wrap: anywhere;
+}
+.tableLayoutSettings {
+	display: flex;
+	align-items: end;
+	flex-wrap: wrap;
+	gap: 16px;
+	margin-bottom: 24px;
+}
+.tableLayoutSettings > label {
+	display: grid;
+	gap: 8px;
+	min-width: 0;
+	flex: 1 1 240px;
+}
+.tableLayoutSettings input {
+	width: 100%;
+	min-height: 44px;
+	padding: 9px 14px;
+}
+.tableLayoutSettings > small {
+	flex-basis: 100%;
+	color: var(--muted);
+}
+@media (min-width: 901px) {
+	.tableGrid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.tablePanel[data-span="full"] {
+		grid-column: 1 / -1;
+	}
+}
+.modalIntro {
+	margin: 0 0 14px;
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 600;
+}
+.smartSettings {
+	display: grid;
+	gap: 10px;
+	padding: 0 0 14px;
+}
+.suggestionToggle,
+.suggestionSources label {
+	min-height: 40px;
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	color: var(--ink);
+	font-size: 12px;
+	font-weight: 600;
+}
+.suggestionToggle input,
+.suggestionSources input {
+	flex: none;
+}
+.suggestionSources {
+	display: flex;
+	gap: 4px 18px;
+	flex-wrap: wrap;
+	margin: 0;
+	padding: 8px 12px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+}
+.suggestionSources legend {
+	padding: 0 5px;
+	color: var(--muted);
+	font-size: 11px;
+	font-weight: 600;
+}
+.suggestionSources label {
+	min-height: 36px;
+	font-weight: 500;
+}
+/* SettingsDisclosure draws the rule lines, chevron and open animation. */
+.suggestionRules {
+	--disclosure-margin: 0;
+}
+.suggestionRules > summary {
+	min-height: 48px;
+	padding: 12px 0;
+	font-size: 13px;
+}
+.suggestionRuleGroups {
+	display: grid;
+	gap: 6px;
+	padding-bottom: 4px;
+}
+.ruleSearch {
+	width: 100%;
+	min-height: 42px;
+	margin-bottom: 4px;
+	padding: 8px 10px;
+}
+.suggestionRuleGroup {
+	--disclosure-margin: 0;
+	padding: 0 12px;
+	border: 1px solid #e9e6f0;
+	border-radius: 10px;
+	background: #fff;
+}
+.suggestionRuleGroup > summary {
+	min-height: 44px;
+	padding: 10px 0;
+	font-size: 13px;
+}
+.ruleGroupBody {
+	padding-bottom: 10px;
+}
+.keywordTags {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+	margin: 0 0 8px;
+	padding: 0;
+	list-style: none;
+}
+.keywordTags li {
+	min-height: 30px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 4px 2px 9px;
+	border-radius: 999px;
+	background: #f1edff;
+	color: #514090;
+	font-size: 11px;
+}
+.keywordTags button {
+	width: 24px;
+	min-width: 24px;
+	min-height: 24px;
+	padding: 0 !important;
+	border: 0 !important;
+	background: transparent !important;
+	color: #514090 !important;
+	font-size: 18px !important;
+	line-height: 1;
+}
+.keywordForm,
+.ruleImportActions {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+.keywordForm input {
+	width: 100%;
+	min-width: 0;
+	min-height: 42px;
+	padding: 8px 10px;
+}
+.ruleImportActions button {
+	flex: 0 1 auto;
+}
+/* The input takes the spare width; a squeezed Add would break mid-word. */
+.keywordForm button {
+	flex: none;
+}
+.ruleImport {
+	display: grid;
+	gap: 8px;
+	padding: 12px 0;
+}
+.ruleImport > label {
+	color: #4f5067;
+	font-size: 12px;
+	font-weight: 600;
+}
+.ruleImport textarea {
+	width: 100%;
+	min-height: 100px;
+	padding: 9px 10px;
+	font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+	font-size: 11px;
+	resize: vertical;
+}
+.ruleImportActions {
+	flex-wrap: wrap;
+}
+/* Upload on the left, Preview import and Copy JSON on the right. */
+.ruleImportBar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.ruleImportBar > .ruleImportActions {
+	justify-content: flex-end;
+	margin-left: auto;
+}
+.importPreview {
+	padding: 10px 12px;
+	border: 1px solid #d8d0ef;
+	border-radius: 10px;
+	background: #f8f6ff;
+}
+.importPreview p,
+.importNotice {
+	margin: 0 0 8px;
+	color: #514090;
+	font-size: 12px;
+}
+.sharedRules {
+	display: grid;
+	justify-items: start;
+	gap: 6px;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+}
+.sharedRules p {
+	margin: 0;
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.5;
+}
+.subtle {
+	margin: 2px 0 0;
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.5;
+}
+.formError {
+	margin: 10px 0 0;
+	color: #a52a23;
+	font-size: 12px;
+}
+.tableFieldList {
+	display: grid;
+}
+.tableFieldRow {
+	display: grid;
+	grid-template-columns: 44px minmax(0, 1fr) auto;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 12px 0;
+	border-bottom: 1px solid var(--line);
+}
+.tableFieldRow[data-dragging="true"] {
+	opacity: 0.35;
+}
+.sourceFields {
+	display: grid;
+	gap: 4px;
+	margin-bottom: 12px;
+}
+.sourceFields > div,
+.sourceFields label {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+}
+.sourceFields > div {
+	justify-content: space-between;
+}
+.tableFieldRow label {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	min-width: 0;
+}
+.tableFieldRow strong,
+.tableFieldRow small {
+	display: block;
+	overflow-wrap: anywhere;
+}
+.tableFieldRow small {
+	margin-top: 4px;
+	color: var(--muted);
+}
+.tableFieldRow button {
+	flex-shrink: 0;
+}
+.tableFieldRow > div {
+	min-width: 0;
+}
+.tableFieldActions {
+	display: flex;
+	gap: 6px;
+	flex-shrink: 0;
+}
+.fieldEditorLayout,
+.tableConfigLayout {
+	display: grid;
+	gap: 22px;
+}
+.fieldEditorLayout > *,
+.tableConfigLayout > * {
+	min-width: 0;
+}
+.fieldEditorLayout > .formError {
+	grid-column: 1 / -1;
+}
+@media (min-width: 901px) {
+	.lookupFieldModal,
+	.tableConfigModal {
+		--modal-desktop-width: min(1040px, calc(100vw - 48px));
+	}
+	.fieldEditorLayout,
+	.tableConfigLayout {
+		grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.2fr);
+		align-items: start;
+		gap: 28px;
+	}
+	.fieldEditorLayout > .smartSettings,
+	.tableConfigLayout > .preFilterSettings {
+		padding: 0 0 0 28px;
+		border-left: 1px solid var(--line);
+		border-top: 0;
+	}
+}
+.preFilterSettings {
+	display: grid;
+	gap: 12px;
+	padding-top: 22px;
+	border-top: 1px solid var(--line);
+}
+.preFilterSettings h3,
+.preFilterSettings p {
+	margin: 0;
+}
+.preFilterRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 6px 0;
+}
+.preFilterRow label {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.preFilterDraft {
+	display: grid;
+	gap: 14px;
+	min-width: 0;
+	padding-top: 8px;
+}
+.preFilterLabel {
+	display: grid;
+	gap: 6px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #4f5067;
+}
+.preFilterLabel input {
+	width: 100%;
+	min-width: 0;
+	min-height: 44px;
+	padding: 9px 11px;
+}
+.preFilterCondition {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+	margin: 0;
+	padding: 12px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+}
+.preFilterCondition legend {
+	padding: 0 5px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--muted);
+}
+.preFilterDraftActions {
+	display: flex;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.tableConfigFields > h3 {
+	margin: 0 0 10px;
+}

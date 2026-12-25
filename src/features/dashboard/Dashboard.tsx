@@ -1,0 +1,672 @@
+"use client";
+import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
+import { Button } from "@/components/ui/button/Button";
+import SaveLookupRuleDialog from "./SaveLookupRuleDialog";
+import { pageWorkspaceScope } from "@/lib/session/workspaceScope";
+import { canDraftOffline } from "./persistence/offlineViewDrafts";
+import OfflineViewDrafts from "./OfflineViewDrafts";
+import AccountControl from "@/components/account/AccountControl";
+import { useSession } from "@/components/account/useSession";
+import type { useSignOut } from "@/components/account/useSignOut";
+import { useWorkspaceScope } from "@/components/account/useWorkspaceScope";
+import { useTranslations } from "next-intl";
+import {
+	useCallback,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	type ReactNode,
+} from "react";
+import type {
+	DatasetAdapter,
+	ImportedDatasetSnapshot,
+	SnapshotReplaceResult,
+	SourceConnections,
+} from "@/lib/datasets/contracts";
+import { checkSnapshotReplacement } from "./controllers/checkSnapshotReplacement";
+import {
+	defaultDashboardConfig,
+	defaultTableField,
+	defaultTableForDataset,
+	tableItem,
+	type DashboardTableConfig,
+} from "@/lib/dashboard/contracts";
+import ChartEditor from "@/components/charts/ChartEditor";
+import DashboardChart from "./charts/DashboardChart";
+import { useViewCharts } from "./charts/useViewCharts";
+import {
+	canAddItem,
+	canRemoveItem,
+	withAddedItem,
+	withDuplicatedTable,
+	withMovedItem,
+	withReorderedItem,
+	withoutItem,
+} from "./model/viewItems";
+import { replacementImpactsFor, type ReplacementImpactLabelKey } from "./model/replacementImpact";
+import { SharedLookupLibrary } from "@/components/review/SharedLookupLibrary";
+import SortableTableGrid from "@/components/review/SortableTableGrid";
+import { useViewDrafts } from "./controllers/useViewDrafts";
+import { AddTableDialog, WorkspaceSettingsDialog } from "./WorkspaceDialogs";
+import ConnectionDialog, { type SourceFieldList } from "./ConnectionDialog";
+import { discoveredPath } from "@/lib/datasets/fieldDiscovery";
+import DashboardTable from "./DashboardTable";
+import TableSettings from "./TableSettings";
+import { newId } from "./newId";
+import WorkspaceNavigation from "./WorkspaceNavigation";
+import { MAX_LOOKUP_VALUES, MAX_USER_LOOKUPS, useDashboardReview } from "./useDashboardReview";
+import styles from "./dashboard.module.css";
+
+type DashboardProps = {
+	adapters: DatasetAdapter[];
+	pendingEditsRef?: { current: boolean };
+	signOut?: ReturnType<typeof useSignOut>;
+	connections: SourceConnections;
+	// False until the discovered fields are loaded, so saved views and review data are not checked against a partial set.
+	fieldsReady?: boolean;
+	// Dataset IDs whose discovered fields hit the limit.
+	fieldLimitReached?: ReadonlySet<string>;
+	// How long this device keeps the live records it fetched; omitted where nothing is saved.
+	savedRecordHours?: number;
+	onSavedRecordHours?: ( hours: number ) => void;
+	imports?: {
+		ready: boolean;
+		loadFailed: boolean;
+		snapshots: ImportedDatasetSnapshot[];
+		add: ( snapshot: ImportedDatasetSnapshot ) => Promise<void>;
+		replace: (
+			expected: ImportedDatasetSnapshot,
+			snapshot: ImportedDatasetSnapshot
+		) => Promise<"replaced" | "replacedWorkspace" | "replacedWorkspaceCacheFailed">;
+	};
+	renderImport?: ( props: {
+		onImport: ( snapshot: ImportedDatasetSnapshot, visibleFieldIds: string[] ) => Promise<void>;
+		replacementSnapshot: ImportedDatasetSnapshot | null;
+		replacementReferences: Record<string, string[]>;
+		replacementItems: string[];
+		annotatedRecordIds: string[];
+		replacementReady: boolean;
+		onReplacementModeChange: ( active: boolean ) => void;
+		onReplace: (
+			expected: ImportedDatasetSnapshot,
+			snapshot: ImportedDatasetSnapshot,
+			previewUnmatchedCount: number
+		) => Promise<SnapshotReplaceResult>;
+	} ) => ReactNode;
+};
+
+function _sourceFieldLists(
+	adapters: DatasetAdapter[],
+	limitReached?: ReadonlySet<string>
+): SourceFieldList[] {
+	const lists = new Map<string, SourceFieldList>();
+	for ( const adapter of adapters.filter( ( item ) => item.discoversFields ) ) {
+		const fields   = adapter.dataset.fields.filter( ( field ) => discoveredPath( field.id ) );
+		const previous = lists.get( adapter.sourceId );
+		lists.set( adapter.sourceId, {
+			sourceId: adapter.sourceId,
+			fields: [ ...( previous?.fields ?? [] ), ...fields ],
+			limitReached: ( previous?.limitReached ?? false ) || !!limitReached?.has( adapter.dataset.id ),
+		} );
+	}
+	return [ ...lists.values() ];
+}
+
+// Without a cleanup, sign-out keeps the workspace hidden rather than claim it was removed.
+// Refusals the import store names; anything else is a failed write.
+const NAMED_REPLACE_FAILURES = new Set<string>( [
+	"snapshotChanged",
+	"workspaceReplaceRefused",
+	"workspaceUnavailable",
+] );
+
+function _replaceFailure( error: unknown ): SnapshotReplaceResult {
+	if ( error instanceof Error && NAMED_REPLACE_FAILURES.has( error.message ) ) {
+		return error.message as SnapshotReplaceResult;
+	}
+	return "storageWriteFailed";
+}
+
+export default function Dashboard( {
+	adapters,
+	pendingEditsRef,
+	signOut,
+	connections,
+	imports,
+	renderImport,
+	fieldsReady = true,
+	fieldLimitReached,
+	savedRecordHours,
+	onSavedRecordHours,
+}: DashboardProps ) {
+	const sourceCopy                                  = useTranslations( "sources.connection" );
+	const t                                           = useTranslations( "dashboard.workspace" );
+	const importT                                     = useTranslations( "dashboard.imports" );
+	const datasets                                    = useMemo( () => adapters.map( ( adapter ) => adapter.dataset ), [ adapters ] );
+	const datasetOptions                              = datasets.map( ( dataset ) => ( { value: dataset.id, label: dataset.label } ) );
+	const restoreReady                                = ( imports?.ready ?? true ) && fieldsReady;
+	const [ session, refreshSession ]                 = useSession();
+	const viewerReadOnly                              = session.status === "signedIn" && session.role === "viewer";
+	const allowLookupRules                            =
+		session.status === "off" ||
+		( session.status === "signedIn" && !viewerReadOnly ) ||
+		( session.status === "unavailable" && ( pageWorkspaceScope().kind === "device" || canDraftOffline() ) );
+	const review                                      = useDashboardReview( datasets, restoreReady, allowLookupRules );
+	const saveStateId                                 = useId();
+	const reviewStorageLabel                          = review.storage === "server" ? "reviewStorageServer" : "reviewStorage";
+	const initialConfig                               = useMemo( () => defaultDashboardConfig( datasets ), [ datasets ] );
+	const definitions                                 = useMemo( () => new Map( datasets.map( ( dataset ) => [ dataset.id, dataset ] ) ), [ datasets ] );
+	const sourceFields                                = useMemo(
+		() => _sourceFieldLists( adapters, fieldLimitReached ),
+		[ adapters, fieldLimitReached ]
+	);
+	const [ showingLookups, setShowingLookups ]       = useState( false );
+	const [ replacementLock, setReplacementLock ]     = useState( false );
+	const [ utility, setUtility ]                     = useState<{
+		kind: "workspace" | "connection" | "add-table";
+		sourceId?: string;
+		opener: HTMLButtonElement;
+	} | null>( null );
+	const [ newTableDatasetId, setNewTableDatasetId ] = useState( datasets[ 0 ]?.id || "" );
+	const addTableButton                              = useRef<HTMLButtonElement>( null );
+	const addChartButton                              = useRef<HTMLButtonElement>( null );
+	const [ pinnedIds, setPinnedIds ]                 = useState( () => initialConfig.views.slice( 0, 2 ).map( ( view ) => view.id ) );
+
+	const {
+		activeView,
+		activeViewId,
+		recentIds,
+		hydrated,
+		dirty,
+		hasUnsavedEdits,
+		isSavedView,
+		canDeleteView,
+		views,
+		viewsForImpact,
+		selectView: selectDraft,
+		updateActiveView,
+		updateTable,
+		saveView,
+		discardViewChanges,
+		deleteView,
+		duplicateView,
+		saveError,
+		saveNotice,
+		viewsUnreadable,
+		hiddenViewCount,
+		savedOnServer,
+		offlinePanel,
+		offline,
+		signedOut,
+		addView: addDraft,
+	} = useViewDrafts( datasets, definitions, initialConfig, review, session, restoreReady );
+	useWorkspaceScope( session );
+	// Keep draft state current; Page reads pending review edits directly when sign-out is requested.
+	useLayoutEffect( () => {
+		if ( pendingEditsRef ) {
+			pendingEditsRef.current = !viewerReadOnly && hydrated && hasUnsavedEdits;
+		}
+	}, [ hasUnsavedEdits, hydrated, pendingEditsRef, viewerReadOnly ] );
+	// A refusal means the session ended or changed, so the account shown may be stale.
+	useEffect( () => {
+		if ( signedOut || review.refused ) {
+			refreshSession();
+		}
+	}, [ signedOut, review.refused, refreshSession ] );
+	const charts                = useViewCharts( activeView, datasets, connections.bindings, review, updateActiveView );
+	const editingChartId        = charts.editing?.id;
+	const replacementSnapshot   =
+		imports?.snapshots.find( ( snapshot ) => snapshot.dataset.id === newTableDatasetId ) ?? null;
+	const replacementImpacts    = useMemo(
+		() =>
+			replacementSnapshot
+				? replacementImpactsFor(
+						viewsForImpact,
+						review.fields,
+						replacementSnapshot.dataset.id,
+						( key: ReplacementImpactLabelKey, field ) => importT( key, { field: field ?? "" } )
+					)
+				: { references: {}, items: [] },
+		[ viewsForImpact, review.fields, replacementSnapshot, importT ]
+	);
+	const replacementReferences = replacementImpacts.references;
+	const replacementItems      = replacementImpacts.items;
+	const annotatedRecordIds    = replacementSnapshot
+		? [ ...review.recordIdsWithReviewData( replacementSnapshot.dataset.id ) ]
+		: [];
+	const viewReadOnlyReason    = _viewReadOnlyReason();
+	// Views this page cannot read may use fields the replacement drops.
+	const replacementReady      =
+		!!replacementSnapshot && !!imports?.ready && hydrated && review.available && !viewsUnreadable;
+
+	function _viewReadOnlyReason() {
+		if ( viewerReadOnly ) {
+			return t( "viewerReadOnly" );
+		}
+		return viewsUnreadable ? t( "viewUpdateRequired" ) : "";
+	}
+
+	function saveStateText() {
+		if ( viewReadOnlyReason ) {
+			return viewReadOnlyReason;
+		}
+		if ( saveNotice ) {
+			return saveNotice;
+		}
+		return dirty ? t( "unsavedView" ) : t( reviewStorageLabel );
+	}
+
+	function selectView( id: string ) {
+		selectDraft( id );
+		setShowingLookups( false );
+	}
+
+	function addView() {
+		addDraft();
+		setShowingLookups( false );
+	}
+
+	async function deleteActiveView() {
+		const deletedId = activeViewId;
+		const deleted   = await deleteView();
+		if ( deleted ) {
+			setPinnedIds( ( ids ) => ids.filter( ( id ) => id !== deletedId ) );
+			setShowingLookups( false );
+		}
+		return deleted;
+	}
+
+	function addTable() {
+		const dataset = definitions.get( newTableDatasetId );
+		if ( !dataset || !activeView ) {
+			return;
+		}
+		updateActiveView( ( view ) =>
+			withAddedItem( view, tableItem( defaultTableForDataset( dataset, newId( "table" ), "half" ) ) )
+		);
+		setUtility( null );
+	}
+
+	async function addImportedTable( snapshot: ImportedDatasetSnapshot, visibleFieldIds: string[] ) {
+		if ( !imports?.ready || !activeView ) {
+			throw new Error( "The import catalogue is unavailable." );
+		}
+		await imports.add( snapshot );
+		const visible = new Set( visibleFieldIds );
+		const table   = defaultTableForDataset( snapshot.dataset, newId( "table" ), "half" );
+		table.fields  = snapshot.dataset.fields
+			.filter( ( field ) => visible.has( field.id ) && !field.detailOnly )
+			.map( defaultTableField );
+		updateActiveView( ( view ) => withAddedItem( view, tableItem( table ) ) );
+		setUtility( null );
+	}
+
+	async function replaceSnapshot(
+		expected: ImportedDatasetSnapshot,
+		snapshot: ImportedDatasetSnapshot,
+		previewUnmatchedCount: number
+	): Promise<SnapshotReplaceResult> {
+		if ( !imports || !replacementReady ) {
+			return "replacementReadFailed";
+		}
+		const issue = checkSnapshotReplacement( {
+			expected,
+			snapshot,
+			previewUnmatchedCount,
+			datasets,
+			viewsForImpact,
+			fields: review.fields,
+			annotatedRecordIds,
+		} );
+		if ( issue ) {
+			return issue;
+		}
+		try {
+			const result = await imports.replace( expected, snapshot );
+			setReplacementLock( false );
+			return result;
+		} catch ( error ) {
+			return _replaceFailure( error );
+		}
+	}
+
+	function duplicateTable( table: DashboardTableConfig ) {
+		updateActiveView( ( view ) =>
+			withDuplicatedTable( view, table.id, newId( "table" ), t( "tableCopy", { title: table.title } ) )
+		);
+	}
+
+	// Tables and charts leave a view the same way. The last item has no remove.
+	function removeItem( itemId: string ) {
+		const item = activeView.items.find( ( entry ) => entry.id === itemId );
+		if ( !item || !canRemoveItem( activeView ) || !window.confirm( t( "removeTable", { title: item.title } ) ) ) {
+			return false;
+		}
+		updateActiveView( ( view ) => withoutItem( view, itemId ) );
+		window.requestAnimationFrame( () =>
+			( item.kind === "chart" ? addChartButton : addTableButton ).current?.focus( { preventScroll: true } )
+		);
+		return true;
+	}
+
+	function moveTable( tableId: string, direction: -1 | 1 ) {
+		updateActiveView( ( view ) => withMovedItem( view, tableId, direction ) );
+	}
+
+	function reorderTable( sourceId: string, targetId: string ) {
+		updateActiveView( ( view ) => withReorderedItem( view, sourceId, targetId ) );
+	}
+
+	return (
+		<main className={ styles.dashboard }>
+			<WorkspaceNavigation
+				views            ={ views }
+				activeViewId     ={ activeViewId }
+				recentIds        ={ recentIds }
+				pinnedIds        ={ pinnedIds }
+				onPinnedIdsChange={ setPinnedIds }
+				showingLookups   ={ showingLookups }
+				showAccounts     ={ session.status === "signedIn" && session.role === "owner" }
+				onSelectView     ={ selectView }
+				onShowLookups    ={ () => setShowingLookups( true ) }
+				onShowSettings   ={ ( opener ) => setUtility( { kind: "workspace", opener } ) }
+				viewAction       ={
+					<div className={ styles.viewActions }>
+						<Button
+							ref      ={ addTableButton }
+							type     ="button"
+							className={ styles.addTable }
+							disabled ={ !canAddItem( activeView ) }
+							onClick  ={ ( event ) =>
+								setUtility( { kind: "add-table", opener: event.currentTarget } )
+							}
+						>
+							{ t( "addTable" ) }
+						</Button>
+						<Button
+							ref      ={ addChartButton }
+							type     ="button"
+							className={ styles.addTable }
+							disabled ={ !canAddItem( activeView ) }
+							onClick  ={ ( event ) => charts.openEditor( null, event.currentTarget ) }
+						>
+							{ t( "addChart" ) }
+						</Button>
+					</div>
+				}
+				utilityActions   ={
+					<div className={ styles.utilityActions }>
+						{ signOut && <AccountControl session={ session } signOut={ signOut } /> }
+					</div>
+				}
+				heading          ={
+					<header className={ styles.headerRow }>
+						<div>
+							<p className={ styles.tableKicker }>{ t( "identity" ) }</p>
+							<h1>{ t( "heading" ) }</h1>
+							<p className={ styles.headerDescription }>{ t( "description" ) }</p>
+						</div>
+						<div className={ styles.headerActions }>
+							<p id={ saveStateId } className={ styles.saveState } data-dirty={ dirty } role="status">
+								{ saveStateText() }
+							</p>
+							<Button
+								variant         ="primary"
+								type            ="button"
+								onClick         ={ saveView }
+								disabled        ={ !hydrated || !!viewReadOnlyReason }
+								aria-describedby={ viewReadOnlyReason ? saveStateId : undefined }
+							>
+								{ t( "saveView" ) }
+							</Button>
+						</div>
+					</header>
+				}
+				lookups          ={
+					<>
+						{ review.error && (
+							<p className={ styles.tableError } role="alert">
+								{ review.error }
+							</p>
+						) }
+						<SharedLookupLibrary
+							lookups         ={ review.lookups }
+							fields          ={ review.lookupUsageFields }
+							onCreateLookup  ={ review.createLookup }
+							onDeleteLookup  ={ review.deleteLookup }
+							onEditLookup    ={ review.editLookup }
+							countValueUse   ={ review.countLookupValueUse }
+							onCreateFromJson={ review.createLookupFromJson }
+							limits          ={ {
+								userLookupCount: review.lookups.length,
+								maxUserLookups: MAX_USER_LOOKUPS,
+								maxLookupValues: MAX_LOOKUP_VALUES,
+							} }
+						/>
+					</>
+				}
+			>
+				{ connections.sources
+					.filter( ( source ) => source.status === "rejected" )
+					.map( ( source ) => (
+						<p key={ source.id } className={ styles.saveState } role="status">
+							{ connections.sources.filter( ( item ) => item.status !== "not-required" ).length > 1
+								? sourceCopy( "rejectedNamed", { source: source.label } )
+								: sourceCopy( "rejected" ) }
+						</p>
+					) ) }
+				{ review.lookupRuleNotice && (
+					<p className={ styles.saveState } role="status">
+						{ review.lookupRuleNotice }
+					</p>
+				) }
+				{ saveError && (
+					<div className={ styles.tableError } role="alert">
+						{ saveError }
+					</div>
+				) }
+				{ review.error && (
+					<p className={ styles.tableError } role="alert">
+						{ review.error }
+					</p>
+				) }
+				{ imports?.loadFailed && (
+					<p className={ styles.tableError } role="alert">
+						{ t( "importStorageUnavailable" ) }
+					</p>
+				) }
+				<OfflineViewDrafts { ...offlinePanel } />
+				{ offline && savedOnServer && (
+					<p className={ styles.saveState } role="status">
+						{ t( "viewsOffline" ) }
+					</p>
+				) }
+				{ signedOut && (
+					<p className={ styles.saveState } role="status">
+						{ t( "viewsSignedOut" ) }
+					</p>
+				) }
+				{ hiddenViewCount > 0 && (
+					<p className={ styles.saveState } role="status">
+						{ t( "hiddenViews", { count: hiddenViewCount } ) }
+					</p>
+				) }
+
+				<section aria-label={ t( "viewTables", { view: activeView.name } ) }>
+					<SortableTableGrid
+						key      ={ activeView.id }
+						layout   ={ { tables: activeView.items } }
+						className={ styles.grid }
+						onReorder={ reorderTable }
+					>
+						{ ( table, handle ) =>
+							table.kind === "chart" ? (
+								<DashboardChart
+									chart    ={ table }
+									datasets ={ charts.chartDatasets }
+									source   ={ charts.source }
+									handle   ={ handle }
+									onEdit   ={ charts.openEditor }
+									onReload ={ charts.reload }
+									onConnect={ ( datasetId, event ) =>
+										setUtility( {
+											kind: "connection",
+											sourceId: connections.bindings.get( datasetId )?.sourceId,
+											opener: event.currentTarget,
+										} )
+									}
+								/>
+							) : (
+								<DashboardTable
+									adapter         ={ connections.bindings.get( table.datasetId ) }
+									dataset         ={ definitions.get( table.datasetId ) }
+									table           ={ table }
+									onConnect       ={ ( event ) =>
+										setUtility( {
+											kind: "connection",
+											sourceId: connections.bindings.get( table.datasetId )?.sourceId,
+											opener: event.currentTarget,
+										} )
+									}
+									review          ={ review }
+									isShowingLookups={ showingLookups }
+									onManageLookups ={ () => setShowingLookups( true ) }
+									handle          ={ handle }
+									onUpdate        ={ ( patch ) =>
+										updateTable( table.id, ( current ) => ( { ...current, ...patch } ) )
+									}
+									settings        ={ ( options, reviewSettings ) => (
+										<TableSettings
+											table         ={ table }
+											index         ={ activeView.items.findIndex( ( item ) => item.id === table.id ) }
+											filterOptions ={ options }
+											reviewSettings={ reviewSettings }
+											definitions   ={ definitions }
+											datasetOptions={ datasetOptions }
+											tableCount    ={ activeView.items.length }
+											canDuplicate  ={ canAddItem( activeView ) }
+											updateTable   ={ updateTable }
+											moveTable     ={ moveTable }
+											duplicateTable={ duplicateTable }
+											removeTable   ={ removeItem }
+										/>
+									) }
+								/>
+							)
+						}
+					</SortableTableGrid>
+				</section>
+			</WorkspaceNavigation>
+			<ModalPresence>
+				{ charts.editor && (
+					<ChartEditor
+						key            ={ charts.editor.chartId ?? "new" }
+						mode           ={ charts.editor.chartId ? "edit" : "create" }
+						datasets       ={ charts.chartDatasets }
+						recordsSource  ={ charts.source }
+						initial        ={ charts.editing ?? undefined }
+						canRemove      ={ canRemoveItem( activeView ) }
+						opener         ={ charts.editor.opener }
+						onSave         ={ charts.save }
+						onRemove       ={
+							editingChartId
+								? () => {
+										if ( removeItem( editingChartId ) ) {
+											charts.close();
+										}
+									}
+								: undefined
+						}
+						onClose        ={ charts.close }
+						onDatasetChange={ charts.onDatasetChange }
+					/>
+				) }
+			</ModalPresence>
+			<ModalPresence>
+				{ utility?.kind === "connection" && (
+					<ConnectionDialog
+						connections ={ connections }
+						sourceFields={ sourceFields }
+						sourceId    ={ utility.sourceId }
+						opener      ={ utility.opener }
+						onClose     ={ () => setUtility( null ) }
+					/>
+				) }
+			</ModalPresence>
+			<ModalPresence>
+				{ utility?.kind === "workspace" && (
+					<WorkspaceSettingsDialog
+						opener            ={ utility.opener }
+						views             ={ views }
+						activeViewId      ={ activeViewId }
+						name              ={ activeView.name }
+						ready             ={ hydrated }
+						dirty             ={ dirty }
+						isSavedView       ={ isSavedView }
+						canDeleteView     ={ canDeleteView }
+						saveNotice        ={ saveNotice }
+						saveError         ={ saveError }
+						savedOnServer     ={ savedOnServer }
+						readOnlyReason    ={ viewReadOnlyReason }
+						onSelectView      ={ selectView }
+						onNameChange      ={ ( name ) => updateActiveView( ( view ) => ( { ...view, name } ) ) }
+						onNewView         ={ addView }
+						onDuplicateView   ={ () => {
+							duplicateView();
+							setShowingLookups( false );
+						} }
+						onSaveView        ={ saveView }
+						onDiscardChanges  ={ discardViewChanges }
+						onDeleteView      ={ deleteActiveView }
+						savedRecordHours  ={ savedRecordHours }
+						onSavedRecordHours={ onSavedRecordHours }
+						onClose           ={ () => setUtility( null ) }
+					/>
+				) }
+			</ModalPresence>
+			<ModalPresence>
+				{ utility?.kind === "add-table" && (
+					<AddTableDialog
+						opener              ={ utility.opener }
+						datasetId           ={ newTableDatasetId }
+						options             ={ datasetOptions }
+						onDatasetChange     ={ setNewTableDatasetId }
+						onAddTable          ={ addTable }
+						lockDatasetSelection={ replacementLock }
+						lockAddTable        ={ replacementLock }
+						importContent       ={
+							imports && renderImport
+								? renderImport( {
+										onImport: addImportedTable,
+										replacementSnapshot,
+										replacementReferences,
+										replacementItems,
+										annotatedRecordIds,
+										replacementReady,
+										onReplace: replaceSnapshot,
+										onReplacementModeChange: setReplacementLock,
+									} )
+								: undefined
+						}
+						onClose             ={ () => {
+							setReplacementLock( false );
+							setUtility( null );
+						} }
+					/>
+				) }
+			</ModalPresence>
+			<ModalPresence>
+				{ review.ruleDraft && (
+					<SaveLookupRuleDialog
+						draft  ={ review.ruleDraft }
+						review ={ review }
+						onClose={ review.closeLookupRule }
+					/>
+				) }
+			</ModalPresence>
+		</main>
+	);
+}

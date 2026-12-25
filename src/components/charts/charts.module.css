@@ -1,0 +1,353 @@
+.actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-inline-start: auto;
+}
+.subline {
+	margin: 0;
+	padding: 0 22px 8px;
+	color: var(--muted);
+	font-size: 12px;
+}
+.panelChart {
+	min-width: 0;
+	padding: 4px 22px 22px;
+}
+.graphic {
+	min-width: 0;
+}
+.chartFrame {
+	min-width: 0;
+}
+.chartScroll {
+	min-width: 0;
+	max-width: 100%;
+	overflow-x: auto;
+	scrollbar-color: #a99ec4 #f4f1fa;
+	scrollbar-width: thin;
+}
+.splitChart {
+	display: flex;
+	align-items: flex-start;
+	max-width: 100%;
+}
+.splitChart .chartScroll {
+	flex: 1 1 auto;
+}
+.axisSvg {
+	display: block;
+	flex: none;
+}
+.svg {
+	display: block;
+	max-width: none;
+	overflow: visible;
+}
+.grid {
+	stroke: #e9e7f2;
+	stroke-width: 1;
+}
+.baseline {
+	stroke: #9b98b3;
+	stroke-width: 1;
+}
+.axisText {
+	fill: var(--muted);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+.axisTitle {
+	fill: var(--ink);
+	font-size: 12px;
+	font-weight: 600;
+}
+.valueText,
+.valueSelected {
+	fill: var(--ink);
+	font-size: 12px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.valueSelected {
+	font-weight: 800;
+}
+.bar,
+.point {
+	fill: var(--accent);
+}
+.barSelected,
+.pointSelected {
+	fill: #3f2a9b;
+	stroke: var(--ink);
+	stroke-width: 2;
+}
+.point,
+.pointSelected {
+	stroke: #fff;
+	stroke-width: 2;
+}
+.pointSelected {
+	stroke: var(--ink);
+}
+.pointCount {
+	fill: #fff;
+	font-size: 11px;
+	font-weight: 700;
+	pointer-events: none;
+}
+.gapMark {
+	fill: #fff;
+	stroke: var(--accent);
+	stroke-width: 2;
+}
+.gapText {
+	fill: var(--muted);
+	font-size: 12px;
+}
+.slot {
+	outline: none;
+}
+.slot[role="button"] {
+	cursor: pointer;
+}
+.slotBand,
+.slotHit {
+	fill: transparent;
+}
+.slotFocus,
+.pointFocus {
+	fill: none;
+	pointer-events: none;
+}
+.slot[data-selected] .slotBand {
+	fill: #f0ebff;
+}
+@media (hover: hover) {
+	.slot[role="button"]:hover .slotBand {
+		fill: #f7f5ff;
+	}
+	.slot[role="button"][data-selected]:hover .slotBand {
+		fill: #f0ebff;
+	}
+}
+[data-transaction-workspace] .slot:focus-visible {
+	outline: none;
+}
+.slot:focus-visible .slotFocus,
+.slot:focus-visible .pointFocus {
+	stroke: var(--accent);
+	stroke-width: 3;
+}
+.message {
+	margin: 0;
+	padding: 16px;
+	border-radius: 12px;
+	background: #f7f6fb;
+	color: var(--muted);
+	line-height: 1.5;
+}
+.note,
+.meta,
+.hint,
+.recordsNote,
+.fieldHint {
+	margin: 0;
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.5;
+}
+.note {
+	margin-top: 8px;
+}
+.meta {
+	margin-bottom: 12px;
+}
+.hint {
+	margin-top: 16px;
+}
+.records {
+	margin-top: 22px;
+	padding-top: 18px;
+	border-top: 1px solid var(--line);
+}
+.recordsHeader {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 8px;
+}
+.recordsHeader h3 {
+	margin: 0;
+	font-size: 16px;
+	overflow-wrap: anywhere;
+}
+.recordsNote {
+	margin-bottom: 12px;
+}
+.recordsScroll {
+	max-width: 100%;
+	overflow: auto;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	scrollbar-color: #a99ec4 #f4f1fa;
+	scrollbar-width: thin;
+}
+.recordsScroll table {
+	width: 100%;
+	min-width: 520px;
+	border-collapse: separate;
+	border-spacing: 0;
+}
+.recordsScroll th,
+.recordsScroll td {
+	padding: 8px 13px;
+	border-bottom: 1px solid #ecebf2;
+	text-align: left;
+	vertical-align: middle;
+}
+.recordsScroll thead th {
+	position: sticky;
+	top: 0;
+	background: #f7f5fc;
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 600;
+}
+.recordsScroll tbody tr:last-child td {
+	border-bottom: 0;
+}
+.recordsScroll td[data-numeric] {
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	white-space: nowrap;
+}
+.recordsScroll th:has(+ th) {
+	white-space: nowrap;
+}
+.visuallyHidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+.expandedModal {
+	--modal-desktop-width: calc(100vw - 48px);
+}
+.expandedModal[data-modal] {
+	height: calc(100dvh - 32px);
+	max-height: calc(100dvh - 32px);
+}
+.expandedModal [data-modal-body] {
+	flex: 1 1 auto;
+	max-height: none;
+}
+.editorLayout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 22px;
+}
+[data-transaction-workspace] .plainInput input {
+	font-weight: 400;
+}
+.settings {
+	display: grid;
+	align-content: start;
+	gap: 14px;
+	min-width: 0;
+}
+.preview {
+	display: grid;
+	align-content: start;
+	gap: 6px;
+	min-width: 0;
+	padding-top: 22px;
+	border-top: 1px solid var(--line);
+}
+.preview h3,
+.filters h3 {
+	margin: 0;
+	font-size: 15px;
+}
+.axes {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+.axis {
+	display: grid;
+	align-content: start;
+	gap: 5px;
+	min-width: 0;
+}
+.axis small {
+	color: var(--muted);
+	font-size: 12px;
+}
+.swapRow {
+	display: flex;
+}
+.grouping {
+	display: grid;
+	gap: 12px;
+}
+.filters {
+	display: grid;
+	gap: 12px;
+	padding-top: 16px;
+	border-top: 1px solid var(--line);
+}
+.filters p {
+	margin: 0;
+}
+.reason {
+	flex: 1 1 220px;
+	margin: 0 auto 0 0;
+	color: #4f5067;
+	font-size: 12px;
+	line-height: 1.5;
+	text-align: left;
+}
+@media (min-width: 901px) {
+	.editorLayout {
+		grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.15fr);
+		align-items: start;
+		gap: 28px;
+	}
+	.preview {
+		position: sticky;
+		top: 0;
+		padding: 0 0 0 28px;
+		border-top: 0;
+		border-left: 1px solid var(--line);
+	}
+}
+@media (max-width: 700px) {
+	.subline {
+		padding-inline: 16px;
+	}
+	.panelChart {
+		padding: 4px 16px 18px;
+	}
+	.expandedModal[data-modal] {
+		inset: 0;
+		width: 100%;
+		max-width: none;
+		height: 100dvh;
+		max-height: 100dvh;
+		border: 0;
+		border-radius: 0;
+	}
+}
+@media (max-width: 480px) {
+	.axes {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

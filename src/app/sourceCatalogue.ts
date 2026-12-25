@@ -1,0 +1,27 @@
+import { demoProvider } from "@/features/demo/demoProvider";
+import { notificationProvider } from "@/features/notifications/notificationAdapter";
+import { createSourceCatalogue } from "@/features/sources/catalogue";
+import { DEMO_SOURCE_ID, FIRST_SOURCE_ID, liveDatasetId, type LiveSource } from "@/lib/datasets/liveSources";
+
+/** Every source this dashboard can read. `liveSources` are the ones the server lists beside the first. */
+export function dashboardAdapters( liveSources: readonly LiveSource[] ) {
+	return createSourceCatalogue( { notificationReceiver: notificationProvider, demo: demoProvider }, [
+		{
+			id: FIRST_SOURCE_ID,
+			providerId: "notificationReceiver",
+			datasets: [ { key: "receipts", datasetId: "notifications" } ],
+		},
+		{
+			id: DEMO_SOURCE_ID,
+			providerId: "demo",
+			datasets: [ { key: "field-notes", datasetId: "demo-field-notes" } ],
+		},
+		// Last, because a new workspace's Overview is built from the first two datasets.
+		...liveSources.map( ( { id, label } ) => ( {
+			id,
+			label,
+			providerId: "notificationReceiver",
+			datasets: [ { key: "receipts", datasetId: liveDatasetId( id ), label } ],
+		} ) ),
+	] );
+}

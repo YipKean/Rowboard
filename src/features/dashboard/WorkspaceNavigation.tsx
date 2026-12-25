@@ -1,0 +1,396 @@
+"use client";
+
+import { lockPageScroll } from "@/components/ui/dialog/scrollLock";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import {
+	useEffect,
+	useId,
+	useRef,
+	useState,
+	type Dispatch,
+	type ReactNode,
+	type SetStateAction,
+} from "react";
+import ViewPicker from "@/components/view-picker/ViewPicker";
+import { groupViews, type ViewPickerItem } from "@/components/view-picker/viewSelection";
+import styles from "./workspaceNavigation.module.css";
+
+type WorkspaceNavigationProps = {
+	views: readonly ViewPickerItem[];
+	activeViewId: string;
+	recentIds: readonly string[];
+	pinnedIds: readonly string[];
+	onPinnedIdsChange: Dispatch<SetStateAction<string[]>>;
+	showingLookups: boolean;
+	showAccounts: boolean;
+	onSelectView: ( id: string ) => void;
+	onShowLookups: () => void;
+	onShowSettings: ( opener: HTMLButtonElement ) => void;
+	heading?: ReactNode;
+	utilityActions: ReactNode;
+	viewAction?: ReactNode;
+	children: ReactNode;
+	lookups: ReactNode;
+};
+
+type WorkspaceNavigationListProps = {
+	activeViewId: string;
+	showingLookups: boolean;
+	showAccounts: boolean;
+	pinnedViews: readonly ViewPickerItem[];
+	recentViews: readonly ViewPickerItem[];
+	firstItemFocus?: boolean;
+	onSelectView: ( id: string ) => void;
+	onShowLookups: () => void;
+	onShowSettings: ( opener: HTMLButtonElement ) => void;
+};
+
+type IconName = "view" | "lookups" | "settings" | "accounts" | "collapse" | "menu" | "workspace";
+
+const iconPaths: Record<IconName, string[]> = {
+	view: [ "M6.25 3.75h7.5l4 4v12.5H6.25z", "M13.75 3.75v4h4M9 12h6M9 15.5h6" ],
+	lookups: [ "M8 5.5h11M8 12h11M8 18.5h11", "M4.5 5.5h.01M4.5 12h.01M4.5 18.5h.01" ],
+	settings: [
+		"M4 7h8M16 7h4M4 17h4M12 17h8",
+		"M12 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+	],
+	accounts: [ "M12 11.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 1 0 0 7", "M5 19.5c1.2-3.1 3.8-4.8 7-4.8s5.8 1.7 7 4.8" ],
+	collapse: [ "m14 5-7 7 7 7" ],
+	menu: [ "M4 6.5h16M4 12h16M4 17.5h16" ],
+	workspace: [ "M4 5.5h7v6H4zM13 5.5h7v6h-7zM4 13.5h7v5H4zM13 13.5h7v5h-7z" ],
+};
+
+function WorkspaceIcon( { name }: { name: IconName } ) {
+	return (
+		<svg viewBox="0 0 24 24" aria-hidden="true">
+			{ iconPaths[ name ].map( ( path ) => (
+				<path key={ path } d={ path } />
+			) ) }
+		</svg>
+	);
+}
+
+function WorkspaceIdentity() {
+	const t = useTranslations( "dashboard.workspace" );
+	return (
+		<div className={ styles.workspaceIdentity }>
+			<span className={ styles.workspaceMark }>
+				<WorkspaceIcon name="workspace" />
+			</span>
+			<strong>{ t( "identity" ) }</strong>
+		</div>
+	);
+}
+
+function WorkspaceNavigationList( {
+	activeViewId,
+	showingLookups,
+	showAccounts,
+	pinnedViews,
+	recentViews,
+	firstItemFocus = false,
+	onSelectView,
+	onShowLookups,
+	onShowSettings,
+}: WorkspaceNavigationListProps ) {
+	const t          = useTranslations( "dashboard.navigation" );
+	const id         = useId();
+	const viewGroups = [
+		{ key: "pinned", views: pinnedViews, hint: "pinnedHint" },
+		{ key: "recent", views: recentViews, hint: "recentHint" },
+	] as const;
+
+	return (
+		<nav className={ styles.workspaceNavigation } aria-label={ t( "workspace" ) }>
+			<div className={ styles.navGroup } role="group" aria-labelledby={ `${ id }-workspace` }>
+				<p id={ `${ id }-workspace` }>{ t( "workspace" ) }</p>
+				<button
+					autoFocus   ={ firstItemFocus }
+					type        ="button"
+					aria-current={ showingLookups ? "page" : undefined }
+					onClick     ={ onShowLookups }
+				>
+					<WorkspaceIcon name="lookups" />
+					<span>{ t( "lookups" ) }</span>
+				</button>
+				<button
+					type         ="button"
+					aria-haspopup="dialog"
+					aria-label   ={ t( "settingsName" ) }
+					onClick      ={ ( event ) => onShowSettings( event.currentTarget ) }
+				>
+					<WorkspaceIcon name="settings" />
+					<span>{ t( "settings" ) }</span>
+				</button>
+				{ showAccounts && (
+					<Link href="/accounts">
+						<WorkspaceIcon name="accounts" />
+						<span>{ t( "accounts" ) }</span>
+					</Link>
+				) }
+			</div>
+			{ viewGroups.map( ( { key, views, hint } ) => (
+				<div key={ key } className={ styles.navGroup } role="group" aria-labelledby={ `${ id }-${ key }` }>
+					<p id={ `${ id }-${ key }` }>{ t( key ) }</p>
+					{ views.length > 0 ? (
+						views.map( ( view ) => (
+							<button
+								key         ={ view.id }
+								type        ="button"
+								aria-current={
+									!showingLookups && activeViewId === view.id ? "page" : undefined
+								}
+								onClick     ={ () => onSelectView( view.id ) }
+							>
+								<WorkspaceIcon name="view" />
+								<span>{ view.name }</span>
+							</button>
+						) )
+					) : (
+						<span className={ styles.emptyHint }>{ t( hint ) }</span>
+					) }
+				</div>
+			) ) }
+		</nav>
+	);
+}
+
+export default function WorkspaceNavigation( {
+	views,
+	activeViewId,
+	recentIds,
+	pinnedIds,
+	onPinnedIdsChange,
+	showingLookups,
+	showAccounts,
+	onSelectView,
+	onShowLookups,
+	onShowSettings,
+	heading,
+	utilityActions,
+	viewAction,
+	children,
+	lookups,
+}: WorkspaceNavigationProps ) {
+	const t                                           = useTranslations( "dashboard.navigation" );
+	const sidebarId                                   = useId();
+	const drawerId                                    = useId();
+	const drawerTitleId                               = useId();
+	const [ sidebarOpen, setSidebarOpen ]             = useState( true );
+	const [ mobile, setMobile ]                       = useState( false );
+	const [ mobileMenuOpen, setMobileMenuOpen ]       = useState( false );
+	const [ mobileMenuClosing, setMobileMenuClosing ] = useState( false );
+	const menuButtonRef                               = useRef<HTMLButtonElement | null>( null );
+	const drawerRef                                   = useRef<HTMLDialogElement | null>( null );
+
+	useEffect( () => {
+		const media  = window.matchMedia( "(max-width: 700px)" );
+		const update = () => {
+			setMobile( media.matches );
+			if ( !media.matches ) {
+				setMobileMenuOpen( false );
+				setMobileMenuClosing( false );
+			}
+		};
+		update();
+		media.addEventListener( "change", update );
+		return () => media.removeEventListener( "change", update );
+	}, [] );
+
+	useEffect( () => {
+		const dialog = drawerRef.current;
+		if ( !dialog ) {
+			return;
+		}
+
+		if ( mobileMenuOpen && !dialog.open ) {
+			dialog.showModal();
+			return;
+		}
+
+		if ( !mobileMenuOpen && dialog.open ) {
+			dialog.close();
+			if ( mobile ) {
+				window.requestAnimationFrame( () => menuButtonRef.current?.focus() );
+			}
+		}
+	}, [ mobile, mobileMenuOpen ] );
+
+	useEffect( () => {
+		if ( !mobileMenuOpen ) {
+			return;
+		}
+		return lockPageScroll();
+	}, [ mobileMenuOpen ] );
+
+	useEffect( () => {
+		if ( !mobileMenuClosing ) {
+			return;
+		}
+		const animations = drawerRef.current?.getAnimations() ?? [];
+		let active       = true;
+		void Promise.allSettled( animations.map( ( animation ) => animation.finished ) ).then( () => {
+			if ( !active ) {
+				return;
+			}
+			setMobileMenuOpen( false );
+			setMobileMenuClosing( false );
+		} );
+		return () => {
+			active = false;
+		};
+	}, [ mobileMenuClosing ] );
+
+	const closeMobileMenu              = () => {
+		if ( !mobileMenuOpen || mobileMenuClosing ) {
+			return;
+		}
+		if ( window.matchMedia( "(prefers-reduced-motion: reduce)" ).matches ) {
+			setMobileMenuOpen( false );
+			return;
+		}
+		setMobileMenuClosing( true );
+	};
+	const navigateToView               = ( id: string ) => {
+		onSelectView( id );
+		closeMobileMenu();
+	};
+	const navigateToLookups            = () => {
+		onShowLookups();
+		closeMobileMenu();
+	};
+	// The drawer closes at once, so its scroll lock is released before the settings dialog takes its own,
+	// and focus returns to the menu button because the drawer's button is gone.
+	const openSettings                 = ( opener: HTMLButtonElement ) => {
+		if ( !mobileMenuOpen ) {
+			onShowSettings( opener );
+			return;
+		}
+		setMobileMenuOpen( false );
+		setMobileMenuClosing( false );
+		onShowSettings( menuButtonRef.current ?? opener );
+	};
+	const { pinnedViews, recentViews } = groupViews( views, "", pinnedIds, recentIds );
+	const sidebarLabel                 = t( sidebarOpen ? "collapse" : "expand" );
+
+	return (
+		<div className={ styles.shell }>
+			<button
+				ref          ={ menuButtonRef }
+				className    ={ styles.mobileMenuButton }
+				type         ="button"
+				aria-label   ={ t( "menu" ) }
+				aria-haspopup="dialog"
+				aria-controls={ drawerId }
+				aria-expanded={ mobileMenuOpen }
+				onClick      ={ () => {
+					setMobileMenuClosing( false );
+					setMobileMenuOpen( true );
+				} }
+			>
+				<WorkspaceIcon name="menu" />
+			</button>
+			<div className={ styles.utilityBar }>{ utilityActions }</div>
+			<div className={ styles.appLayout } data-sidebar-open={ sidebarOpen }>
+				<button
+					className    ={ styles.sidebarToggle }
+					type         ="button"
+					aria-label   ={ sidebarLabel }
+					aria-controls={ sidebarId }
+					aria-expanded={ sidebarOpen }
+					title        ={ sidebarLabel }
+					onClick      ={ () => setSidebarOpen( ( open ) => !open ) }
+				>
+					<WorkspaceIcon name="collapse" />
+					<WorkspaceIcon name="menu" />
+				</button>
+				<aside
+					className  ={ styles.sidebar }
+					id         ={ sidebarId }
+					aria-label ={ t( "sidebar" ) }
+					aria-hidden={ !sidebarOpen }
+					inert      ={ !sidebarOpen }
+				>
+					<WorkspaceIdentity />
+					<WorkspaceNavigationList
+						activeViewId  ={ activeViewId }
+						showingLookups={ showingLookups }
+						showAccounts  ={ showAccounts }
+						pinnedViews   ={ pinnedViews }
+						recentViews   ={ recentViews }
+						onSelectView  ={ navigateToView }
+						onShowLookups ={ navigateToLookups }
+						onShowSettings={ openSettings }
+					/>
+				</aside>
+				<div className={ styles.mainContent }>
+					{ !showingLookups && heading && (
+						<div className={ `${ styles.contentInset } ${ styles.headingInset }` }>{ heading }</div>
+					) }
+					<div className={ styles.viewNavigation } hidden={ showingLookups }>
+						{ views.length > 0 && (
+							<ViewPicker
+								views            ={ views }
+								activeView       ={ activeViewId }
+								pinnedIds        ={ pinnedIds }
+								onPinnedIdsChange={ onPinnedIdsChange }
+								recentIds        ={ recentIds }
+								onSelectView     ={ navigateToView }
+								action           ={ viewAction }
+							/>
+						) }
+					</div>
+					<div className={ styles.contentInset } hidden={ showingLookups }>
+						{ children }
+					</div>
+					{ showingLookups && <div className={ styles.lookupsContent }>{ lookups }</div> }
+				</div>
+			</div>
+			<dialog
+				ref            ={ drawerRef }
+				className      ={ styles.mobileDrawer }
+				id             ={ drawerId }
+				aria-labelledby={ drawerTitleId }
+				data-closing   ={ mobileMenuClosing ? "" : undefined }
+				onCancel       ={ ( event ) => {
+					event.preventDefault();
+					closeMobileMenu();
+				} }
+				onClick        ={ ( event ) => {
+					if ( event.target === event.currentTarget ) {
+						closeMobileMenu();
+					}
+				} }
+			>
+				<header className={ styles.drawerHeader }>
+					<h2 id={ drawerTitleId } className={ styles.drawerTitle }>
+						{ t( "workspaceMenu" ) }
+					</h2>
+					<WorkspaceIdentity />
+					<button
+						className ={ styles.drawerClose }
+						type      ="button"
+						aria-label={ t( "closeMenu" ) }
+						onClick   ={ closeMobileMenu }
+					>
+						<WorkspaceIcon name="collapse" />
+					</button>
+				</header>
+				<div className={ styles.drawerBody }>
+					<WorkspaceNavigationList
+						activeViewId  ={ activeViewId }
+						showingLookups={ showingLookups }
+						showAccounts  ={ showAccounts }
+						pinnedViews   ={ pinnedViews }
+						recentViews   ={ recentViews }
+						firstItemFocus
+						onSelectView  ={ navigateToView }
+						onShowLookups ={ navigateToLookups }
+						onShowSettings={ openSettings }
+					/>
+				</div>
+			</dialog>
+		</div>
+	);
+}

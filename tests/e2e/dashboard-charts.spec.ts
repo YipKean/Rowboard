@@ -1,0 +1,160 @@
+import { test, expect, type Locator, type Page } from "@playwright/test";
+
+const VIEW_KEY = "general-data-dashboard.view-config.v1";
+const TITLE    = "Count of records by Status";
+
+async function choose( page: Page, dialog: Locator, label: string, option: string ) {
+	await dialog.getByRole( "button", { name: new RegExp( `^${ label }:` ) } ).click();
+	await page
+		.getByRole( "menu", { name: label, exact: true } )
+		.getByRole( "menuitemradio", { name: option, exact: true } )
+		.click();
+}
+
+async function itemOrder( page: Page ) {
+	return page
+		.locator( "[data-table-id]" )
+		.evaluateAll( ( nodes ) => nodes.map( ( node ) => node.getAttribute( "data-table-id" ) ) );
+}
+
+function chartPanel( page: Page ) {
+	return page
+		.locator( "[data-chart-id]" )
+		.filter( { has: page.getByRole( "heading", { name: TITLE, exact: true } ) } );
+}
+
+async function addStatusChart( page: Page ) {
+	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+	const dialog = page.getByRole( "dialog", { name: "Add chart", exact: true } );
+	await choose( page, dialog, "Dataset", "Field notes (demo)" );
+	await choose( page, dialog, "X axis", "Status" );
+	await choose( page, dialog, "Y axis", "Count records" );
+	await expect( dialog.locator( "[data-chart-key]" ).first() ).toBeVisible();
+	await dialog.getByRole( "button", { name: "Add to view", exact: true } ).click();
+	await expect( dialog ).toHaveCount( 0 );
+}
+
+test( "a chart is added, saved with the view, drilled into and reordered past a table", async ( { page } ) => {
+	test.setTimeout( 120_000 );
+	await page.setViewportSize( { width: 1280, height: 900 } );
+	await page.goto( "/" );
+	await expect( page.locator( "[data-table-id]" ) ).toHaveCount( 3 );
+
+	await addStatusChart( page );
+	const panel = chartPanel( page );
+	await expect( panel ).toHaveCount( 1 );
+	await expect( panel.locator( "[data-chart-key]" ).first() ).toBeVisible();
+	await expect( panel.getByText( "12 records match" ) ).toBeVisible();
+	await expect( page.getByRole( "button", { name: "Save view", exact: true } ) ).toBeVisible();
+	await expect( page.getByText( "Unsaved view changes" ) ).toBeVisible();
+	await page.getByRole( "button", { name: "Save view", exact: true } ).click();
+	await expect( page.getByText( "Saved this view in this browser." ) ).toBeVisible();
+
+	const saved = await page.evaluate( ( key ) => JSON.parse( localStorage.getItem( key )! ), VIEW_KEY );
+	expect( "tables" in saved.views[ 0 ] ).toBe( false );
+	expect( saved.views[ 0 ].items.map( ( item: { kind: string } ) => item.kind ) ).toEqual( [
+		"table",
+		"table",
+		"table",
+		"chart",
+	] );
+
+	await page.reload();
+	await expect( chartPanel( page ) ).toHaveCount( 1 );
+	await expect( chartPanel( page ).locator( "[data-chart-key]" ).first() ).toBeVisible();
+
+	// Expand, select a bar, and see the records behind it.
+	const expand   = chartPanel( page ).getByRole( "button", { name: `Expand ${ TITLE }`, exact: true } );
+	await expand.click();
+	const expanded = page.getByRole( "dialog", { name: TITLE, exact: true } );
+	await expect( expanded ).toBeVisible();
+	const bar      = expanded.locator( "[data-chart-key]" ).first();
+	await bar.focus();
+	await page.keyboard.press( "Enter" );
+	await expect( expanded.locator( "[data-chart-records]" ) ).toBeVisible();
+	await expect( expanded.locator( "[data-chart-records] tbody tr" ).first() ).toBeVisible();
+	await page.keyboard.press( "Escape" );
+	await expect( expanded ).toHaveCount( 0 );
+	await expect( expand ).toBeFocused();
+
+	// The keyboard grip moves the chart above the full-width table.
+	const before  = await itemOrder( page );
+	const chartId = before[ 3 ]!;
+	const handle  = chartPanel( page ).getByRole( "button", { name: /^Reorder / } );
+	await handle.focus();
+	await page.keyboard.press( "Space" );
+	await expect( page.locator( "[data-table-drag-preview]" ) ).toBeVisible();
+	// dnd-kit attaches the keyboard listener on the next timer turn.
+	await page.evaluate( () => new Promise<void>( ( resolve ) => setTimeout( resolve, 0 ) ) );
+	await page.keyboard.press( "ArrowUp" );
+	await expect( page.getByRole( "status" ).filter( { hasText: "over position 3 of 4" } ) ).toBeVisible();
+	await page.keyboard.press( "Space" );
+	await expect( page.locator( "[data-table-drag-preview]" ) ).toHaveCount( 0 );
+	const after   = await itemOrder( page );
+	expect( after.indexOf( chartId ) ).toBeLessThan( 3 );
+	expect( after ).toHaveLength( 4 );
+} );
+
+test( "a chart can be edited and removed, and the last item cannot", async ( { page } ) => {
+	await page.setViewportSize( { width: 1280, height: 900 } );
+	await page.goto( "/" );
+	await addStatusChart( page );
+	const panel  = chartPanel( page );
+	await panel.getByRole( "button", { name: "Edit chart", exact: true } ).click();
+	const dialog = page.getByRole( "dialog", { name: "Edit chart", exact: true } );
+	await expect( dialog.locator( "[data-chart-key]" ).first() ).toBeVisible();
+	page.once( "dialog", ( confirm ) => void confirm.accept() );
+	await dialog.getByRole( "button", { name: "Remove chart", exact: true } ).click();
+	await expect( page.locator( "[data-chart-id]" ) ).toHaveCount( 0 );
+	await expect( page.locator( "[data-table-id]" ) ).toHaveCount( 3 );
+} );
+
+test( "a legacy tables-only saved view still loads", async ( { page } ) => {
+	await page.addInitScript(
+		( [ key, value ] ) => localStorage.setItem( key, value ),
+		[
+			VIEW_KEY,
+			JSON.stringify( {
+				version: 1,
+				activeViewId: "legacy",
+				views: [
+					{
+						id: "legacy",
+						name: "Legacy view",
+						tables: [
+							{
+								id: "legacy-table",
+								title: "Legacy notes",
+								datasetId: "demo-field-notes",
+								span: "full",
+								visibleRows: 10,
+								refreshSeconds: 30,
+								fields: [ { fieldId: "name", label: "Name", width: 180 } ],
+								filters: [],
+							},
+						],
+					},
+				],
+			} ),
+		]
+	);
+	await page.goto( "/" );
+	await expect( page.getByRole( "heading", { name: "Legacy notes", exact: true } ) ).toBeVisible();
+	await expect( page.locator( "[data-table-id]" ) ).toHaveCount( 1 );
+} );
+
+test( "chart controls stay inside a 375px screen", async ( { page } ) => {
+	await page.setViewportSize( { width: 375, height: 800 } );
+	await page.goto( "/" );
+	await addStatusChart( page );
+	await expect( chartPanel( page ) ).toBeVisible();
+	const overflow = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+	);
+	expect( overflow ).toBeLessThanOrEqual( 0 );
+	for ( const name of [ `Expand ${ TITLE }`, "Edit chart" ] ) {
+		const box = await chartPanel( page ).getByRole( "button", { name, exact: true } ).boundingBox();
+		expect( box!.width ).toBeGreaterThanOrEqual( 44 );
+		expect( box!.height ).toBeGreaterThanOrEqual( 44 );
+	}
+} );

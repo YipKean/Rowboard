@@ -1,0 +1,205 @@
+import { emptyState, optionIdFor, tupleKey } from "../../src/lib/review/state";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { resetServerData, serverOrigin as origin, serverViewsDir, signInAs } from "../support/serverViews";
+
+async function openLookups( browser: Browser ) {
+	const context = await browser.newContext( { baseURL: origin } );
+	await signInAs( context.request );
+	const page    = await context.newPage();
+	await page.goto( "/" );
+	await page.getByRole( "button", { name: "Lookups", exact: true } ).click();
+	return { context, page };
+}
+
+async function createList( page: Page, name: string ) {
+	await page.getByLabel( "Lookup name" ).fill( name );
+	await page.getByRole( "button", { name: "Create lookup" } ).click();
+	await expect( list( page, name ) ).toBeVisible();
+}
+
+async function addValues( page: Page, name: string, values: string ) {
+	await list( page, name )
+		.getByRole( "button", { name: `Edit ${ name }`, exact: true } )
+		.click();
+	const dialog = page.getByRole( "dialog", { name: "Edit list", exact: true } );
+	await dialog.getByLabel( /Add values/ ).fill( values );
+	await dialog.getByRole( "button", { name: "Save list", exact: true } ).click();
+	await expect( dialog ).toBeHidden();
+}
+
+function list( page: Page, name: string ) {
+	return page.getByRole( "article" ).filter( { hasText: name } );
+}
+
+async function savedLists() {
+	try {
+		const review = JSON.parse( await readFile( path.join( serverViewsDir, "review.json" ), "utf8" ) );
+		return review.lookups.map( ( lookup: { name: string; values: string[] } ) =>
+			[ lookup.name, ...lookup.values ].join( ":" )
+		);
+	} catch {
+		return null;
+	}
+}
+
+// Stands in for switching back to this device's tab or window.
+async function returnTo( page: Page ) {
+	await page.evaluate( () => document.dispatchEvent( new Event( "visibilitychange" ) ) );
+}
+
+test.beforeEach( async () => {
+	await resetServerData();
+} );
+
+test( "lookups saved on one device open on another, and offline edits upload when back online", async ( {
+	browser,
+} ) => {
+	const laptop = await openLookups( browser );
+	await createList( laptop.page, "Categories" );
+	await expect.poll( savedLists ).toEqual( [ "Categories" ] );
+
+	const phone = await openLookups( browser );
+	await expect( list( phone.page, "Categories" ) ).toBeVisible();
+
+	await phone.context.setOffline( true );
+	await addValues( phone.page, "Categories", "Food" );
+	await expect( list( phone.page, "Categories" ).getByText( "Food", { exact: true } ) ).toBeVisible();
+	await expect( phone.page.getByRole( "alert" ).first() ).toContainText( "saved on this device" );
+	expect( await savedLists() ).toEqual( [ "Categories" ] );
+
+	await phone.context.setOffline( false );
+	await expect.poll( savedLists ).toEqual( [ "Categories:Food" ] );
+	await expect( phone.page.getByText( /saved on this device/ ) ).toHaveCount( 0 );
+
+	await returnTo( laptop.page );
+	await expect( list( laptop.page, "Categories" ).getByText( "Food", { exact: true } ) ).toBeVisible();
+	await expect( laptop.page.getByRole( "alert" ).first() ).toContainText( "changed on another device" );
+} );
+
+test( "offline edits lose to newer server changes, and the device says so", async ( { browser } ) => {
+	const laptop = await openLookups( browser );
+	await createList( laptop.page, "Categories" );
+	await expect.poll( savedLists ).toEqual( [ "Categories" ] );
+	const phone  = await openLookups( browser );
+	await expect( list( phone.page, "Categories" ) ).toBeVisible();
+
+	await phone.context.setOffline( true );
+	await addValues( phone.page, "Categories", "From phone" );
+	await addValues( laptop.page, "Categories", "From laptop" );
+	await expect.poll( savedLists ).toEqual( [ "Categories:From laptop" ] );
+
+	await phone.context.setOffline( false );
+	await expect( phone.page.getByRole( "alert" ).first() ).toContainText( "those changes were not kept" );
+	await expect( list( phone.page, "Categories" ).getByText( "From laptop", { exact: true } ) ).toBeVisible();
+	await expect( list( phone.page, "Categories" ).getByText( "From phone", { exact: true } ) ).toHaveCount( 0 );
+	expect( await savedLists() ).toEqual( [ "Categories:From laptop" ] );
+} );
+
+test( "the review API refuses non-JSON writes and data without the review shape", async ( { request } ) => {
+	await signInAs( request );
+	const form    = await request.put( `${ origin }/api/review`, {
+		headers: { "Content-Type": "text/plain" },
+		data: "{}",
+	} );
+	expect( form.status() ).toBe( 415 );
+	const invalid = await request.put( `${ origin }/api/review`, {
+		data: { baseRevision: "", review: { version: 1 } },
+	} );
+	expect( invalid.status() ).toBe( 400 );
+} );
+
+test( "the local working copy stays editable while the opening upload is stalled", async ( { page } ) => {
+	await signInAs( page.request );
+	const { scope } = ( await ( await page.request.get( `${ origin }/api/session` ) ).json() ).user;
+	await page.addInitScript( ( accountScope ) => {
+		localStorage.setItem( "general-data-dashboard.workspace-scope.v1", `account:${ accountScope }` );
+		localStorage.setItem(
+			`general-data-dashboard.review.v1@${ accountScope }`,
+			JSON.stringify( {
+				version: 1,
+				revision: 1,
+				fields: [],
+				lookups: [ { id: "lookup-cached", name: "Cached", values: [] } ],
+				annotations: {},
+				dismissals: {},
+				recordStatuses: {},
+			} )
+		);
+	}, scope );
+	let release!: () => void;
+	const gate      = new Promise<void>( ( resolve ) => {
+		release = resolve;
+	} );
+	await page.route( "**/api/review", async ( route ) => {
+		if ( route.request().method() === "PUT" ) {
+			await gate;
+		}
+		await route.continue();
+	} );
+	const uploading = page.waitForRequest(
+		( request ) => request.url().endsWith( "/api/review" ) && request.method() === "PUT"
+	);
+	try {
+		await page.goto( origin );
+		await uploading;
+		await page.getByRole( "button", { name: "Lookups", exact: true } ).click();
+		await addValues( page, "Cached", "Local edit" );
+		await expect( list( page, "Cached" ).getByText( "Local edit", { exact: true } ) ).toBeVisible();
+	} finally {
+		release();
+	}
+	await expect.poll( savedLists ).toEqual( [ "Cached:Local edit" ] );
+} );
+
+test( "an unsuccessful first server check keeps the browser storage label", async ( { page } ) => {
+	await signInAs( page.request );
+	await page.route( "**/api/review", ( route ) => route.fulfill( { status: 503, body: "Unavailable" } ) );
+	const checked = page.waitForResponse( ( response ) => response.url().endsWith( "/api/review" ) );
+	await page.goto( origin );
+	await checked;
+	await expect( page.getByText( "Review edits save in this browser", { exact: true } ) ).toBeVisible();
+} );
+
+test( "a device missing a snapshot protects its list and clears confirmed hidden assignments on the server", async ( {
+	browser,
+	request,
+} ) => {
+	const lookup      = { id: "lookup-tags", name: "Tags", values: [ "Food", "Travel" ] };
+	const field       = {
+		id: "review-tag",
+		label: "Snapshot tag",
+		type: "lookup",
+		lookupId: lookup.id,
+		datasetId: "absent",
+	};
+	const annotations = {
+		[ tupleKey( "absent", "r1", field.id ) ]: { status: "manual", value: optionIdFor( lookup.id, "Food" ) },
+	};
+	await signInAs( request );
+	const response    = await request.put( origin + "/api/review", {
+		data: {
+			baseRevision: "",
+			review: { ...emptyState(), lookups: [ lookup ], fields: [ field ], annotations },
+		},
+	} );
+	expect( response.ok() ).toBe( true );
+	const { page }    = await openLookups( browser );
+	await page.getByRole( "button", { name: "Delete Tags", exact: true } ).click();
+	const deletion    = page.getByRole( "dialog", { name: "Delete list", exact: true } );
+	await expect( deletion ).toContainText( "Tags is used by Snapshot tag." );
+	await expect( deletion.getByRole( "button", { name: "Delete list", exact: true } ) ).toHaveCount( 0 );
+	await deletion.getByRole( "button", { name: "Close", exact: true } ).click();
+	await page.getByRole( "button", { name: "Edit Tags", exact: true } ).click();
+	const editor      = page.getByRole( "dialog", { name: "Edit list", exact: true } );
+	await editor.getByRole( "button", { name: "Remove Food", exact: true } ).click();
+	await editor.getByRole( "button", { name: "Save list", exact: true } ).click();
+	await expect( editor.getByRole( "alert" ) ).toContainText( "Food is set on 1 record" );
+	await editor.getByRole( "button", { name: "Remove and save", exact: true } ).click();
+	await expect
+		.poll( async () => ( await ( await request.get( origin + "/api/review" ) ).json() ).review )
+		.toMatchObject( { lookups: [ { values: [ "Travel" ] } ], fields: [ field ], annotations: {} } );
+	const saved       = await ( await request.get( origin + "/api/review" ) ).json();
+	expect( saved.review.annotations ).toEqual( {} );
+} );

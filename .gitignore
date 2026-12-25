@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+*.tsbuildinfo
+test-results/
+data/
+backups/
+playwright-report/
+public/service-worker.js
