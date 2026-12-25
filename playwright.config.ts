@@ -5,6 +5,10 @@ export default defineConfig( {
 	globalSetup: "./tests/support/globalSetup.ts",
 	fullyParallel: false,
 	workers: 1,
+	// GitHub's machine is slow and shared. A test that passes on its second try is listed as flaky, and
+	// the "github" reporter names failed tests on the run's public page.
+	retries: process.env.CI ? 1 : 0,
+	reporter: process.env.CI ? [ [ "dot" ], [ "github" ] ] : "list",
 	use: {
 		baseURL: "http://127.0.0.1:3101",
 		headless: true,
