@@ -154,7 +154,7 @@ test( "an import opens only for its account, and saving the view elsewhere keeps
 	expect( await storedImports( back ) ).toEqual( before );
 	await back
 		.getByRole( "navigation", { name: "Saved views" } )
-		.getByRole( "button", { name: /^Overview/ } )
+		.getByRole( "button", { name: /^Overview \d+ tables$/ } )
 		.click();
 	await back
 		.getByRole( "dialog", { name: "Choose a view" } )

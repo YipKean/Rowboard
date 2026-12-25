@@ -100,7 +100,7 @@ test( "a saved token is listed by source only, and only for the sign-in that sav
 	assert.equal( ( await saved.text() ).includes( token ), false );
 	assert.equal( ( await save( phone, "shop" ) ).status, 200 );
 	const list   = await ( await sourceTokens.GET( request( "GET", phone ) ) ).text();
-	assert.deepEqual( JSON.parse( list ), { enabled: true, sources: [ FIRST_SOURCE_ID, "shop" ] } );
+	assert.deepEqual( JSON.parse( list ), { enabled: true, sources: [ FIRST_SOURCE_ID, "shop" ], refused: [] } );
 	assert.deepEqual( await listed( laptop ), [] );
 	assert.deepEqual( await listed( owner ), [] );
 
@@ -211,11 +211,15 @@ test( "a token its source refuses is not sent again, and an outage does not cost
 	assert.equal( ( await readAs( viewer ) ).status, 503 );
 	assert.deepEqual( await listed( viewer ), [ FIRST_SOURCE_ID ] );
 
-	status = 403;
+	status                = 403;
 	assert.equal( ( await ( await readAs( viewer ) ).json() ).code, "receiver_403" );
 	assert.deepEqual( await listed( viewer ), [] );
 	assert.equal( ( await ( await readAs( viewer ) ).json() ).code, "receiver_401" );
 	assert.equal( calls.length, 2 );
+	const statusForViewer = async () => ( await sourceTokens.GET( request( "GET", viewer ) ) ).json();
+	assert.deepEqual( ( await statusForViewer() ).refused, [ FIRST_SOURCE_ID ] );
+	await forget( viewer, FIRST_SOURCE_ID );
+	assert.deepEqual( ( await statusForViewer() ).refused, [] );
 } );
 
 test( "a built-in source reads with its remembered token until its token changes", async ( context ) => {

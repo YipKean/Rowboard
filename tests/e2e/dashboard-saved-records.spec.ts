@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { waitForSavedRecords } from "../support/savedLiveRecords";
 
 const liveCard   = ( page: Page ) => page.locator( 'section[data-dataset-id="notifications"]' );
 const savedNote  = ( page: Page ) => liveCard( page ).locator( "[data-saved-records]" );
@@ -55,6 +56,7 @@ async function loadLiveRecords( page: Page ) {
 	await page.goto( "/" );
 	await connectLive( page );
 	await expect( liveCard( page ).getByText( newestSeen, { exact: true } ).first() ).toBeVisible();
+	await waitForSavedRecords( page );
 }
 
 test( "live records reopen offline as a labelled saved snapshot and go live again on connect", async ( {
@@ -90,6 +92,7 @@ test( "a rejected token deletes the saved records", async ( { page } ) => {
 
 	await connectLive( page, "wrong-token" );
 	await expect( liveCard( page ).getByText( "Connect this source to view records." ) ).toBeVisible();
+	await waitForSavedRecords( page, 0 );
 	await page.reload();
 	await expect( liveCard( page ).getByText( "Connect this source to view records." ) ).toBeVisible();
 	await expect( savedNote( page ) ).toHaveCount( 0 );

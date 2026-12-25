@@ -55,7 +55,7 @@ async function _save(
 	}
 }
 
-/** `{ enabled, sources: [ id ] }`: the sources this sign-in has a usable token for. Never a token. */
+/** Lists the sources with usable and refused tokens for this sign-in. Never returns a token. */
 export async function sourceTokensGET( request: Request ) {
 	const workspace = currentWorkspace();
 	if ( !workspace ) {
@@ -66,8 +66,8 @@ export async function sourceTokensGET( request: Request ) {
 		return member.response;
 	}
 	try {
-		const sources = await workspace.sourceTokens.usable( member.session, tokenSources() );
-		return jsonResponse( { enabled: true, sources } );
+		const status = await workspace.sourceTokens.status( member.session, tokenSources() );
+		return jsonResponse( { enabled: true, ...status } );
 	} catch ( error ) {
 		return _failed( "listed", error );
 	}

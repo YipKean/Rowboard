@@ -2,57 +2,103 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { REMEMBERED_TOKEN, type SourceConnections } from "@/lib/datasets/contracts";
+import { pageWorkspaceScope } from "@/lib/session/workspaceScope";
 import { forgetSourceToken, listRememberedSources, rememberSourceToken } from "./rememberedTokenClient";
 import type { LiveConnections } from "./useSourceConnections";
 
-type Remembered = { available: boolean; sourceIds: ReadonlySet<string> };
+type Remembered = {
+	available: boolean;
+	sourceIds: ReadonlySet<string>;
+	uncertainIds: ReadonlySet<string>;
+	refusedIds: ReadonlySet<string>;
+};
 
-const NONE: Remembered = { available: false, sourceIds: new Set() };
+const NONE: Remembered = {
+	available: false,
+	sourceIds: new Set(),
+	uncertainIds: new Set(),
+	refusedIds: new Set(),
+};
 
-/**
- * Adds remembered tokens to live connections. The server keeps them, so this browser only learns which
- * sources have one, and connects those by itself when the page opens, is shown again or comes back online.
- */
+/** Connects remembered sources on open, on return to the tab and on coming back online. */
 export function useRememberedTokens( live: LiveConnections ): SourceConnections {
 	const { connect, disconnect, reconnect } = live;
 	const [ remembered, setRemembered ]      = useState( NONE );
-	// Raised by every read and every change, so a list read before a change is not applied after it.
+	const snapshot                           = useRef( NONE );
+	const listStatus                         = useRef<"unknown" | "ready" | "off">( "unknown" );
+	const mutations                          = useRef( 0 );
+	// A list or reconnect probe must not apply once there is a newer read or manual change.
 	const latest                             = useRef( 0 );
-	// Always the newest one, so a new callback does not read the list again.
+	const probeRead                          = useRef( 0 );
+	const changed                            = useRef( new Map<string, number>() );
 	const reconnectRef                       = useRef( reconnect );
 	useEffect( () => {
 		reconnectRef.current = reconnect;
 	}, [ reconnect ] );
 
-	const _update = useCallback( ( sourceId: string, kept: boolean ) => {
-		latest.current++;
-		setRemembered( ( previous ) => {
-			const sourceIds = new Set( previous.sourceIds );
-			if ( kept ) {
-				sourceIds.add( sourceId );
-			} else {
-				sourceIds.delete( sourceId );
-			}
-			return { ...previous, sourceIds };
-		} );
+	const _publish = useCallback( ( next: Remembered ) => {
+		snapshot.current = next;
+		setRemembered( next );
 	}, [] );
 
+	const _update = useCallback(
+		( sourceId: string, status: "saved" | "uncertain" | "lost" | "removed" ) => {
+			const sourceIds    = new Set( snapshot.current.sourceIds );
+			const uncertainIds = new Set( snapshot.current.uncertainIds );
+			const refusedIds   = new Set( snapshot.current.refusedIds );
+			if ( status !== "uncertain" ) {
+				sourceIds.delete( sourceId );
+			}
+			if ( status !== "lost" ) {
+				uncertainIds.delete( sourceId );
+			}
+			refusedIds.delete( sourceId );
+			if ( status === "saved" ) {
+				sourceIds.add( sourceId );
+			} else if ( status === "uncertain" ) {
+				uncertainIds.add( sourceId );
+			} else if ( status === "lost" ) {
+				refusedIds.add( sourceId );
+			}
+			_publish( { ...snapshot.current, sourceIds, uncertainIds, refusedIds } );
+		},
+		[ _publish ]
+	);
+
 	const load = useCallback( () => {
-		const read = ++latest.current;
-		void listRememberedSources().then( ( sources ) => {
-			if ( read !== latest.current || sources === null ) {
+		if ( mutations.current ) {
+			return;
+		}
+		const read         = ++latest.current;
+		probeRead.current  = read;
+		listStatus.current = "unknown";
+		void listRememberedSources().then( ( listed ) => {
+			if ( read !== latest.current || listed === null ) {
 				return;
 			}
-			if ( sources === "off" ) {
-				setRemembered( NONE );
+			if ( listed === "off" ) {
+				listStatus.current = "off";
+				_publish( NONE );
 				return;
 			}
-			setRemembered( { available: true, sourceIds: new Set( sources ) } );
-			for ( const sourceId of sources ) {
-				void reconnectRef.current( sourceId, () => _update( sourceId, false ) );
+			const { sources, refused } = listed;
+			listStatus.current         = "ready";
+			_publish( {
+				available: true,
+				sourceIds: new Set( sources ),
+				uncertainIds: snapshot.current.uncertainIds,
+				refusedIds: new Set( refused ),
+			} );
+			for ( const sourceId of new Set( [ ...sources, ...refused ] ) ) {
+				void reconnectRef.current(
+					sourceId,
+					refused.includes( sourceId ),
+					() => _update( sourceId, "lost" ),
+					() => read === probeRead.current && ( changed.current.get( sourceId ) ?? 0 ) <= read
+				);
 			}
 		} );
-	}, [ _update ] );
+	}, [ _publish, _update ] );
 
 	useEffect( () => {
 		function loadWhenShown() {
@@ -64,7 +110,7 @@ export function useRememberedTokens( live: LiveConnections ): SourceConnections 
 		document.addEventListener( "visibilitychange", loadWhenShown );
 		window.addEventListener( "online", loadWhenShown );
 		return () => {
-			latest.current++;
+			probeRead.current = ++latest.current;
 			document.removeEventListener( "visibilitychange", loadWhenShown );
 			window.removeEventListener( "online", loadWhenShown );
 		};
@@ -72,14 +118,16 @@ export function useRememberedTokens( live: LiveConnections ): SourceConnections 
 
 	const remember = useCallback(
 		async ( sourceId: string, token: string ) => {
+			changed.current.set( sourceId, ++latest.current );
+			mutations.current++;
 			const result = await rememberSourceToken( sourceId, token.trim() );
+			mutations.current--;
 			if ( result === "signedOut" ) {
 				return result;
 			}
-			// After a lost answer the server may hold the token, so it counts as remembered and can be forgotten.
-			_update( sourceId, true );
+			_update( sourceId, result === "saved" ? "saved" : "uncertain" );
 			if ( result === "saved" ) {
-				connect( sourceId, REMEMBERED_TOKEN, () => _update( sourceId, false ) );
+				connect( sourceId, REMEMBERED_TOKEN, () => _update( sourceId, "lost" ) );
 			}
 			return result;
 		},
@@ -88,18 +136,50 @@ export function useRememberedTokens( live: LiveConnections ): SourceConnections 
 
 	const forget = useCallback(
 		async ( sourceId: string ) => {
-			if ( !( await forgetSourceToken( sourceId ) ) ) {
+			changed.current.set( sourceId, ++latest.current );
+			mutations.current++;
+			const forgotten = await forgetSourceToken( sourceId );
+			mutations.current--;
+			if ( !forgotten ) {
 				return false;
 			}
-			_update( sourceId, false );
+			_update( sourceId, "removed" );
 			disconnect( sourceId );
 			return true;
 		},
 		[ disconnect, _update ]
 	);
 
+	const forgetIfNeeded = useCallback(
+		async ( sourceId: string ) => {
+			if ( listStatus.current === "off" || pageWorkspaceScope().kind !== "account" ) {
+				return true;
+			}
+			const { sourceIds, uncertainIds, refusedIds } = snapshot.current;
+			if (
+				listStatus.current === "unknown" ||
+				sourceIds.has( sourceId ) ||
+				uncertainIds.has( sourceId ) ||
+				refusedIds.has( sourceId )
+			) {
+				return forget( sourceId );
+			}
+			return true;
+		},
+		[ forget ]
+	);
+
 	return useMemo(
-		() => ( { ...live, remembered: { ...remembered, remember, forget } } ),
-		[ live, remembered, remember, forget ]
+		() => ( {
+			...live,
+			remembered: {
+				available: remembered.available,
+				sourceIds: new Set( [ ...remembered.sourceIds, ...remembered.uncertainIds ] ),
+				remember,
+				forget,
+				forgetIfNeeded,
+			},
+		} ),
+		[ live, remembered, remember, forget, forgetIfNeeded ]
 	);
 }

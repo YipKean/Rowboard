@@ -180,6 +180,8 @@ export type SourceConnections = {
 		remember: ( sourceId: string, token: string ) => Promise<"saved" | "signedOut" | "failed">;
 		// Removes the token and disconnects. False when the server could not be asked.
 		forget: ( sourceId: string ) => Promise<boolean>;
+		// Ensures a memory-only connection cannot leave a stored token behind.
+		forgetIfNeeded: ( sourceId: string ) => Promise<boolean>;
 	};
 };
 

@@ -1,6 +1,7 @@
 import { pageWorkspaceScope, scopeHeader } from "@/lib/session/workspaceScope";
 
 export type RememberResult = "saved" | "signedOut" | "failed";
+type RememberedSources     = { sources: string[]; refused: string[] };
 
 const endpoint   = "/api/source-tokens";
 const REQUEST_MS = 8000;
@@ -22,20 +23,21 @@ function _isIdList( value: unknown ): value is string[] {
  * The sources the server remembers a token for, "off" when it cannot remember any for this page, or
  * null when it could not be asked.
  */
-export async function listRememberedSources(): Promise<string[] | "off" | null> {
+export async function listRememberedSources(): Promise<RememberedSources | "off" | null> {
 	if ( pageWorkspaceScope().kind !== "account" ) {
 		return "off";
 	}
 	try {
-		const response = await _send();
+		const response         = await _send();
 		if ( response.status === 401 || response.status === 403 ) {
 			return "off";
 		}
-		const body     = response.ok ? await response.json() : null;
+		const body             = response.ok ? await response.json() : null;
 		if ( body?.enabled === false ) {
 			return "off";
 		}
-		return _isIdList( body?.sources ) ? body.sources : null;
+		const { refused = [] } = body ?? {};
+		return _isIdList( body?.sources ) && _isIdList( refused ) ? { sources: body.sources, refused } : null;
 	} catch {
 		return null;
 	}

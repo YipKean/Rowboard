@@ -27,7 +27,13 @@ const offline = () => {
 
 test( "the list tells sources, no account and no answer apart", async ( context ) => {
 	for ( const [ respond, expected ] of [
-		[ () => Response.json( { enabled: true, sources: [ "shop" ] } ), [ "shop" ] ],
+		[ () => Response.json( { enabled: true, sources: [ "shop" ] } ), { sources: [ "shop" ], refused: [] } ],
+		[
+			() => Response.json( { enabled: true, sources: [], refused: [ "shop" ] } ),
+			{ sources: [], refused: [ "shop" ] },
+		],
+		[ () => Response.json( { enabled: true, sources: [], refused: [ 5 ] } ), null ],
+		[ () => Response.json( { enabled: true, sources: [], refused: null } ), null ],
 		[ () => Response.json( { enabled: false } ), "off" ],
 		[ () => Response.json( {}, { status: 401 } ), "off" ],
 		[ () => Response.json( {}, { status: 403 } ), "off" ],

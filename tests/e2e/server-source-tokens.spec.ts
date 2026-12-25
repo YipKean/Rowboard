@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { waitForSavedRecords } from "../support/savedLiveRecords";
 import { resetServerData, serverOrigin, serverViewsDir, signInAs } from "../support/serverViews";
 
 const token   = "browser-test";
@@ -41,6 +42,7 @@ async function openRemembered( page: Page ) {
 	await page.goto( "/" );
 	await connect( page, { stay: true } );
 	await expect( record( page ) ).toBeVisible();
+	await waitForSavedRecords( page );
 }
 
 // A live table has records and says neither that they are saved nor that it needs a connection.
@@ -83,6 +85,7 @@ test( "with the toggle off, which is the default, a reload forgets the token", a
 	await dialog( page ).getByRole( "button", { name: "Cancel", exact: true } ).click();
 	await connect( page, { stay: false } );
 	await expectLive( page );
+	await waitForSavedRecords( page );
 	await page.reload();
 	await expect( savedNote( page ) ).toBeVisible();
 } );
@@ -131,15 +134,17 @@ test( "Forget token in Workspace settings disconnects the source for good", asyn
 	await expect( settings( page ).getByText( "Remembered live sources" ) ).toHaveCount( 0 );
 } );
 
-test( "signing out forgets the token, also for the next sign-in", async ( { page } ) => {
+test( "signing out forgets the token, also for the next sign-in", async ( { page, context } ) => {
 	await openRemembered( page );
 	await page.getByRole( "button", { name: "Sign out", exact: true } ).click();
 	await expect( page.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();
-	await signInAs( page.request, "viewer" );
-	const listed = page.waitForResponse( "**/api/source-tokens" );
-	await page.goto( "/" );
+	await page.close();
+	await signInAs( context.request, "viewer" );
+	const nextPage = await context.newPage();
+	const listed   = nextPage.waitForResponse( "**/api/source-tokens" );
+	await nextPage.goto( "/" );
 	expect( ( await ( await listed ).json() ).sources ).toEqual( [] );
-	await expect( card( page ).getByText( locked ) ).toBeVisible();
+	await expect( card( nextPage ).getByText( locked ) ).toBeVisible();
 } );
 
 test( "while the source is unreachable its saved records stay, and it connects once it is back", async ( {
@@ -165,6 +170,7 @@ test( "a remembered token the source refuses is dropped, with its saved records"
 	await page.reload();
 	await expect( page.getByText( /rejected this token/ ) ).toBeVisible();
 	await expect( card( page ).getByText( locked ) ).toBeVisible();
+	await waitForSavedRecords( page, 0 );
 	await page.unroute( reads );
 
 	await connect( page, { stay: true, value: "wrong-token" } );
@@ -204,14 +210,85 @@ test( "a token that cannot be saved keeps the dialog open; turning the toggle of
 	await expect( dialog( page ).getByRole( "alert" ) ).toContainText( "The token could not be saved." );
 	await expect( card( page ).getByText( locked ) ).toBeVisible();
 
-	// The answer may have been lost after the token was stored, so it is removed before connecting without it.
-	await dialog( page ).getByLabel( toggle ).uncheck();
+	// A lost answer still needs cleanup, but is not consent to store the next token.
+	await dialog( page ).getByRole( "button", { name: "Cancel", exact: true } ).click();
+	await expect( dialog( page ) ).toHaveCount( 0 );
+	await openDialog( page );
+	await expect( dialog( page ).getByLabel( toggle ) ).not.toBeChecked();
+	await dialog( page ).getByLabel( "Live source token", { exact: true } ).fill( token );
 	await submit.click();
 	await expect( dialog( page ).getByRole( "alert" ) ).toContainText( "could not be removed" );
 	await page.unroute( "**/api/source-tokens*" );
 	await submit.click();
 	await expect( dialog( page ) ).toHaveCount( 0 );
 	await expectLive( page );
+} );
+
+test( "a late list never opts a typed replacement into server storage", async ( { page } ) => {
+	await openRemembered( page );
+	const gate   = Promise.withResolvers<void>();
+	await page.route(
+		"**/api/source-tokens",
+		async ( route ) => {
+			await gate.promise;
+			await route.continue();
+		},
+		{ times: 1 }
+	);
+	await page.reload();
+	await savedNote( page ).waitFor();
+	await openDialog( page );
+	await dialog( page ).getByLabel( "Live source token", { exact: true } ).fill( token );
+	gate.resolve();
+	await expect( dialog( page ).getByLabel( toggle ) ).toBeVisible();
+	await expect( dialog( page ).getByLabel( toggle ) ).not.toBeChecked();
+	await dialog( page ).getByRole( "button", { name: "Connect live tables", exact: true } ).click();
+	await expect( dialog( page ) ).toHaveCount( 0 );
+	await expectLive( page );
+	const listed = page.waitForResponse( "**/api/source-tokens" );
+	await page.reload();
+	expect( ( await ( await listed ).json() ).sources ).toEqual( [] );
+	await expect( savedNote( page ) ).toBeVisible();
+} );
+
+test( "an unavailable list cannot leave an old token behind on a memory-only connection", async ( { page } ) => {
+	await openRemembered( page );
+	await page.route( "**/api/source-tokens", ( route ) => route.fulfill( { status: 503 } ), { times: 1 } );
+	await page.reload();
+	await savedNote( page ).waitFor();
+	await openDialog( page );
+	await dialog( page ).getByLabel( "Live source token", { exact: true } ).fill( token );
+	await dialog( page ).getByRole( "button", { name: "Connect live tables", exact: true } ).click();
+	await expectLive( page );
+	const listed = page.waitForResponse( "**/api/source-tokens" );
+	await page.reload();
+	expect( ( await ( await listed ).json() ).sources ).toEqual( [] );
+	await expect( savedNote( page ) ).toBeVisible();
+} );
+
+test( "a refusal missed by the page clears saved records once, even after reopening", async ( { page } ) => {
+	await openRemembered( page );
+	const scope   = ( await ( await page.request.get( "/api/session" ) ).json() ).user.scope;
+	const headers = { "X-Workspace-Scope": scope };
+	await page.goto( "about:blank" );
+	const saved   = await page.request.put( "/api/source-tokens", {
+		headers,
+		data: { sourceId: "configured-notification-receiver", token: "wrong-token" },
+	} );
+	expect( saved.ok() ).toBe( true );
+	const refused = await page.request.get( "/api/notifications?limit=1", { headers } );
+	expect( [ 401, 403 ] ).toContain( refused.status() );
+
+	await page.goto( "/" );
+	await waitForSavedRecords( page, 0 );
+	await expect( card( page ).getByText( locked ) ).toBeVisible();
+	await connect( page, { stay: false } );
+	await expectLive( page );
+	await waitForSavedRecords( page );
+	const listed = page.waitForResponse( "**/api/source-tokens" );
+	await page.reload();
+	expect( ( await ( await listed ).json() ).refused ).toEqual( [] );
+	await expect( savedNote( page ) ).toBeVisible();
 } );
 
 test( "without accounts there is no toggle", async ( { page } ) => {

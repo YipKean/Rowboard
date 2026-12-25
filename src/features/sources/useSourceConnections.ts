@@ -22,7 +22,12 @@ export type LiveConnections = Omit<SourceConnections, "connect" | "remembered"> 
 	// `onTokenLost` runs when the source turns the token down or the server no longer remembers it.
 	connect: ( sourceId: string, credential: SourceCredential, onTokenLost?: () => void ) => void;
 	// Connects with the remembered token once the source answers. Until then the source stays as it is.
-	reconnect: ( sourceId: string, onTokenLost: () => void ) => Promise<void>;
+	reconnect: (
+		sourceId: string,
+		refused: boolean,
+		onTokenLost: () => void,
+		isCurrent: () => boolean
+	) => Promise<void>;
 };
 
 type SourceState = { id: string; label: string; status: SourceStatus; bindings: DatasetBinding[] };
@@ -79,6 +84,7 @@ export function useSourceConnections(
 	const [ states, setStates ] = useState( initial );
 	// The bindings of each connected source, so a late rejection from an earlier connection deletes nothing.
 	const latest                = useRef( new Map<string, readonly DatasetBinding[]>() );
+	const manual                = useRef( new Set<string>() );
 
 	// Ends the connection that `bindings` belongs to. False when a newer one has replaced it.
 	const _end = useCallback(
@@ -92,6 +98,7 @@ export function useSourceConnections(
 				return false;
 			}
 			latest.current.delete( sourceId );
+			manual.current.delete( sourceId );
 			setStates( ( previous ) => new Map( previous ).set( sourceId, { ...source, status } ) );
 			return true;
 		},
@@ -145,6 +152,11 @@ export function useSourceConnections(
 					},
 				} ) );
 			latest.current.set( sourceId, bindings );
+			if ( credential === REMEMBERED_TOKEN ) {
+				manual.current.delete( sourceId );
+			} else {
+				manual.current.add( sourceId );
+			}
 			setStates( ( previous ) =>
 				new Map( previous ).set( sourceId, { ...source, status: "connecting", bindings } )
 			);
@@ -153,23 +165,30 @@ export function useSourceConnections(
 	);
 
 	const reconnect = useCallback(
-		async ( sourceId: string, onTokenLost: () => void ) => {
-			const adapter = adapters.find( ( item ) => item.sourceId === sourceId );
-			if ( !adapter || latest.current.has( sourceId ) ) {
+		async ( sourceId: string, refused: boolean, onTokenLost: () => void, isCurrent: () => boolean ) => {
+			const adapter  = adapters.find( ( item ) => item.sourceId === sourceId );
+			const bindings = latest.current.get( sourceId );
+			if ( !adapter || manual.current.has( sourceId ) || ( bindings && !refused ) ) {
 				return;
 			}
-			const refusal = await _tokenRefusal( adapter );
-			// The user may have connected this source while it was being tried.
-			if ( refusal === "unavailable" || latest.current.has( sourceId ) ) {
+			// A different tab may have already replaced or forgotten the token named by the list.
+			const refusal  = await _tokenRefusal( adapter );
+			if (
+				!isCurrent() ||
+				latest.current.get( sourceId ) !== bindings ||
+				( refusal === "unavailable" && !refused )
+			) {
 				return;
 			}
 			if ( refusal === null ) {
 				connect( sourceId, REMEMBERED_TOKEN, onTokenLost );
 				return;
 			}
-			if ( refusal === "authentication-rejected" ) {
-				_end( sourceId, undefined, "rejected" );
+			// A failed recheck cannot undo a refusal already confirmed by the server.
+			if ( refusal !== "authentication-required" && _end( sourceId, bindings, "rejected" ) ) {
 				saved?.forget( sourceId );
+			} else if ( bindings ) {
+				_end( sourceId, bindings, "disconnected" );
 			}
 			onTokenLost();
 		},

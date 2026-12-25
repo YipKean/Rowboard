@@ -206,6 +206,7 @@ Each item needs a `receiptId` in lowercase UUID format. The dashboard recognises
 
 A reload forgets the read token, so you enter it again each time. To avoid that, turn on **Stay connected on this browser (up to 30 days)** when you connect. Live tables then connect by themselves in that browser. This needs [accounts](#roles), so you only see it while signed in. With `DATA_DIR=off` it isn't offered.
 
+- Each time you enter a token, choose whether to remember it. Leaving **Stay connected** off removes any previously remembered token for that source before connecting. If removal fails, the dialog stays open so you can retry.
 - Your server keeps the token, encrypted, for your sign-in only. Other accounts and your other devices can't use it, and the browser doesn't store it. The key comes from your sign-in cookie, so a copy of the database doesn't reveal the token.
 - It is forgotten when you sign out, when your sign-in ends after 30 days, when the owner resets your password or removes your account, or when the source refuses it.
 - To forget one source, open **Settings** and choose **Forget token** under **Remembered live sources**. Records already saved on the device stay until they expire.

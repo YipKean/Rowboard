@@ -68,19 +68,17 @@ export default function ConnectionDialog( {
 	const [ token, setToken ]           = useState( "" );
 	const source                        = sources.find( ( item ) => item.id === selectedId );
 	const fieldList                     = sourceFields.find( ( item ) => item.sourceId === selectedId );
-	// Null until the user changes the toggle for this source.
-	const [ choice, setChoice ]         = useState<boolean | null>( null );
+	const [ choice, setChoice ]         = useState( false );
 	const [ working, setWorking ]       = useState( false );
 	const [ problem, setProblem ]       = useState<Problem | null>( null );
 	const hintId                        = useId();
 	const remembered                    = connections.remembered;
-	const hasRemembered                 = !!source && !!remembered?.sourceIds.has( source.id );
-	const staysConnected                = !!remembered?.available && ( choice ?? hasRemembered );
+	const staysConnected                = !!remembered?.available && choice;
 
 	function selectSource( id: string ) {
 		setSelectedId( id );
 		setToken( "" );
-		setChoice( null );
+		setChoice( false );
 		setProblem( null );
 	}
 
@@ -111,7 +109,7 @@ export default function ConnectionDialog( {
 			return result === "signedOut" ? "rememberSignedOut" : "rememberFailed";
 		}
 		// Turned off, so an earlier remembered token must not reconnect this source later.
-		if ( hasRemembered && !( await remembered?.forget( id ) ) ) {
+		if ( remembered && !( await remembered.forgetIfNeeded( id ) ) ) {
 			return "forgetFailed";
 		}
 		connections.connect( id, token );
@@ -119,7 +117,7 @@ export default function ConnectionDialog( {
 	}
 
 	async function _clear( id: string ): Promise<Problem | null> {
-		if ( hasRemembered && !( await remembered?.forget( id ) ) ) {
+		if ( remembered && !( await remembered.forgetIfNeeded( id ) ) ) {
 			return "forgetFailed";
 		}
 		connections.disconnect( id );

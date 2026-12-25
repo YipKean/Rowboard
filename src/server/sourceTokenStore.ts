@@ -87,13 +87,20 @@ export function sourceTokens( storage: SourceTokenStorage ) {
 			return _find( session, source, await storage.list( tokenHash( session ) ) );
 		},
 
-		/** The IDs of those `sources` that this session has a usable token for. */
-		async usable( session: string, sources: TokenSource[] ) {
-			const stored = await storage.list( tokenHash( session ) );
-			return sources.flatMap( ( source ) => {
+		/** Lists the configured sources with a usable or refused token for this sign-in. */
+		async status( session: string, configuredSources: TokenSource[] ) {
+			const stored            = await storage.list( tokenHash( session ) );
+			const sources: string[] = [];
+			const refused: string[] = [];
+			for ( const source of configuredSources ) {
 				const found = _find( session, source, stored );
-				return found && found !== "refused" ? [ source.id ] : [];
-			} );
+				if ( found === "refused" ) {
+					refused.push( source.id );
+				} else if ( found ) {
+					sources.push( source.id );
+				}
+			}
+			return { sources, refused };
 		},
 
 		/**

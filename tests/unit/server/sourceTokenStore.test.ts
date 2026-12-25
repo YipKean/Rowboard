@@ -75,10 +75,13 @@ for ( const [ name, setup ] of [
 		assert.equal( await read( session, till ), null );
 		const moved = { ...shop, origin: "https://other.example.com" };
 		assert.equal( await read( session, moved ), null );
-		assert.deepEqual( await sourceTokens.usable( session, [ moved, till ] ), [] );
+		assert.deepEqual( await sourceTokens.status( session, [ moved, till ] ), { sources: [], refused: [] } );
 		// Changing the address back makes it usable again.
 		assert.equal( await read( session ), token );
-		assert.deepEqual( await sourceTokens.usable( session, [ till, shop ] ), [ "shop" ] );
+		assert.deepEqual( await sourceTokens.status( session, [ till, shop ] ), {
+			sources: [ "shop" ],
+			refused: [],
+		} );
 	} );
 
 	test( `${ name }: the database does not reveal a token, and a moved row does not open`, async ( context ) => {
@@ -130,7 +133,7 @@ for ( const [ name, setup ] of [
 
 		await sourceTokens.refuse( session, shop.id, current.sealed );
 		assert.equal( await read( session ), "refused" );
-		assert.deepEqual( await sourceTokens.usable( session, [ shop ] ), [] );
+		assert.deepEqual( await sourceTokens.status( session, [ shop ] ), { sources: [], refused: [ "shop" ] } );
 		assert.equal( ( await query( "SELECT sealed_token FROM source_tokens" ) )[ 0 ].sealed_token, null );
 		await sourceTokens.remember( session, shop, token );
 		assert.equal( await read( session ), token );

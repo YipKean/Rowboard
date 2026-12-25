@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { waitForSavedRecords } from "../support/savedLiveRecords";
 
 // Port 3104 lists a second receiver, "Shop phone" on 3103, beside the first one on 3100.
 const FIRST  = "http://127.0.0.1:3100/__test/";
@@ -46,6 +47,7 @@ async function openBoth( page: Page ) {
 	await expect( shopCard( page ).getByText( locked ) ).toBeVisible();
 	await connect( page, shopCard( page ), "Shop phone", "shop-test" );
 	await expect( shopCard( page ).getByText( "Sale at the shop", { exact: true } ).first() ).toBeVisible();
+	await waitForSavedRecords( page, 2 );
 }
 
 async function waitForServiceWorker( page: Page ) {
@@ -86,6 +88,7 @@ test( "a rejected token clears only its own source's saved records", async ( { p
 	await connect( page, shopCard( page ), "Shop phone", "browser-test" );
 	await expect( shopCard( page ).getByText( locked ) ).toBeVisible();
 	await expect( firstCard( page ).locator( "[data-saved-records]" ) ).toBeVisible();
+	await waitForSavedRecords( page );
 	await connect( page, firstCard( page ), "Notifications (live)", "browser-test" );
 	await expect( firstCard( page ).locator( "[data-saved-records]" ) ).toHaveCount( 0 );
 	await expect( firstCard( page ).getByText( seeded, { exact: true } ).first() ).toBeVisible();
