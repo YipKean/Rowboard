@@ -1,12 +1,24 @@
 import "server-only";
 import type { AccountRole } from "./accountDb.mjs";
 import { SESSION_COOKIE } from "./sessionCookie";
+import type { DocumentStorage } from "../documentStore";
 import type { Workspace } from "../workspace";
 import type { SessionUser } from "./sessions";
 
 export type Authorization = { user: SessionUser } | { response: Response };
 
-const ROLE_RANK: Record<AccountRole, number> = { viewer: 1, editor: 2, owner: 3 };
+// A Map, so a role that is no role, such as "constructor", has no rank.
+const ROLE_RANK = new Map<unknown, number>( [
+	[ "viewer", 1 ],
+	[ "editor", 2 ],
+	[ "owner", 3 ],
+] satisfies [AccountRole, number][] );
+
+class DeniedError extends Error {
+	constructor( readonly response: Response ) {
+		super( "The session may not save." );
+	}
+}
 
 function _denied( status: 401 | 403 | 500, error: string ) {
 	const body = status === 500 ? { error } : { error, signedIn: status === 403 };
@@ -24,6 +36,17 @@ function _sessionToken( request: Request ) {
 	return undefined;
 }
 
+/** Why this user may not do what `minimumRole` may, as the response to send, or null. */
+function _refusal( user: SessionUser | null, minimumRole: AccountRole ) {
+	if ( !user ) {
+		return _denied( 401, "Sign in to use the workspace." );
+	}
+	const rank = ROLE_RANK.get( user.role ) ?? 0;
+	return rank >= ROLE_RANK.get( minimumRole )!
+		? null
+		: _denied( 403, "Your role cannot save changes to the workspace." );
+}
+
 /** The signed-in user when their role reaches `minimumRole`, or the 401, 403 or 500 response to send. */
 export async function authorize(
 	workspace: Workspace,
@@ -37,11 +60,37 @@ export async function authorize(
 		console.error( "Session check failed.", error );
 		return { response: _denied( 500, "The session could not be checked." ) };
 	}
-	if ( !user ) {
-		return { response: _denied( 401, "Sign in to use the workspace." ) };
+	const response = _refusal( user, minimumRole );
+	return response ? { response } : { user: user! };
+}
+
+/**
+ * Runs `work` on the workspace's documents and keeps what it wrote only while the session still reaches
+ * `minimumRole` when it is stored. A save can wait for another one, and the session or role can end meanwhile.
+ */
+export async function saveAuthorized<Result>(
+	workspace: Workspace,
+	request: Request,
+	minimumRole: AccountRole,
+	work: ( documents: DocumentStorage ) => Promise<Result>
+): Promise<{ result: Result } | { response: Response }> {
+	// A second tab may switch accounts between a draft check and this request.
+	const expectedScope = request.headers.get( "X-Workspace-Scope" );
+	function check( user: SessionUser | null ) {
+		const refusal = _refusal( user, minimumRole );
+		if ( refusal ) {
+			throw new DeniedError( refusal );
+		}
+		if ( expectedScope !== null && expectedScope !== user!.scope ) {
+			throw new DeniedError( _denied( 403, "Workspace account changed." ) );
+		}
 	}
-	if ( ROLE_RANK[ user.role ] < ROLE_RANK[ minimumRole ] ) {
-		return { response: _denied( 403, "Your role cannot save changes to the workspace." ) };
+	try {
+		return { result: await workspace.save( _sessionToken( request ), check, work ) };
+	} catch ( error ) {
+		if ( error instanceof DeniedError ) {
+			return { response: error.response };
+		}
+		throw error;
 	}
-	return { user };
 }

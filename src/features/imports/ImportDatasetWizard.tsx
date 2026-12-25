@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import SingleChoiceDropdown from "@/components/dropdown/SingleChoiceDropdown";
 import type { FieldType, ImportedDatasetSnapshot, SnapshotReplaceResult } from "@/lib/datasets/contracts";
 import { unresolvedReplacementReferences } from "@/lib/datasets/replacement";
+import { pageWorkspaceScope } from "@/lib/session/workspaceScope";
 import {
 	candidateFromJsonProperty,
 	compileImportSnapshot,
@@ -65,7 +66,15 @@ function _descriptionKey( replacementMode: boolean, uploads: boolean ) {
 	if ( replacementMode ) {
 		return "replacementDescription";
 	}
-	return uploads ? "workspaceDescription" : "description";
+	if ( uploads ) {
+		return "workspaceDescription";
+	}
+	const { kind } = pageWorkspaceScope();
+	if ( kind === "account" ) {
+		return "accountDescription";
+	}
+	// Where accounts are on, people may expect an import to be theirs alone.
+	return kind === "device" ? "description" : "sharedBrowserDescription";
 }
 
 function _replacementSuccessKey( result: SnapshotReplaceResult ) {

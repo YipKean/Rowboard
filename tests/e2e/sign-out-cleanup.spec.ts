@@ -92,7 +92,7 @@ test.beforeEach( async () => {
 	await resetServerData();
 } );
 
-test( "sign-out removes this account's copy, keeps the device's imports and settings, and changes no server data", async ( {
+test( "sign-out removes this account's copy, keeps its imports and the device's settings, and changes no server data", async ( {
 	browser,
 } ) => {
 	const { context, page, scope } = await openAs( browser, "editor" );
@@ -124,6 +124,10 @@ test( "sign-out removes this account's copy, keeps the device's imports and sett
 	const server = await serverFiles();
 
 	await page.getByRole( "button", { name: "Sign out", exact: true } ).click();
+	await page
+		.getByRole( "dialog", { name: "Sign out?" } )
+		.getByRole( "button", { name: "Sign out", exact: true } )
+		.click();
 	await expect( page.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();
 	const after = await browserStorage( page );
 	expect( scoped( after.keys, scope ) ).toEqual( [] );
@@ -131,8 +135,10 @@ test( "sign-out removes this account's copy, keeps the device's imports and sett
 	expect( after.keys ).toContain( "general-data-dashboard.live-record-hours.v1" );
 	expect( after.keys ).not.toContain( "general-data-dashboard.workspace-cleanup.v1" );
 	expect( await marker( page ) ).toBe( "signed-out" );
-	// The editor's import never reached the workspace, so it is the device's and stays.
+	// The editor's import never reached the workspace. It stays, as the editor's.
+	expect( after.imports ).toEqual( before.imports );
 	expect( after.imports ).toHaveLength( 1 );
+	expect( after.imports[ 0 ].scope ).toBe( `local:${ scope }` );
 	expect( after.imports[ 0 ].workspaceRevision ).toBeUndefined();
 	expect( await serverFiles() ).toEqual( server );
 

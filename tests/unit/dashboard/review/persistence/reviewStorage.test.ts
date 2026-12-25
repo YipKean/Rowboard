@@ -2,12 +2,23 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { emptyState, serializeState } from "@/features/dashboard/review/model/reviewState";
 import {
+	discardReviewEdits,
+	hasPendingReview,
 	pushReview,
+	refusedReviewBytes,
+	restoreSetAsideReview,
 	reviewStorageKey,
 	syncReview,
 	writeReview,
 	writeReviewIfCurrent,
 } from "@/features/dashboard/review/persistence/reviewStorage";
+import {
+	listSetAsideReviews,
+	readSetAsideReview,
+	removeSetAsideReview,
+	setAsideReviewIds,
+} from "@/features/dashboard/review/persistence/setAsideReviews";
+import { tupleKey, type ReviewState } from "@/features/dashboard/review/model/reviewState";
 
 const revisionKey = "general-data-dashboard.review-revision.v1";
 const pendingKey  = "general-data-dashboard.review-pending.v1";
@@ -28,14 +39,27 @@ function _replace( context: TestContext, key: string, value: unknown ) {
 function fakeBrowser(
 	context: TestContext,
 	responses: Array<Response | Error>,
-	values = new Map<string, string>()
+	values = new Map<string, string>(),
+	quota = Infinity
 ) {
 	const requests: RequestInit[] = [];
 	values.set( "general-data-dashboard.workspace-scope.v1", "device" );
 	_replace( context, "localStorage", {
 		getItem: ( key: string ) => values.get( key ) ?? null,
-		setItem: ( key: string, value: string ) => values.set( key, value ),
+		// Browsers count characters, whatever their size in an upload.
+		setItem( key: string, value: string ) {
+			const others = [ ...values ].filter( ( [ name ] ) => name !== key );
+			const used   = others.reduce( ( total, [ name, text ] ) => total + name.length + text.length, 0 );
+			if ( used + key.length + value.length > quota ) {
+				throw new Error( "storage full" );
+			}
+			values.set( key, value );
+		},
 		removeItem: ( key: string ) => values.delete( key ),
+		key: ( index: number ) => [ ...values.keys() ][ index ] ?? null,
+		get length() {
+			return values.size;
+		},
 	} );
 	_replace( context, "fetch", async ( _url: string, init: RequestInit = {} ) => {
 		requests.push( init );
@@ -230,6 +254,207 @@ test( "an upload refused with 401 or 403 keeps the edits and does not count as a
 	assert.equal( await pushReview(), "forbidden" );
 	assert.equal( values.get( attemptsKey ), "earlier" );
 	assert.equal( refused.requests.length, 2 );
+} );
+
+// 790 notes of 2,000 three-byte characters: 1.6 million characters, but 4.8 million bytes.
+function largeReview( revision: number ): ReviewState {
+	const notes = Array.from( { length: 790 }, ( _, index ) => [
+		tupleKey( "notes", `record-${ index }`, "review-note" ),
+		{ value: "阿".repeat( 2000 ), status: "manual" },
+	] );
+	return {
+		...emptyState(),
+		revision,
+		fields: [ { id: "review-note", datasetId: "notes", label: "Note", type: "text" } ],
+		annotations: Object.fromEntries( notes ),
+	} as ReviewState;
+}
+
+const HOSTED_BYTES = 4_400_000;
+const tooLarge     = () => new Response( "Request Entity Too Large", { status: 413 } );
+const answer       = ( revision: string, stored: ReviewState, maxBytes = HOSTED_BYTES ) =>
+	json( { enabled: true, revision, maxBytes, review: stored } );
+
+test( "edits the host refuses as too large outlive a newer server copy, a reload and a second refusal", async ( context ) => {
+	const edits                = largeReview( 2 );
+	const { values, requests } = fakeBrowser( context, [ tooLarge(), answer( "r2", review( 5 ), 5_000_000 ) ] );
+	values.set( revisionKey, "r1" );
+	const raw                  = writeReview( edits );
+	assert.ok( Buffer.byteLength( raw ) > 4_700_000 && Buffer.byteLength( raw ) < 5_000_000 );
+	assert.equal( await pushReview(), "tooLarge" );
+	assert.equal( requests.length, 1 );
+	assert.equal( values.has( attemptsKey ), false );
+	assert.ok( hasPendingReview() );
+	assert.equal( refusedReviewBytes(), Buffer.byteLength( raw ) );
+	// Known to be too large now, so it is not sent again.
+	assert.equal( await pushReview(), "tooLarge" );
+	assert.equal( requests.length, 1 );
+
+	assert.equal( await syncReview(), "setAside" );
+	assert.deepEqual( JSON.parse( values.get( reviewStorageKey )! ), review( 5 ) );
+	assert.equal( hasPendingReview(), false );
+	assert.equal( refusedReviewBytes(), null );
+	const [ copy, ...others ] = listSetAsideReviews();
+	assert.equal( others.length, 0 );
+	assert.equal( readSetAsideReview( copy.id ), raw );
+	assert.ok( copy.bytes > 4_700_000 );
+	assert.ok( Math.abs( Date.parse( copy.savedAt ) - Date.now() ) < 60_000 );
+
+	// A reload keeps only what is stored. Bringing the edits back makes them the pending ones again.
+	fakeBrowser( context, [ answer( "r3", review( 6 ) ) ], values );
+	assert.equal( await restoreSetAsideReview( copy.id ), "restored" );
+	assert.deepEqual( setAsideReviewIds(), [] );
+	assert.equal( values.get( reviewStorageKey ), raw );
+	assert.ok( hasPendingReview() );
+	assert.equal( await syncReview(), "setAside" );
+	assert.equal( readSetAsideReview( copy.id ), raw );
+	removeSetAsideReview( copy.id );
+	assert.deepEqual( listSetAsideReviews(), [] );
+} );
+
+test( "the size is counted in bytes before sending, and edits made to fit are uploaded", async ( context ) => {
+	const { values, requests } = fakeBrowser( context, [
+		answer( "r1", review( 1 ) ),
+		answer( "r1", review( 1 ) ),
+		json( { revision: "r2" } ),
+	] );
+	values.set( revisionKey, "r1" );
+	writeReview( largeReview( 2 ) );
+	assert.equal( await syncReview(), "tooLarge" );
+	assert.deepEqual(
+		requests.map( ( { method } ) => method ?? "GET" ),
+		[ "GET" ]
+	);
+	const shorter              = { ...largeReview( 3 ), annotations: {} };
+	writeReview( shorter );
+	assert.equal( await syncReview(), "pushed" );
+	assert.equal( requests.length, 3 );
+	assert.equal( refusedReviewBytes(), null );
+	assert.equal( hasPendingReview(), false );
+} );
+
+test( "without room for a copy, refused edits stay and the newer server copy waits", async ( context ) => {
+	const edits      = largeReview( 2 );
+	const raw        = serializeState( edits );
+	const { values } = fakeBrowser(
+		context,
+		[ answer( "r1", review( 1 ) ), answer( "r2", review( 5 ) ), answer( "r2", review( 5 ) ) ],
+		undefined,
+		raw.length * 1.5
+	);
+	values.set( revisionKey, "r1" );
+	writeReview( edits );
+	assert.equal( await syncReview(), "tooLarge" );
+	assert.equal( await syncReview(), "kept" );
+	assert.equal( values.get( reviewStorageKey ), raw );
+	assert.equal( values.get( revisionKey ), "r1" );
+	assert.ok( hasPendingReview() );
+	assert.deepEqual( listSetAsideReviews(), [] );
+
+	assert.equal( await discardReviewEdits(), "pulled" );
+	assert.deepEqual( JSON.parse( values.get( reviewStorageKey )! ), review( 5 ) );
+	assert.equal( values.get( revisionKey ), "r2" );
+	assert.equal( hasPendingReview(), false );
+} );
+
+test( "a copy that fits beside the edits but not beside the server's copy is taken back", async ( context ) => {
+	const edits                                                        = largeReview( 2 );
+	const raw                                                          = serializeState( edits );
+	const newer                                                        = largeReview( 9 );
+	newer.annotations[ tupleKey( "notes", "another", "review-note" ) ] = {
+		value: "x".repeat( 2000 ),
+		status: "manual",
+	};
+	const { values }                                                   = fakeBrowser(
+		context,
+		[ answer( "r1", review( 1 ) ), answer( "r2", newer ) ],
+		undefined,
+		raw.length * 2 + 1500
+	);
+	values.set( revisionKey, "r1" );
+	writeReview( edits );
+	assert.equal( await syncReview(), "tooLarge" );
+	assert.equal( await syncReview(), "kept" );
+	assert.equal( values.get( reviewStorageKey ), raw );
+	assert.deepEqual( setAsideReviewIds(), [] );
+} );
+
+test( "discarding needs the server's copy, and an empty server leaves nothing", async ( context ) => {
+	const { values } = fakeBrowser( context, [
+		answer( "r1", review( 1 ) ),
+		new TypeError( "offline" ),
+		json( { signedIn: false }, 401 ),
+		json( { enabled: true, revision: "", review: null } ),
+	] );
+	values.set( revisionKey, "r1" );
+	const raw        = writeReview( largeReview( 2 ) );
+	assert.equal( await syncReview(), "tooLarge" );
+	assert.equal( await discardReviewEdits(), "offline" );
+	assert.equal( await discardReviewEdits(), "signedOut" );
+	assert.equal( values.get( reviewStorageKey ), raw );
+	assert.ok( hasPendingReview() );
+	assert.equal( await discardReviewEdits(), "pulled" );
+	assert.deepEqual( [ ...values.keys() ], [ "general-data-dashboard.workspace-scope.v1" ] );
+} );
+
+test( "a copy is not restored over other waiting edits, or when it is damaged or has no room", async ( context ) => {
+	const { values } = fakeBrowser( context, [ answer( "r1", review( 1 ) ), answer( "r2", review( 5 ) ) ] );
+	values.set( revisionKey, "r1" );
+	const raw        = writeReview( largeReview( 2 ) );
+	assert.equal( await syncReview(), "tooLarge" );
+	assert.equal( await syncReview(), "setAside" );
+	const [ id ]     = setAsideReviewIds();
+	const before     = new Map( values );
+
+	writeReview( review( 7 ) );
+	assert.equal( await restoreSetAsideReview( id ), "pending" );
+	assert.deepEqual( JSON.parse( values.get( reviewStorageKey )! ), review( 7 ) );
+	assert.equal( readSetAsideReview( id ), raw );
+
+	const full = fakeBrowser( context, [], new Map( before ), raw.length * 1.5 );
+	await assert.rejects( restoreSetAsideReview( id ), /storage full/ );
+	assert.deepEqual( full.values, before );
+
+	const key = [ ...before.keys() ].find( ( name ) => name.includes( id ) )!;
+	for ( const damaged of [ "", "{", before.get( key )!.slice( 0, 500 ) ] ) {
+		const broken = fakeBrowser( context, [], new Map( [ ...before, [ key, damaged ] ] ) );
+		await assert.rejects( restoreSetAsideReview( id ) );
+		assert.deepEqual( JSON.parse( broken.values.get( reviewStorageKey )! ), review( 5 ) );
+		assert.equal( hasPendingReview(), false );
+	}
+} );
+
+test( "edits the server calls invalid are set aside too; edits it never judged still give way", async ( context ) => {
+	const { values } = fakeBrowser( context, [
+		json( { error: "Review data: the data is not valid." }, 400 ),
+		answer( "r2", review( 5 ) ),
+		answer( "r3", review( 6 ) ),
+	] );
+	values.set( revisionKey, "r1" );
+	const raw        = writeReview( review( 2 ) );
+	assert.equal( await pushReview(), "failed" );
+	assert.equal( await syncReview(), "setAside" );
+	assert.equal( readSetAsideReview( setAsideReviewIds()[ 0 ] ), raw );
+	writeReview( review( 8 ) );
+	assert.equal( await syncReview(), "replaced" );
+	assert.equal( setAsideReviewIds().length, 1 );
+} );
+
+test( "a lost acknowledgement is still recognised while later edits are too large", async ( context ) => {
+	const { values } = fakeBrowser( context, [
+		new TypeError( "lost response" ),
+		answer( "r2", review( 2 ) ),
+		answer( "r3", review( 5 ) ),
+	] );
+	values.set( revisionKey, "r1" );
+	writeReview( review( 2 ) );
+	assert.equal( await pushReview(), "offline" );
+	const raw        = writeReview( largeReview( 3 ) );
+	assert.equal( await syncReview(), "tooLarge" );
+	assert.equal( values.get( revisionKey ), "r2" );
+	assert.equal( values.get( reviewStorageKey ), raw );
+	assert.equal( await syncReview(), "setAside" );
+	assert.equal( readSetAsideReview( setAsideReviewIds()[ 0 ] ), raw );
 } );
 
 test( "a viewer whose edits are refused still takes a newer server copy", async ( context ) => {

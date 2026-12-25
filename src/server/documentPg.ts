@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { revisionOf, type DocumentStorage } from "./documentStore";
 import type { Postgres } from "./postgres.mjs";
 
-export function postgresDocuments( db: Postgres ): DocumentStorage {
+export function postgresDocuments( db: Pick<Postgres, "query"> ): DocumentStorage {
 	return {
 		async read( name ) {
 			const { rows } = await db.query( "SELECT value FROM workspace_documents WHERE name = $1", [ name ] );

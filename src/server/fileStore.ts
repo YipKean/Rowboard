@@ -43,12 +43,13 @@ async function _read( file: string ) {
 	}
 }
 
-async function _replace( file: string, baseRevision: string, text: string ) {
+async function _replace( file: string, baseRevision: string, text: string, check: () => void ) {
 	if ( revisionOf( await _read( file ) ) !== baseRevision ) {
 		return false;
 	}
 	await mkdir( path.dirname( file ), { recursive: true } );
 	await writeFile( `${ file }.tmp`, text, "utf8" );
+	check();
 	await replaceFile( `${ file }.tmp`, file );
 	return true;
 }
@@ -56,13 +57,13 @@ async function _replace( file: string, baseRevision: string, text: string ) {
 // Writes wait for each other, so the check and the write act as one step.
 let queue: Promise<unknown> = Promise.resolve();
 
-/** One JSON file per document in the data directory. */
-export function fileDocuments( dir: string ): DocumentStorage {
+/** One JSON file per document in the data directory. A write stops when `check` throws just before it is stored. */
+export function fileDocuments( dir: string, check: () => void = () => {} ): DocumentStorage {
 	const file = ( name: string ) => path.join( dir, `${ name }.json` );
 	return {
 		read: ( name ) => _read( file( name ) ),
 		replace( name, baseRevision, text ) {
-			const run = queue.then( () => _replace( file( name ), baseRevision, text ) );
+			const run = queue.then( () => _replace( file( name ), baseRevision, text, check ) );
 			queue     = run.catch( () => undefined );
 			return run;
 		},

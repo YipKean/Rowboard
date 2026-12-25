@@ -132,8 +132,11 @@ export async function syncWorkspaceSnapshots() {
 	}
 	if ( list.canWrite ) {
 		for ( const item of stored.values() ) {
-			await _create( item );
-			refresh = true;
+			// A device import may be someone else's, so signing in does not upload it.
+			if ( !item.device ) {
+				await _create( item );
+				refresh = true;
+			}
 		}
 	}
 	return { canWrite: list.canWrite, stored: refresh ? await readImportedSnapshots() : entries };

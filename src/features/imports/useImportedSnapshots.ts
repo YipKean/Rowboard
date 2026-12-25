@@ -46,7 +46,7 @@ function _mergeCatalogue( previous: Catalogue, stored: StoredSnapshot[] ): Catal
 			next = new Map( previous );
 		}
 		if ( unchanged ) {
-			next.set( id, { ...current, workspaceRevision: item.workspaceRevision } );
+			next.set( id, { ...current, workspaceRevision: item.workspaceRevision, device: item.device } );
 		} else {
 			const adapter = adapterForSnapshot( item.snapshot );
 			next.set( id, { ...item, adapter, binding: bindingForAdapter( adapter ) } );
@@ -128,8 +128,8 @@ export function useImportedSnapshots() {
 
 	const add = useCallback(
 		async ( snapshot: ImportSnapshot ) => {
-			await addImportedSnapshot( snapshot );
-			setCatalogue( ( previous ) => _mergeCatalogue( previous, [ { snapshot } ] ) );
+			const stored = await addImportedSnapshot( snapshot );
+			setCatalogue( ( previous ) => _mergeCatalogue( previous, [ stored ] ) );
 			void sync();
 		},
 		[ sync ]
@@ -144,7 +144,7 @@ export function useImportedSnapshots() {
 			}
 			if ( stored.workspaceRevision === undefined ) {
 				await replaceImportedSnapshot( expected, snapshot );
-				setCatalogue( ( previous ) => _mergeCatalogue( previous, [ { snapshot } ] ) );
+				setCatalogue( ( previous ) => _mergeCatalogue( previous, [ { ...stored, snapshot } ] ) );
 				void sync();
 				return "replaced" as const;
 			}
@@ -175,10 +175,14 @@ export function useImportedSnapshots() {
 
 	const bindings = useMemo( () => {
 		const entries = [ ...catalogue.values() ];
+		const local   = entries.filter( ( item ) => !item.workspaceRevision );
+		const device  = local.filter( ( item ) => item.device ).length;
 		return {
 			snapshots: entries.map( ( item ) => item.snapshot ),
 			adapters: entries.map( ( item ) => item.adapter ),
 			bindings: entries.map( ( item ) => item.binding ),
+			/** How many imports no server has confirmed. They stay in this browser when the account signs out. */
+			keptHere: { account: local.length - device, device },
 		};
 	}, [ catalogue ] );
 	return { ...bindings, ready: state === "ready", loadFailed: state === "error", uploads, add, replace };

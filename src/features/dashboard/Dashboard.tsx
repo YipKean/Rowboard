@@ -5,6 +5,7 @@ import SaveLookupRuleDialog from "./SaveLookupRuleDialog";
 import { pageWorkspaceScope } from "@/lib/session/workspaceScope";
 import { canDraftOffline } from "./persistence/offlineViewDrafts";
 import OfflineViewDrafts from "./OfflineViewDrafts";
+import RefusedReviewEdits from "./review/components/RefusedReviewEdits";
 import AccountControl from "@/components/account/AccountControl";
 import { useSession } from "@/components/account/useSession";
 import type { useSignOut } from "@/components/account/useSignOut";
@@ -432,6 +433,7 @@ export default function Dashboard( {
 								{ review.error }
 							</p>
 						) }
+						<RefusedReviewEdits edits={ review.refusedEdits } />
 						<SharedLookupLibrary
 							lookups         ={ review.lookups }
 							fields          ={ review.lookupUsageFields }
@@ -473,6 +475,7 @@ export default function Dashboard( {
 						{ review.error }
 					</p>
 				) }
+				<RefusedReviewEdits edits={ review.refusedEdits } />
 				{ imports?.loadFailed && (
 					<p className={ styles.tableError } role="alert">
 						{ t( "importStorageUnavailable" ) }

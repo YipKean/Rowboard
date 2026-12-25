@@ -78,6 +78,88 @@ test( "lookups saved on one device open on another, and offline edits upload whe
 	await expect( laptop.page.getByRole( "alert" ).first() ).toContainText( "changed on another device" );
 } );
 
+/** Answers this page's uploads as a host with a smaller limit does. */
+async function refuseUploads( page: Page ) {
+	let refused = 0;
+	await page.route( "**/api/review", async ( route ) => {
+		if ( route.request().method() !== "PUT" ) {
+			await route.fallback();
+			return;
+		}
+		refused++;
+		await route.fulfill( { status: 413, contentType: "text/plain", body: "Request Entity Too Large" } );
+	} );
+	return () => refused;
+}
+
+test( "changes refused as too large survive a newer copy and a reload, and can be restored or discarded", async ( {
+	browser,
+} ) => {
+	const laptop  = await openLookups( browser );
+	await createList( laptop.page, "Categories" );
+	await expect.poll( savedLists ).toEqual( [ "Categories" ] );
+	const phone   = await openLookups( browser );
+	await expect( list( phone.page, "Categories" ) ).toBeVisible();
+	const refused = await refuseUploads( phone.page );
+	const panel   = () => phone.page.getByRole( "region", { name: "Review changes the server did not take" } );
+
+	await addValues( phone.page, "Categories", "From phone" );
+	await expect( phone.page.getByRole( "alert" ).first() ).toContainText( "too large to upload" );
+	await expect( panel().getByRole( "heading", { name: /^Changes in use here/ } ) ).toBeVisible();
+	expect( refused() ).toBe( 1 );
+
+	await addValues( laptop.page, "Categories", "From laptop" );
+	await expect.poll( savedLists ).toEqual( [ "Categories:From laptop" ] );
+	await returnTo( phone.page );
+	await expect( phone.page.getByRole( "alert" ).first() ).toContainText( "set aside below" );
+	await expect( list( phone.page, "Categories" ).getByText( "From laptop", { exact: true } ) ).toBeVisible();
+	const copy = panel().getByRole( "listitem" ).filter( { hasText: "Changes set aside" } );
+	await expect( copy ).toHaveCount( 1 );
+
+	await phone.page.reload();
+	await phone.page.getByRole( "button", { name: "Lookups", exact: true } ).click();
+	await expect( copy ).toHaveCount( 1 );
+	const waiting = phone.page.waitForEvent( "download" );
+	await copy.getByRole( "button", { name: "Download", exact: true } ).click();
+	const saved   = JSON.parse( await readFile( await ( await waiting ).path(), "utf8" ) );
+	expect( saved.lookups[ 0 ].values ).toEqual( [ "From phone" ] );
+
+	// Signing out would remove the copy, so it asks.
+	await phone.page.getByRole( "button", { name: "Sign out", exact: true } ).click();
+	const leaving = phone.page.getByRole( "dialog", { name: "Sign out?" } );
+	await expect( leaving ).toContainText( "edits the server does not have yet" );
+	await leaving.getByRole( "button", { name: "Cancel" } ).click();
+
+	// Once an upload fits again, restored changes reach the workspace.
+	await phone.page.unroute( "**/api/review" );
+	await copy.getByRole( "button", { name: "Restore", exact: true } ).click();
+	const restore = phone.page.getByRole( "dialog", { name: "Restore these changes?" } );
+	await expect( restore ).toContainText( "including what others changed since" );
+	await restore.getByRole( "button", { name: "Restore changes" } ).click();
+	await expect.poll( savedLists ).toEqual( [ "Categories:From phone" ] );
+	await expect( panel() ).toHaveCount( 0 );
+	await expect(
+		phone.page.getByRole( "status" ).filter( { hasText: "The changes are back in use here." } )
+	).toBeVisible();
+
+	await refuseUploads( phone.page );
+	await addValues( phone.page, "Categories", "Unwanted" );
+	await panel().getByRole( "button", { name: "Discard", exact: true } ).click();
+	await phone.page
+		.getByRole( "dialog", { name: "Discard these changes?" } )
+		.getByRole( "button", { name: "Discard changes" } )
+		.click();
+	const outcome = phone.page.getByRole( "status" ).filter( { hasText: "The changes were discarded." } );
+	await expect( outcome ).toBeVisible();
+	await expect( outcome ).toBeFocused();
+	await expect( panel() ).toHaveCount( 0 );
+	await expect( list( phone.page, "Categories" ).getByText( "Unwanted", { exact: true } ) ).toHaveCount( 0 );
+	await expect( list( phone.page, "Categories" ).getByText( "From phone", { exact: true } ) ).toBeVisible();
+	expect( await savedLists() ).toEqual( [ "Categories:From phone" ] );
+	await laptop.context.close();
+	await phone.context.close();
+} );
+
 test( "offline edits lose to newer server changes, and the device says so", async ( { browser } ) => {
 	const laptop = await openLookups( browser );
 	await createList( laptop.page, "Categories" );

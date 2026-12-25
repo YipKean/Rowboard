@@ -228,7 +228,7 @@ test( "a viewer opens workspace datasets but cannot replace them", async ( { bro
 	await viewer.context.close();
 } );
 
-test( "an editor's import stays in the browser until the owner signs in there", async ( { browser } ) => {
+test( "an editor's import stays the editor's when the owner signs in there", async ( { browser } ) => {
 	const { context, page } = await openDashboard( browser, "editor" );
 	const uploads: string[] = [];
 	page.on( "request", ( request ) => {
@@ -243,12 +243,19 @@ test( "an editor's import stays in the browser until the owner signs in there", 
 	await listed;
 	expect( uploads ).toEqual( [] );
 	expect( await workspaceDatasetIds( page ) ).toEqual( [] );
-	// Read now: the change of account reloads the page, and the table was never saved to the view.
-	const datasetId         = await inventory( page ).getAttribute( "data-dataset-id" );
 
 	await signInAs( context.request, "owner" );
-	await returnTo( page );
+	const synced    = page.waitForResponse(
+		( response ) => response.url().endsWith( "/api/datasets" ) && response.request().method() === "GET"
+	);
+	await page.goto( "/" );
+	await synced;
+	await expect( page.getByText( /· Owner/ ) ).toBeVisible();
+	// The owner's own import is the only one that uploads, after everything older had its turn.
+	await importInventory( page );
+	const datasetId = await inventory( page ).getAttribute( "data-dataset-id" );
 	await expect.poll( () => workspaceDatasetIds( page ) ).toEqual( [ datasetId ] );
+	expect( uploads ).toHaveLength( 1 );
 	await context.close();
 } );
 

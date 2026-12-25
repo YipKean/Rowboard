@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import type { Postgres } from "../postgres.mjs";
+import type { Postgres, Query } from "../postgres.mjs";
 import { checkUsername } from "./accountDb.mjs";
 import { publicSession, tokenHash, type SessionStore, type UserRow } from "./sessions";
 
@@ -49,6 +49,28 @@ export async function postgresSessionUser( db: Postgres, token: string | undefin
 		[ tokenHash( token ), new Date().toISOString() ]
 	);
 	return rows[ 0 ] ? publicSession( _user( rows[ 0 ] ) ) : null;
+}
+
+/**
+ * The same user inside a transaction, which then keeps the account and the session as they are until it
+ * ends. Every change to an account locks its user before its sessions, so this does too.
+ */
+export async function lockedSessionUser( query: Query, token: string | undefined ) {
+	if ( !token ) {
+		return null;
+	}
+	const hash     = tokenHash( token );
+	const { rows } = await query(
+		`SELECT id, username, role, created_at FROM users
+		WHERE id = ( SELECT user_id FROM sessions WHERE token_hash = $1 ) FOR SHARE`,
+		[ hash ]
+	);
+	// A statement of its own, so it sees a session that ended while the first one waited.
+	const session  = await query(
+		"SELECT 1 FROM sessions WHERE token_hash = $1 AND expires_at > $2 FOR SHARE",
+		[ hash, new Date().toISOString() ]
+	);
+	return rows[ 0 ] && session.rows.length ? publicSession( _user( rows[ 0 ] ) ) : null;
 }
 
 export async function postgresLogout( db: Postgres, token: string | undefined ) {
