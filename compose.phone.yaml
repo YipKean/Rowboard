@@ -1,0 +1,13 @@
+# A stand-in for the phone (README, Try it without a phone). It reads .env.phone, which Git ignores.
+name: rowboard-phone
+services:
+  phone:
+    image: node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+    user: node
+    env_file: .env.phone
+    volumes:
+      - ./scripts/testPhone.mjs:/phone/testPhone.mjs:ro
+    # Lets it reach a dashboard on this computer as http://host.docker.internal:<port>.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    entrypoint: ["node", "/phone/testPhone.mjs"]

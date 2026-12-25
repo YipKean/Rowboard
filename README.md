@@ -114,6 +114,26 @@ Amount, Direction and Merchant are filled in for the banks under [Bank rules](#b
 
 For a public demo, set only `DATA_DIR=off`. Visitors then see the made-up field notes, and anything they import stays in their own browser.
 
+### Try it without a phone
+
+With Docker, your computer can play the phone and send made-up notifications.
+
+1. Next to `compose.phone.yaml`, make a file called `.env.phone`. Git ignores it.
+
+   ```sh
+   WEBHOOK_URL=https://<your project>.vercel.app/api/webhook
+   WEBHOOK_BEARER_TOKEN=<the first token>
+   ```
+
+2. Send the samples, or your own text with an app name:
+
+   ```sh
+   docker compose -f compose.phone.yaml run --rm phone
+   docker compose -f compose.phone.yaml run --rm phone "You have paid RM5.00 to Test Shop" "My Bank"
+   ```
+
+The last sample is a one-time code, which must be refused. Everything else is stored like a real notification and stays until you delete it from the database. To send to a dashboard on the same computer, use `http://host.docker.internal:<port>/api/webhook`.
+
 ## Settings
 
 | Setting | What it does | Default |
