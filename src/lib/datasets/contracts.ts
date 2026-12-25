@@ -114,6 +114,10 @@ export type DatasetSession = {
 
 export type SourceAuthentication = "none" | "read-token";
 
+/** Reads with the token the server remembers for this sign-in, so the browser never holds it. */
+export const REMEMBERED_TOKEN = Symbol( "remembered token" );
+export type SourceCredential  = string | typeof REMEMBERED_TOKEN;
+
 export type SourceConnection = {
 	id: string;
 	label?: string;
@@ -131,7 +135,10 @@ export type SourceProvider = {
 				definition: Omit<DatasetDefinition, "id">;
 				// Its records may carry fields beyond the definition; the dashboard discovers them.
 				discoversFields?: boolean;
-				createSession: ( context: { sourceId: string; credential: string } ) => DatasetSession;
+				createSession: ( context: {
+					sourceId: string;
+					credential: SourceCredential;
+				} ) => DatasetSession;
 			}
 		>
 	>;
@@ -143,7 +150,7 @@ export type DatasetAdapter = {
 	dataset: DatasetDefinition;
 	authentication: SourceAuthentication;
 	discoversFields?: boolean;
-	createSession: ( credential: string ) => DatasetSession;
+	createSession: ( credential: SourceCredential ) => DatasetSession;
 };
 
 export type DatasetBinding = {
@@ -165,6 +172,15 @@ export type SourceConnections = {
 	bindings: ReadonlyMap<string, DatasetBinding>;
 	connect: ( sourceId: string, credential: string ) => void;
 	disconnect: ( sourceId: string ) => void;
+	// Tokens the server keeps for this sign-in. Omitted where nothing can be remembered.
+	remembered?: {
+		available: boolean;
+		sourceIds: ReadonlySet<string>;
+		// Saves the token, then connects with it. Anything but "saved" leaves the source as it was.
+		remember: ( sourceId: string, token: string ) => Promise<"saved" | "signedOut" | "failed">;
+		// Removes the token and disconnects. False when the server could not be asked.
+		forget: ( sourceId: string ) => Promise<boolean>;
+	};
 };
 
 function object( value: unknown ): value is Record<string, unknown> {

@@ -1068,6 +1068,13 @@ export const messages = {
 			token: "Live source token",
 			placeholder: "Enter the source read token",
 			memoryOnly: "The token stays in memory for this source.",
+			remember: "Stay connected on this browser (up to 30 days)",
+			rememberHint:
+				"The dashboard server keeps the token encrypted until your sign-in ends. Signing out forgets it.",
+			rememberFailed: "The token could not be saved. Try again, or turn off staying connected.",
+			rememberSignedOut:
+				"Your sign-in has ended. Sign in again to stay connected, or turn this off to connect until you reload.",
+			forgetFailed: "The remembered token could not be removed. Check the connection and try again.",
 			clear: "Clear token",
 			empty: "No live sources are configured.",
 			rejected: "The source rejected this token. Tables are locked until you connect again.",
@@ -1109,6 +1116,14 @@ export const messages = {
 			confirmDeleteView:
 				"Delete “{name}” and its table settings? Datasets and annotations will be kept.",
 			keepSavedView: "Keep at least one saved view in the workspace.",
+			rememberedSources: "Remembered live sources",
+			rememberedSourcesHint:
+				"These connect by themselves in this browser until your sign-in ends, up to 30 days.",
+			forgetToken: "Forget token",
+			forgetTokenFor: "Forget token for {source}",
+			tokenForgotten: "The token for {source} was forgotten.",
+			forgetTokenFailed:
+				"The token for {source} could not be removed. Check the connection and try again.",
 			savedRecords: "Saved live records",
 			savedRecordHours: "Keep for (hours)",
 			savedRecordHint:

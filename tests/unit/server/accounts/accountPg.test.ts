@@ -47,6 +47,7 @@ test( "every table has a uuid primary key", async () => {
 			"login_attempts",
 			"login_reservations",
 			"sessions",
+			"source_tokens",
 			"users",
 			"workspace_documents",
 			"workspace_schema",

@@ -117,6 +117,9 @@
 	padding-top: 14px;
 	border-top: 1px solid var(--line);
 }
+.workspaceForm ~ .workspaceViewEditor {
+	margin-top: 14px;
+}
 .workspaceViewHeader {
 	justify-content: space-between;
 }
@@ -188,6 +191,40 @@
 	margin: 5px 0 0;
 	color: var(--muted);
 	font-size: 13px;
+}
+.connectionBar .rememberToggle {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	margin-top: 8px;
+	color: var(--ink);
+	font-size: 14px;
+	cursor: pointer;
+}
+.connectionBar .rememberToggle input {
+	flex: none;
+	width: 18px;
+	min-height: 18px;
+	margin: 0;
+	accent-color: var(--accent);
+}
+.rememberedSources {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.rememberedSources li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+.rememberedSources span {
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 .sourceFields {
 	margin-top: 12px;

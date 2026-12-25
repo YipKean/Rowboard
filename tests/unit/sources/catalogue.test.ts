@@ -6,7 +6,7 @@ import {
 	parseDashboardConfig,
 	serializeDashboardConfig,
 } from "@/lib/dashboard/contracts";
-import type { SourceConnection, SourceProvider } from "@/lib/datasets/contracts";
+import type { SourceConnection, SourceCredential, SourceProvider } from "@/lib/datasets/contracts";
 import { createSourceCatalogue } from "@/features/sources/catalogue";
 
 test( "the built-in catalogue resolves the existing v1 dashboard dataset IDs", () => {
@@ -61,8 +61,8 @@ const definition = {
 };
 
 test( "connections to the same provider open sessions with independent source identities", async () => {
-	const contexts: { sourceId: string; credential: string }[] = [];
-	const datasets: SourceProvider["datasets"]                 = {
+	const contexts: { sourceId: string; credential: SourceCredential }[] = [];
+	const datasets: SourceProvider["datasets"]                           = {
 		records: {
 			definition,
 			createSession: ( context ) => {
@@ -75,7 +75,7 @@ test( "connections to the same provider open sessions with independent source id
 			},
 		},
 	};
-	const adapters                                             = createSourceCatalogue(
+	const adapters                                                       = createSourceCatalogue(
 		{
 			privateSource: { authentication: "read-token", datasets },
 			publicSource: { authentication: "none", datasets },
@@ -98,8 +98,8 @@ test( "connections to the same provider open sessions with independent source id
 			},
 		]
 	);
-	const request                                              = { filters: [], limit: 10, cursor: null };
-	const pages                                                = await Promise.all(
+	const request                                                        = { filters: [], limit: 10, cursor: null };
+	const pages                                                          = await Promise.all(
 		adapters.map( ( adapter, index ) =>
 			adapter.createSession( `token-${ index }` ).read( request, new AbortController().signal )
 		)

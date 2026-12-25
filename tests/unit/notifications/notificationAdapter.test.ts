@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assertPagedSession } from "../../support/sessionConformance";
 import { notificationProvider } from "@/features/notifications/notificationAdapter";
+import { REMEMBERED_TOKEN, type SourceCredential } from "@/lib/datasets/contracts";
 
 const receipts      = notificationProvider.datasets.receipts;
 const createSession = ( credential: string ) =>
@@ -247,4 +248,32 @@ test( "a receipt without a usable id still fails the read", async () => {
 			message: /source returned invalid data/,
 		} );
 	}
+} );
+
+test( "only a remembered read tells a missing token from a refused one", async ( context ) => {
+	const read = async ( credential: SourceCredential, status: number, code: string ) => {
+		const sent: RequestInit[] = [];
+		context.mock.method( globalThis, "fetch", async ( _url: string, options: RequestInit ) => {
+			sent.push( options );
+			return Response.json( { code }, { status } );
+		} );
+		const session             = receipts.createSession( { sourceId: "shop", credential } );
+		const signal              = new AbortController().signal;
+		const failure             = await session.read( { limit: 1, cursor: null, filters: [] }, signal ).then(
+			() => null,
+			( error ) => error.code
+		);
+		return { failure, authorized: sent.some( ( options ) => "Authorization" in ( options.headers ?? {} ) ) };
+	};
+	assert.deepEqual( await read( REMEMBERED_TOKEN, 401, "unauthorized" ), {
+		failure: "authentication-required",
+		authorized: false,
+	} );
+	assert.equal( ( await read( REMEMBERED_TOKEN, 401, "receiver_401" ) ).failure, "authentication-rejected" );
+	assert.equal( ( await read( REMEMBERED_TOKEN, 403, "receiver_403" ) ).failure, "authentication-rejected" );
+	assert.equal( ( await read( REMEMBERED_TOKEN, 503, "unavailable" ) ).failure, "unavailable" );
+	assert.deepEqual( await read( "typed-token", 401, "unauthorized" ), {
+		failure: "authentication-rejected",
+		authorized: true,
+	} );
 } );

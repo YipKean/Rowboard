@@ -6,6 +6,7 @@ import { offlineViewDraftIds } from "@/features/dashboard/persistence/offlineVie
 import { hasPendingReview } from "@/features/dashboard/review/persistence/reviewStorage";
 import { setAsideReviewIds } from "@/features/dashboard/review/persistence/setAsideReviews";
 import { useSourceFieldDiscovery } from "@/features/sources/useSourceFieldDiscovery";
+import { useRememberedTokens } from "@/features/sources/useRememberedTokens";
 import { useSourceConnections } from "@/features/sources/useSourceConnections";
 import { useSavedLiveRecords } from "@/features/sources/useSavedLiveRecords";
 import { useLiveSources } from "@/features/sources/useLiveSources";
@@ -75,7 +76,9 @@ function Workspace( {
 } ) {
 	const discovery       = useSourceFieldDiscovery( sourceAdapters );
 	const savedRecords    = useSavedLiveRecords();
-	const liveConnections = useSourceConnections( sourceAdapters, discovery.observer, savedRecords );
+	const liveConnections = useRememberedTokens(
+		useSourceConnections( sourceAdapters, discovery.observer, savedRecords )
+	);
 	const imports         = useImportedSnapshots();
 	useLayoutEffect( () => {
 		keptImportsRef.current = imports.keptHere;

@@ -120,6 +120,7 @@ test( "restore verifies the staged files before replacement and never revives a 
 	const db               = openWorkspaceDb( data );
 	db.exec( "INSERT INTO users VALUES (1, 'fixture', 'placeholder', 'owner', 'a', 'a')" );
 	db.exec( "INSERT INTO sessions VALUES ('fixture', 1, 'a', '2099')" );
+	db.exec( "INSERT INTO source_tokens VALUES ('fixture', 'shop', x'00')" );
 	db.close();
 	const review           = path.join( data, "review.json" );
 	await writeFile( review, '{"old":true}' );
@@ -156,6 +157,7 @@ test( "restore verifies the staged files before replacement and never revives a 
 	const current  = openWorkspaceDb( data );
 	assert.equal( current.prepare( "SELECT username FROM users" ).get().username, "fixture" );
 	assert.equal( current.prepare( "SELECT count(*) AS total FROM sessions" ).get().total, 0 );
+	assert.equal( current.prepare( "SELECT count(*) AS total FROM source_tokens" ).get().total, 0 );
 	current.close();
 } );
 

@@ -17,7 +17,7 @@ All records in the screenshots are made up.
 - **Review fields:** add your own fields next to the source data without changing it.
 - **Smart Lookup:** keyword rules suggest a value for each record, such as a category from a merchant name. You confirm or change it. No AI service is involved.
 - **Charts:** count, sum or average by any field, filter, and open the records behind a bar or point.
-- **Live sources:** read one or more paginated HTTP APIs side by side, or receive phone notifications directly with the optional built-in receiver. Read tokens are kept in browser memory only.
+- **Live sources:** read one or more paginated HTTP APIs side by side, or receive phone notifications directly with the optional built-in receiver. Read tokens stay in browser memory, or encrypted on your server if you choose to [stay connected](#stay-connected).
 - **Works offline:** the production build reopens saved views and imported data without a connection.
 - **Accounts:** one owner, plus editors and viewers, sharing a workspace on your server.
 - **Phone layout:** tables become record cards on small screens.
@@ -201,6 +201,17 @@ Any other service works too, if it answers these requests with an `Authorization
 | `GET /api/notification-apps` | `{ "items": [ { "packageName": "…", "appName": "…" } ] }` |
 
 Each item needs a `receiptId` in lowercase UUID format. The dashboard recognises `receivedAt`, `appName`, `title`, `text` and a few others, and offers any other field it finds as a column. [`scripts/mockLiveSource.mjs`](scripts/mockLiveSource.mjs) is a complete example.
+
+### Stay connected
+
+A reload forgets the read token, so you enter it again each time. To avoid that, turn on **Stay connected on this browser (up to 30 days)** when you connect. Live tables then connect by themselves in that browser. This needs [accounts](#roles), so you only see it while signed in. With `DATA_DIR=off` it isn't offered.
+
+- Your server keeps the token, encrypted, for your sign-in only. Other accounts and your other devices can't use it, and the browser doesn't store it. The key comes from your sign-in cookie, so a copy of the database doesn't reveal the token.
+- It is forgotten when you sign out, when your sign-in ends after 30 days, when the owner resets your password or removes your account, or when the source refuses it.
+- To forget one source, open **Settings** and choose **Forget token** under **Remembered live sources**. Records already saved on the device stay until they expire.
+- If a source gets another address, enter the token again. It is never sent to a new address.
+
+On a shared computer, leave it off or sign out when you're done.
 
 ### More than one live source
 

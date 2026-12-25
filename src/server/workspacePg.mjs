@@ -57,6 +57,28 @@ const TABLES = {
 			"FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
 		],
 	},
+	// Read tokens a sign-in chose to remember, sealed by sourceTokenStore.ts. They go with their session.
+	// NULL once the source refused the token.
+	source_tokens: {
+		create: [
+			`CREATE TABLE source_tokens (
+				id uuid PRIMARY KEY,
+				session_id uuid NOT NULL REFERENCES sessions ( id ) ON DELETE CASCADE,
+				source_id text NOT NULL,
+				sealed_token bytea,
+				UNIQUE ( session_id, source_id )
+			)`,
+		],
+		facts: [
+			"id uuid NOT NULL",
+			"session_id uuid NOT NULL",
+			"source_id text NOT NULL",
+			"sealed_token bytea",
+			"PRIMARY KEY (id)",
+			"UNIQUE (session_id, source_id)",
+			"FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE",
+		],
+	},
 	login_attempts: {
 		create: [
 			`CREATE TABLE login_attempts (
@@ -136,10 +158,12 @@ const FACTS = `
 	SELECT tables.name, pg_get_constraintdef( pg_constraint.oid )
 	FROM tables JOIN pg_constraint ON conrelid = tables.oid WHERE contype IN ( 'p', 'f', 'c' )
 	UNION ALL
-	SELECT tables.name, 'UNIQUE (' || pg_get_indexdef( indexrelid, 1, true ) || ')'
-		|| coalesce( ' WHERE ' || pg_get_expr( indpred, indrelid ), '' )
+	SELECT tables.name, 'UNIQUE (' || (
+		SELECT string_agg( pg_get_indexdef( indexrelid, key, true ), ', ' ORDER BY key )
+		FROM generate_series( 1, indnkeyatts ) AS key
+	) || ')' || coalesce( ' WHERE ' || pg_get_expr( indpred, indrelid ), '' )
 	FROM tables JOIN pg_index ON indrelid = tables.oid
-	WHERE indisunique AND indisvalid AND indimmediate AND indnkeyatts = 1`;
+	WHERE indisunique AND indisvalid AND indimmediate`;
 
 // Any fixed number. Two servers starting at once would otherwise create the same table together and fail.
 const SETUP_LOCK = 7146001;

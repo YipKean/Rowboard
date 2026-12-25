@@ -1,18 +1,29 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import type {
-	DatasetAdapter,
-	DatasetBinding,
-	SourceConnections,
-	SourceStatus,
+import {
+	DatasetReadError,
+	REMEMBERED_TOKEN,
+	type DatasetAdapter,
+	type DatasetBinding,
+	type SourceConnections,
+	type SourceCredential,
+	type SourceStatus,
 } from "@/lib/datasets/contracts";
 import { discoveringSession } from "./discoveringSession";
 import { savingSession } from "./savingSession";
+import { watchingSession } from "./watchingSession";
 import type { SavedLiveRecords } from "./useSavedLiveRecords";
 import type { FieldObserver } from "./useSourceFieldDiscovery";
 
 type SavedRecords = Pick<SavedLiveRecords, "saverFor" | "forget" | "withSavedRecords">;
+
+export type LiveConnections = Omit<SourceConnections, "connect" | "remembered"> & {
+	// `onTokenLost` runs when the source turns the token down or the server no longer remembers it.
+	connect: ( sourceId: string, credential: SourceCredential, onTokenLost?: () => void ) => void;
+	// Connects with the remembered token once the source answers. Until then the source stays as it is.
+	reconnect: ( sourceId: string, onTokenLost: () => void ) => Promise<void>;
+};
 
 type SourceState = { id: string; label: string; status: SourceStatus; bindings: DatasetBinding[] };
 
@@ -39,7 +50,7 @@ function initialSources( adapters: readonly DatasetAdapter[] ) {
 
 function sessionFor(
 	adapter: DatasetAdapter,
-	credential: string,
+	credential: SourceCredential,
 	observer?: FieldObserver,
 	saved?: SavedRecords
 ) {
@@ -63,15 +74,33 @@ export function useSourceConnections(
 	adapters: readonly DatasetAdapter[],
 	observer?: FieldObserver,
 	saved?: SavedRecords
-): SourceConnections {
+): LiveConnections {
 	const initial               = useMemo( () => initialSources( adapters ), [ adapters ] );
 	const [ states, setStates ] = useState( initial );
-	// The bindings of each source's latest connection, so a late rejection from an earlier one deletes nothing.
+	// The bindings of each connected source, so a late rejection from an earlier connection deletes nothing.
 	const latest                = useRef( new Map<string, readonly DatasetBinding[]>() );
 
+	// Ends the connection that `bindings` belongs to. False when a newer one has replaced it.
+	const _end = useCallback(
+		(
+			sourceId: string,
+			bindings: readonly DatasetBinding[] | undefined,
+			status: "disconnected" | "rejected"
+		) => {
+			const source = initial.get( sourceId );
+			if ( !source || latest.current.get( sourceId ) !== bindings ) {
+				return false;
+			}
+			latest.current.delete( sourceId );
+			setStates( ( previous ) => new Map( previous ).set( sourceId, { ...source, status } ) );
+			return true;
+		},
+		[ initial ]
+	);
+
 	const connect = useCallback(
-		( sourceId: string, input: string ) => {
-			const credential                 = input.trim();
+		( sourceId: string, input: SourceCredential, onTokenLost?: () => void ) => {
+			const credential                 = typeof input === "string" ? input.trim() : input;
 			const source                     = initial.get( sourceId );
 			if ( !credential || !source || source.status === "not-required" ) {
 				return;
@@ -82,7 +111,12 @@ export function useSourceConnections(
 					sourceId,
 					dataset: adapter.dataset,
 					authentication: adapter.authentication,
-					createSession: () => sessionFor( adapter, credential, observer, saved ),
+					createSession: () =>
+						watchingSession( sessionFor( adapter, credential, observer, saved ), () => {
+							if ( _end( sourceId, bindings, "disconnected" ) ) {
+								onTokenLost?.();
+							}
+						} ),
 					onReadSuccess: () => {
 						setStates( ( previous ) => {
 							const active = previous.get( sourceId );
@@ -104,14 +138,10 @@ export function useSourceConnections(
 						} );
 					},
 					onAuthenticationRejected: () => {
-						if ( latest.current.get( sourceId ) === bindings ) {
+						if ( _end( sourceId, bindings, "rejected" ) ) {
 							saved?.forget( sourceId );
+							onTokenLost?.();
 						}
-						setStates( ( previous ) =>
-							previous.get( sourceId )?.bindings === bindings
-								? new Map( previous ).set( sourceId, { ...source, status: "rejected" } )
-								: previous
-						);
 					},
 				} ) );
 			latest.current.set( sourceId, bindings );
@@ -119,17 +149,41 @@ export function useSourceConnections(
 				new Map( previous ).set( sourceId, { ...source, status: "connecting", bindings } )
 			);
 		},
-		[ adapters, initial, observer, saved ]
+		[ adapters, initial, observer, saved, _end ]
+	);
+
+	const reconnect = useCallback(
+		async ( sourceId: string, onTokenLost: () => void ) => {
+			const adapter = adapters.find( ( item ) => item.sourceId === sourceId );
+			if ( !adapter || latest.current.has( sourceId ) ) {
+				return;
+			}
+			const refusal = await _tokenRefusal( adapter );
+			// The user may have connected this source while it was being tried.
+			if ( refusal === "unavailable" || latest.current.has( sourceId ) ) {
+				return;
+			}
+			if ( refusal === null ) {
+				connect( sourceId, REMEMBERED_TOKEN, onTokenLost );
+				return;
+			}
+			if ( refusal === "authentication-rejected" ) {
+				_end( sourceId, undefined, "rejected" );
+				saved?.forget( sourceId );
+			}
+			onTokenLost();
+		},
+		[ adapters, connect, saved, _end ]
 	);
 
 	const disconnect = useCallback(
 		( sourceId: string ) => {
 			const source = initial.get( sourceId );
 			if ( source?.status === "disconnected" ) {
-				setStates( ( previous ) => new Map( previous ).set( sourceId, source ) );
+				_end( sourceId, latest.current.get( sourceId ), "disconnected" );
 			}
 		},
-		[ initial ]
+		[ initial, _end ]
 	);
 
 	return useMemo(
@@ -144,8 +198,28 @@ export function useSourceConnections(
 				)
 			),
 			connect,
+			reconnect,
 			disconnect,
 		} ),
-		[ states, connect, disconnect, saved ]
+		[ states, connect, reconnect, disconnect, saved ]
 	);
+}
+
+/**
+ * Reads one record with the remembered token: null when that works. Any other failure is
+ * "unavailable", so saved records stay in place of an empty table and an error.
+ */
+async function _tokenRefusal( adapter: DatasetAdapter ) {
+	const session = adapter.createSession( REMEMBERED_TOKEN );
+	try {
+		await session.read( { limit: 1, cursor: null, filters: [] }, new AbortController().signal );
+		return null;
+	} catch ( error ) {
+		const code = error instanceof DatasetReadError ? error.code : null;
+		return code === "authentication-rejected" || code === "authentication-required"
+			? code
+			: "unavailable";
+	} finally {
+		session.close?.();
+	}
 }

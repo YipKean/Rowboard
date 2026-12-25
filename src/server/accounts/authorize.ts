@@ -26,7 +26,7 @@ function _denied( status: 401 | 403 | 500, error: string ) {
 }
 
 // Read from the Cookie header, not next/headers, so route handlers can run in unit tests.
-function _sessionToken( request: Request ) {
+export function sessionToken( request: Request ) {
 	for ( const part of request.headers.get( "cookie" )?.split( ";" ) ?? [] ) {
 		const separator = part.indexOf( "=" );
 		if ( part.slice( 0, separator ).trim() === SESSION_COOKIE ) {
@@ -55,7 +55,7 @@ export async function authorize(
 ): Promise<Authorization> {
 	let user: SessionUser | null;
 	try {
-		user = await workspace.sessionUser( _sessionToken( request ) );
+		user = await workspace.sessionUser( sessionToken( request ) );
 	} catch ( error ) {
 		console.error( "Session check failed.", error );
 		return { response: _denied( 500, "The session could not be checked." ) };
@@ -86,7 +86,7 @@ export async function saveAuthorized<Result>(
 		}
 	}
 	try {
-		return { result: await workspace.save( _sessionToken( request ), check, work ) };
+		return { result: await workspace.save( sessionToken( request ), check, work ) };
 	} catch ( error ) {
 		if ( error instanceof DeniedError ) {
 			return { response: error.response };

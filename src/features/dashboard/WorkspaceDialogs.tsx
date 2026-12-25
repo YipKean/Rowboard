@@ -5,9 +5,10 @@ import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type React
 import { useTranslations } from "next-intl";
 import SingleChoiceDropdown, { type SingleChoiceOption } from "@/components/dropdown/SingleChoiceDropdown";
 import { Modal } from "@/components/ui/dialog/Modal";
-import { SAVED_RECORD_HOURS } from "@/lib/datasets/contracts";
+import { SAVED_RECORD_HOURS, type SourceConnections } from "@/lib/datasets/contracts";
 import type { ViewPickerItem } from "@/components/view-picker/viewSelection";
 import NumberSetting from "./NumberSetting";
+import RememberedSources from "./RememberedSources";
 import styles from "./dashboard.module.css";
 
 export function WorkspaceSettingsDialog( {
@@ -30,6 +31,7 @@ export function WorkspaceSettingsDialog( {
 	onSaveView,
 	onDiscardChanges,
 	onDeleteView,
+	connections,
 	savedRecordHours,
 	onSavedRecordHours,
 	onClose,
@@ -54,6 +56,7 @@ export function WorkspaceSettingsDialog( {
 	onSaveView: () => void;
 	onDiscardChanges: () => void;
 	onDeleteView: () => Promise<boolean>;
+	connections: SourceConnections;
 	savedRecordHours?: number;
 	onSavedRecordHours?: ( hours: number ) => void;
 	onClose: () => void;
@@ -260,6 +263,7 @@ export function WorkspaceSettingsDialog( {
 					) }
 				</section>
 			</form>
+			<RememberedSources connections={ connections } />
 			{ savedRecordHours !== undefined && onSavedRecordHours && (
 				<section className={ styles.workspaceViewEditor } aria-labelledby={ savedRecordsId }>
 					<div className={ styles.workspaceViewHeader }>
