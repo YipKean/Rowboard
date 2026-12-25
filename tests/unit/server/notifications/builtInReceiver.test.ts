@@ -288,6 +288,8 @@ test( "the rules setting changes notifications that are already stored", async (
 		return items.map( ( item: { processed?: { amount: string | null } } ) => item.processed?.amount );
 	};
 	await send( upload( { bigText: "You have paid RM7.00 to A Shop With A Longer Name" } ) );
+	// Both can arrive in one millisecond, which would leave their order to the receipt ID.
+	await database.query( "UPDATE notification_events SET received_at = '2026-01-02T03:04:05.006Z'" );
 	await send( upload( { text: `You've transferred RM 25.00 to Some Body.\n${ "a".repeat( 300 ) }` } ) );
 	try {
 		assert.deepEqual( await amounts( "" ), [ "25.00", "7.00" ] );
