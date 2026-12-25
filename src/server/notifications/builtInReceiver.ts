@@ -1,9 +1,9 @@
 import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { Pool } from "pg";
 import { FIRST_SOURCE_ID } from "@/lib/datasets/liveSources";
 import { jsonResponse, readJsonBody } from "../http";
 import { builtInSources, type SourceTokens } from "../liveSources";
+import { postgresDatabase } from "../postgresDatabase";
 import { activeClassifier } from "./classify";
 import { isSensitive, parseIncoming } from "./incoming";
 import {
@@ -35,16 +35,7 @@ let connected: { url: string; store: NotificationStore } | null = null;
 
 function _storeAt( url: string ) {
 	if ( connected?.url !== url ) {
-		const pool = new Pool( {
-			connectionString: url,
-			max: 3,
-			idleTimeoutMillis: 5000,
-			connectionTimeoutMillis: 8000,
-			query_timeout: 8000,
-		} );
-		// Without a listener, a connection the database closes while idle would end the process.
-		pool.on( "error", () => console.warn( "An idle notification database connection was closed." ) );
-		connected  = { url, store: createNotificationStore( ( text, values ) => pool.query( text, values ) ) };
+		connected = { url, store: createNotificationStore( postgresDatabase( url ).query ) };
 	}
 	return connected.store;
 }

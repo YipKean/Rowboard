@@ -7,8 +7,14 @@ const root       = path.resolve( "src" );
 const PLAIN_NODE = new Set( [
 	"server/accounts/accountDb.mjs",
 	"server/accounts/accountDb.d.mts",
+	"server/accounts/accountPg.mjs",
+	"server/accounts/accountPg.d.mts",
 	"server/workspaceDb.mjs",
 	"server/workspaceDb.d.mts",
+	"server/workspacePg.mjs",
+	"server/workspacePg.d.mts",
+	"server/postgres.mjs",
+	"server/postgres.d.mts",
 	"server/dataDir.mjs",
 	"server/dataDir.d.mts",
 ] );

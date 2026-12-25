@@ -1,7 +1,7 @@
 import "server-only";
 import { parseDashboardConfig, serializeDashboardConfig } from "@/lib/dashboard/contracts";
 import { viewFormatOf } from "@/lib/dashboard/viewFormat";
-import { createFileStore } from "./fileStore";
+import { createDocumentStore } from "./documentStore";
 
 export const MAX_VIEW_STORE_BYTES = 1_000_000;
 
@@ -23,4 +23,4 @@ function _replaceable( current: unknown, format: number ) {
 	return !!config && format >= viewFormatOf( config );
 }
 
-export const viewStore = createFileStore( "views.json", _serialize, _replaceable );
+export const viewStore = createDocumentStore( "views", _serialize, _replaceable );

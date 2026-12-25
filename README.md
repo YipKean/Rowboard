@@ -84,7 +84,7 @@ To use accounts without Docker, remove `DATA_DIR=off` from `.env.local` and run 
 
 ## Host it on Vercel
 
-One Vercel project can both receive your phone's notifications and show them, so no computer at home has to stay on. Notifications are kept in a PostgreSQL database, such as one from [Neon](https://neon.com). Views, review data and imports stay in your browser there, because Vercel doesn't keep files.
+One Vercel project can both receive your phone's notifications and show them, so no computer at home has to stay on. Notifications are kept in a PostgreSQL database, such as one from [Neon](https://neon.com). Views, review data and imports stay in your browser, unless you [turn accounts on](#accounts-on-vercel).
 
 1. Import this repository as a new Vercel project.
 2. Give it a PostgreSQL database. If you connect Neon from the project's **Storage** tab, choose Production only and keep the default password login. It then adds `DATABASE_URL` for you. With any other database, copy its connection string.
@@ -114,6 +114,37 @@ Amount, Direction and Merchant are filled in for the banks under [Bank rules](#b
 
 For a public demo, set only `DATA_DIR=off`. Visitors then see the made-up field notes, and anything they import stays in their own browser.
 
+### Accounts on Vercel
+
+With accounts on, views, review data and field names are kept in the same database, so all your devices share them. Someone who isn't signed in sees only the made-up field notes.
+
+1. On your computer, in a copy of this repository, run `npm ci`, then create the owner:
+
+   ```sh
+   node scripts/createOwner.mjs --database
+   ```
+
+   It asks for the database's connection string, a username and a password. The connection string is the value of `DATABASE_URL` in your Vercel project or in Neon. What you paste isn't shown or saved.
+
+2. In Vercel, set these environment variables for **Production**, then deploy again:
+
+   | Variable | Value |
+   | --- | --- |
+   | `DATA_DIR` | `database` |
+   | `CLIENT_IP_HEADER` | `x-forwarded-for` |
+
+   Vercel sets that header itself, so a visitor can't fake it. It lets the sign-in limits count each visitor separately.
+
+3. Open the dashboard and choose **Sign in**. Add other people under **Accounts**. The [roles](#roles) are the same as with Docker.
+
+Good to know:
+
+- Everyone with an account shares one set of views. Editors change it for all.
+- The second token is still needed to read notifications.
+- Imported files stay in the browser that imported them, because Vercel refuses uploads over about 4.5 MB. A view that uses one is hidden on other devices, but not lost.
+- Views you saved before turning accounts on aren't moved into the account. They stay in that browser and come back if you set `DATA_DIR` to `off` again.
+- If the owner forgets the password, run the command again with `--database --reset`.
+
 ### Try it without a phone
 
 With Docker, your computer can play the phone and send made-up notifications.
@@ -142,9 +173,9 @@ The last sample is a one-time code, which must be refused. Everything else is st
 | `LIVE_SOURCES` | [More live sources](#more-than-one-live-source), or [more phones on this server](#several-phones-on-one-server), as a JSON list | none |
 | `WEBHOOK_BEARER_TOKEN` | Turns on the built-in receiver, which replaces `RECEIVER_URL`. The phone sends this token | off |
 | `DASHBOARD_BEARER_TOKEN` | Read token for the built-in receiver. Both tokens need 32 characters or more and must differ | none |
-| `DATABASE_URL` | PostgreSQL database for the built-in receiver | none |
+| `DATABASE_URL` | PostgreSQL database for the built-in receiver, and for [accounts on Vercel](#accounts-on-vercel) | none |
 | `NOTIFICATION_RULES` | [Bank rules](#bank-rules) for the built-in receiver: `on`, `off`, or the names to use, such as `tng,mae` | `on` |
-| `DATA_DIR` | Folder for server data, or `off` to keep everything in the browser | `data` |
+| `DATA_DIR` | Folder for server data, `database` to use `DATABASE_URL` instead, or `off` to keep everything in the browser | `data` |
 | `DEV_ALLOWED_ORIGINS` | Extra hostnames allowed to use the development server | none |
 | `DASHBOARD_HOST`, `DASHBOARD_PORT` | Address and port Docker publishes | `127.0.0.1`, `3001` |
 | `CLIENT_IP_HEADER` | Trusted proxy header with the visitor's address | none |

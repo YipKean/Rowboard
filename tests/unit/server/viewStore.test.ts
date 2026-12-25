@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { defaultDashboardConfig } from "@/lib/dashboard/contracts";
 import type { DatasetDefinition } from "@/lib/datasets/contracts";
-import { dataDir } from "@/server/fileStore";
+import { dataDir, fileDocuments } from "@/server/fileStore";
 import { viewStore } from "@/server/viewStore";
 
 const dataset: DatasetDefinition = {
@@ -25,31 +25,34 @@ async function tempDir( context: { after( fn: () => Promise<void> ): void } ) {
 test( "the first write needs an empty base and later writes need the current revision", async ( context ) => {
 	const dir    = await tempDir( context );
 	const config = defaultDashboardConfig( [ dataset ] );
-	assert.deepEqual( await viewStore.read( dir ), { revision: "", value: null } );
+	assert.deepEqual( await viewStore.read( fileDocuments( dir ) ), { revision: "", value: null } );
 
-	const first = await viewStore.write( dir, "", config );
+	const first = await viewStore.write( fileDocuments( dir ), "", config );
 	assert.ok( first.ok );
-	const saved = await viewStore.read( dir );
+	const saved = await viewStore.read( fileDocuments( dir ) );
 	assert.equal( saved.revision, first.revision );
 	assert.deepEqual( saved.value, config );
 
 	const renamed = { ...config, views: [ { ...config.views[ 0 ], name: "Renamed" } ] };
-	const stale   = await viewStore.write( dir, "", renamed );
+	const stale   = await viewStore.write( fileDocuments( dir ), "", renamed );
 	assert.equal( stale.ok, false );
 	assert.ok( !stale.ok && stale.reason === "conflict" );
 	assert.deepEqual( !stale.ok && stale.reason === "conflict" && stale.value, config );
 
-	const second = await viewStore.write( dir, first.revision, renamed );
+	const second = await viewStore.write( fileDocuments( dir ), first.revision, renamed );
 	assert.ok( second.ok && second.revision !== first.revision );
 } );
 
 test( "invalid views are refused and leave the file untouched", async ( context ) => {
 	const dir    = await tempDir( context );
 	const config = defaultDashboardConfig( [ dataset ] );
-	const first  = await viewStore.write( dir, "", config );
+	const first  = await viewStore.write( fileDocuments( dir ), "", config );
 	assert.ok( first.ok );
 	for ( const raw of [ null, {}, { ...config, views: [] }, { ...config, activeViewId: "missing" } ] ) {
-		assert.deepEqual( await viewStore.write( dir, first.revision, raw ), { ok: false, reason: "invalid" } );
+		assert.deepEqual( await viewStore.write( fileDocuments( dir ), first.revision, raw ), {
+			ok: false,
+			reason: "invalid",
+		} );
 	}
 	assert.deepEqual( JSON.parse( await readFile( path.join( dir, "views.json" ), "utf8" ) ), config );
 } );
@@ -105,19 +108,19 @@ for ( const place of [ "table", "chart" ] as const ) {
 		const dir              = await tempDir( context );
 		const file             = path.join( dir, "views.json" );
 		const { config, both } = withSecondView( place );
-		const first            = await viewStore.write( dir, "", both, 2 );
+		const first            = await viewStore.write( fileDocuments( dir ), "", both, 2 );
 		assert.ok( first.ok );
 		const before           = await readFile( file, "utf8" );
 		for ( const format of [ undefined, 1, Number.NaN ] ) {
-			const refused = await viewStore.write( dir, first.revision, config, format );
+			const refused = await viewStore.write( fileDocuments( dir ), first.revision, config, format );
 			assert.deepEqual( refused, { ok: false, reason: "outdated" } );
 		}
 		assert.equal( await readFile( file, "utf8" ), before );
-		assert.equal( ( await viewStore.read( dir ) ).revision, first.revision );
+		assert.equal( ( await viewStore.read( fileDocuments( dir ) ) ).revision, first.revision );
 
-		const stale = await viewStore.write( dir, "older", config );
+		const stale = await viewStore.write( fileDocuments( dir ), "older", config );
 		assert.ok( !stale.ok && stale.reason === "conflict" );
-		assert.ok( ( await viewStore.write( dir, first.revision, config, 2 ) ).ok );
+		assert.ok( ( await viewStore.write( fileDocuments( dir ), first.revision, config, 2 ) ).ok );
 	} );
 }
 
@@ -127,7 +130,10 @@ test( "views this server cannot read are never replaced, whatever the page reads
 	const { both }     = withSecondView( "table" );
 	const newer        = JSON.stringify( both ).replace( '"empty"', '"addedLater"' );
 	await writeFile( file, newer );
-	const { revision } = await viewStore.read( dir );
-	assert.deepEqual( await viewStore.write( dir, revision, both, 99 ), { ok: false, reason: "outdated" } );
+	const { revision } = await viewStore.read( fileDocuments( dir ) );
+	assert.deepEqual( await viewStore.write( fileDocuments( dir ), revision, both, 99 ), {
+		ok: false,
+		reason: "outdated",
+	} );
 	assert.equal( await readFile( file, "utf8" ), newer );
 } );

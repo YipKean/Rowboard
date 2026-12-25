@@ -2,15 +2,25 @@ import "server-only";
 
 export type LoginKeys = { username: string; address: string };
 
-type Kind    = "pair" | "address" | "user";
-type Outcome = "failed" | "succeeded" | "cancelled";
-type Counter = {
+type Kind           = "pair" | "address" | "user";
+type Outcome        = "failed" | "succeeded" | "cancelled";
+/** `pending` holds attempts still being checked, for a counter kept in memory. */
+export type Counter = {
 	kind: Kind;
 	startedAt: number;
 	failures: number;
 	lastFailedAt: number;
 	pending: Set<{ time: number }>;
 };
+
+/** Counts sign-in attempts: in this process below, or in the database in loginLimitsPg.ts. */
+export type LoginLimits = {
+	/** Seconds until these keys may try again; 0 when free. */
+	wait( keys: LoginKeys ): number | Promise<number>;
+	/** Reserves one attempt or returns the wait in seconds without reserving anything. */
+	attempt( keys: LoginKeys ): AttemptResult | Promise<AttemptResult>;
+};
+type AttemptResult      = number | { finish: ( outcome: Outcome ) => void | Promise<void> };
 
 const MINUTE = 60_000;
 const HOUR   = 60 * MINUTE;
@@ -30,7 +40,8 @@ const USER_LOCK      = 15 * MINUTE;
 // Usernames are 3 to 64 characters, so a longer one names no account and needs no more of its text.
 const NAME_KEY_LENGTH = 64;
 
-function _keys( { username, address }: LoginKeys ): [string, Kind][] {
+/** The three counters of one attempt: this name from this address, the address, and the name. */
+export function limitKeys( { username, address }: LoginKeys ): [string, Kind][] {
 	const name = username.slice( 0, NAME_KEY_LENGTH );
 	return [
 		[ `pair\u0000${ name }\u0000${ address }`, "pair" ],
@@ -64,12 +75,18 @@ function _lockedUntil( counter: Counter | undefined ) {
 	}
 }
 
-function _expiresAt( counter: Counter ) {
+export function expiresAt( counter: Counter ) {
 	if ( counter.kind === "pair" ) {
 		return _lastAt( counter ) + PAIR_FORGET;
 	}
 	const window = counter.kind === "address" ? ADDRESS_WINDOW : USER_WINDOW;
 	return Math.max( counter.startedAt + window, _lockedUntil( counter ) );
+}
+
+/** Seconds until the last of these locks ends; 0 when none is locked. */
+export function lockedSeconds( counters: ( Counter | undefined )[], time: number ) {
+	const lockEnd = Math.max( ...counters.map( _lockedUntil ) );
+	return lockEnd > time ? Math.ceil( ( lockEnd - time ) / 1000 ) : 0;
 }
 
 /**
@@ -91,7 +108,7 @@ export function createLoginLimits( { now = Date.now, maxEntries = 10_000 } = {} 
 
 	function _prune( time: number ) {
 		for ( const [ key, counter ] of counters ) {
-			if ( _expiresAt( counter ) <= time ) {
+			if ( expiresAt( counter ) <= time ) {
 				counters.delete( key );
 			}
 		}
@@ -99,9 +116,10 @@ export function createLoginLimits( { now = Date.now, maxEntries = 10_000 } = {} 
 
 	/** Seconds until these keys may try again; 0 when free. */
 	function wait( keys: LoginKeys ) {
-		const time    = now();
-		const lockEnd = Math.max( ..._keys( keys ).map( ( [ key ] ) => _lockedUntil( counters.get( key ) ) ) );
-		return lockEnd > time ? Math.ceil( ( lockEnd - time ) / 1000 ) : 0;
+		return lockedSeconds(
+			limitKeys( keys ).map( ( [ key ] ) => counters.get( key ) ),
+			now()
+		);
 	}
 
 	/** Reserves one attempt or returns the wait in seconds without reserving anything. */
@@ -113,7 +131,7 @@ export function createLoginLimits( { now = Date.now, maxEntries = 10_000 } = {} 
 		const time        = now();
 		const reservation = { time };
 		_prune( time );
-		const reserved    = _keys( keys ).map( ( [ key, kind ] ) => {
+		const reserved    = limitKeys( keys ).map( ( [ key, kind ] ) => {
 			const counter = counters.get( key ) ?? {
 				kind,
 				startedAt: time,
@@ -150,7 +168,5 @@ export function createLoginLimits( { now = Date.now, maxEntries = 10_000 } = {} 
 
 	return { attempt, wait };
 }
-
-export type LoginLimits = ReturnType<typeof createLoginLimits>;
 
 export const loginLimits = createLoginLimits();

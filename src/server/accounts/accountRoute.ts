@@ -1,10 +1,8 @@
 import "server-only";
-import type { DatabaseSync } from "node:sqlite";
-import { dataDir } from "../fileStore";
 import { jsonResponse } from "../http";
+import { currentWorkspace, type Workspace } from "../workspace";
 import type { AccountError, AccountRefusal } from "./accountDb.mjs";
 import { authorize } from "./authorize";
-import { workspaceDatabase } from "../workspaceDatabase";
 
 export const MAX_ACCOUNT_BODY_BYTES = 4 * 1024;
 
@@ -16,17 +14,19 @@ const REFUSAL_STATUS: Record<AccountError, number> = {
 	missing: 404,
 };
 
-/** The account database when the request comes from the owner, or the 401, 403, 404 or 500 response to send. */
-export function ownerAccess( request: Request ): { db: DatabaseSync } | { response: Response } {
-	const dir        = dataDir();
-	if ( !dir ) {
+/** The accounts when the request comes from the owner, or the 401, 403, 404 or 500 response to send. */
+export async function ownerAccess(
+	request: Request
+): Promise<{ accounts: Workspace["accounts"] } | { response: Response }> {
+	const workspace  = currentWorkspace();
+	if ( !workspace ) {
 		return { response: jsonResponse( { error: "Server storage is off." }, 404 ) };
 	}
-	const authorized = authorize( dir, request, "owner" );
+	const authorized = await authorize( workspace, request, "owner" );
 	if ( "response" in authorized ) {
 		return authorized;
 	}
-	return { db: workspaceDatabase( dir ) };
+	return { accounts: workspace.accounts };
 }
 
 /** The response for a refused account change; `code` lets the page show its own sentence. */

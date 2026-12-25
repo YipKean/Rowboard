@@ -113,13 +113,14 @@ test( "a login checking the old password while a reset commits gets no session",
 	const dir     = await tempDir( context );
 	const db      = track( openAccountDb( dir ) );
 	const newHash = await hashPassword( "another-password" );
-	// login reads the user before its first await, so this reset lands while its scrypt runs.
+	// login reads the user within one turn of the event loop, so this reset lands while its scrypt runs.
 	const limits  = createLoginLimits( { now: () => 1_000_000 } );
 	const address = "203.0.113.5";
 	for ( let index = 0; index < 4; index++ ) {
 		assert.equal( await login( dir, "owner", "wrong-password", address, limits ), null );
 	}
 	const pending = login( dir, "owner", "password1234", address, limits );
+	await new Promise( ( resolve ) => setImmediate( resolve ) );
 	db.prepare( "UPDATE users SET password_hash = ? WHERE username = 'owner'" ).run( newHash );
 	db.prepare( "DELETE FROM sessions" ).run();
 	assert.equal( await pending, null );

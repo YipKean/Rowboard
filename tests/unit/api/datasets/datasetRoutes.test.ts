@@ -42,11 +42,11 @@ async function asRoles( context: TestContext ) {
 
 test( "any member lists and reads datasets; only the owner may write", async ( context ) => {
 	const { dir, viewer, editor, owner } = await asRoles( context );
-	assert.equal( listRoute.GET( send( "GET", undefined ) ).status, 401 );
-	const asViewer                       = listRoute.GET( send( "GET", viewer ) );
+	assert.equal( ( await listRoute.GET( send( "GET", undefined ) ) ).status, 401 );
+	const asViewer                       = await listRoute.GET( send( "GET", viewer ) );
 	assert.equal( asViewer.status, 200 );
 	assert.deepEqual( await asViewer.json(), { enabled: true, canWrite: false, datasets: [] } );
-	assert.equal( ( await listRoute.GET( send( "GET", owner ) ).json() ).canWrite, true );
+	assert.equal( ( await ( await listRoute.GET( send( "GET", owner ) ) ).json() ).canWrite, true );
 
 	// Wrong content type would be 415 if the body were read before the role check.
 	assert.equal( ( await itemRoute.PUT( send( "PUT", undefined, body() ), params() ) ).status, 401 );
@@ -62,7 +62,7 @@ test( "any member lists and reads datasets; only the owner may write", async ( c
 	assert.equal( read.status, 200 );
 	assert.equal( read.headers.get( "cache-control" ), "no-store" );
 	assert.deepEqual( await read.json(), { revision, snapshot: stockSnapshot( ID ) } );
-	assert.deepEqual( await listRoute.GET( send( "GET", viewer ) ).json(), {
+	assert.deepEqual( await ( await listRoute.GET( send( "GET", viewer ) ) ).json(), {
 		enabled: true,
 		canWrite: false,
 		datasets: [ { id: ID, revision } ],
@@ -140,7 +140,7 @@ test( "with DATA_DIR=off the list is off and writes are 404", async ( context ) 
 		}
 	} );
 	process.env.DATA_DIR = "off";
-	assert.deepEqual( await listRoute.GET( send( "GET", undefined ) ).json(), { enabled: false } );
+	assert.deepEqual( await ( await listRoute.GET( send( "GET", undefined ) ) ).json(), { enabled: false } );
 	assert.equal( ( await itemRoute.GET( send( "GET", undefined ), params() ) ).status, 404 );
 	assert.equal( ( await itemRoute.PUT( send( "PUT", undefined, body() ), params() ) ).status, 404 );
 } );

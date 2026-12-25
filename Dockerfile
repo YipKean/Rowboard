@@ -22,7 +22,10 @@ COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/scripts/createOwner.mjs ./scripts/createOwner.mjs
 COPY --from=build --chown=node:node /app/scripts/backupData.mjs ./scripts/backupData.mjs
 COPY --from=build --chown=node:node /app/src/server/accounts/accountDb.mjs ./src/server/accounts/accountDb.mjs
+COPY --from=build --chown=node:node /app/src/server/accounts/accountPg.mjs ./src/server/accounts/accountPg.mjs
 COPY --from=build --chown=node:node /app/src/server/workspaceDb.mjs ./src/server/workspaceDb.mjs
+COPY --from=build --chown=node:node /app/src/server/workspacePg.mjs ./src/server/workspacePg.mjs
+COPY --from=build --chown=node:node /app/src/server/postgres.mjs ./src/server/postgres.mjs
 COPY --from=build --chown=node:node /app/src/server/dataDir.mjs ./src/server/dataDir.mjs
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node

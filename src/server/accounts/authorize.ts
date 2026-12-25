@@ -1,7 +1,8 @@
 import "server-only";
 import type { AccountRole } from "./accountDb.mjs";
 import { SESSION_COOKIE } from "./sessionCookie";
-import { sessionUser, type SessionUser } from "./sessions";
+import type { Workspace } from "../workspace";
+import type { SessionUser } from "./sessions";
 
 export type Authorization = { user: SessionUser } | { response: Response };
 
@@ -24,10 +25,14 @@ function _sessionToken( request: Request ) {
 }
 
 /** The signed-in user when their role reaches `minimumRole`, or the 401, 403 or 500 response to send. */
-export function authorize( dir: string, request: Request, minimumRole: AccountRole ): Authorization {
+export async function authorize(
+	workspace: Workspace,
+	request: Request,
+	minimumRole: AccountRole
+): Promise<Authorization> {
 	let user: SessionUser | null;
 	try {
-		user = sessionUser( dir, _sessionToken( request ) );
+		user = await workspace.sessionUser( _sessionToken( request ) );
 	} catch ( error ) {
 		console.error( "Session check failed.", error );
 		return { response: _denied( 500, "The session could not be checked." ) };

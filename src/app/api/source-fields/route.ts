@@ -4,24 +4,24 @@ import {
 	parseMappingFields,
 } from "@/lib/datasets/fieldMappingDocument";
 import { authorize } from "@/server/accounts/authorize";
-import { dataDir } from "@/server/fileStore";
-import { fileStoreRoute } from "@/server/fileStoreRoute";
+import { documentRoute } from "@/server/documentRoute";
 import { jsonResponse, readJsonBody } from "@/server/http";
 import { mergeSourceFields, sourceFieldStore } from "@/server/sourceFieldStore";
+import { currentWorkspace } from "@/server/workspace";
 
 const label = "Source fields";
-const route = fileStoreRoute( sourceFieldStore, { key: "mappings", label, maxBytes: MAX_MAPPING_BYTES } );
+const route = documentRoute( sourceFieldStore, { key: "mappings", label, maxBytes: MAX_MAPPING_BYTES } );
 
 export const GET = route.GET;
 
 // Adds newly discovered fields; the stored entry wins on a shared id. There is no PUT:
 // a browser can only add, never replace what other browsers published.
 export async function POST( request: Request ) {
-	const dir          = dataDir();
-	if ( !dir ) {
+	const workspace    = currentWorkspace();
+	if ( !workspace ) {
 		return jsonResponse( { error: "Server storage is off." }, 404 );
 	}
-	const authorized   = authorize( dir, request, "viewer" );
+	const authorized   = await authorize( workspace, request, "viewer" );
 	if ( "response" in authorized ) {
 		return authorized.response;
 	}
@@ -34,12 +34,12 @@ export async function POST( request: Request ) {
 		return jsonResponse( { error: `${ label }: the data is not valid.` }, 400 );
 	}
 	// A slow upload can outlast the session, so check again before writing.
-	const stillAllowed = authorize( dir, request, "viewer" );
+	const stillAllowed = await authorize( workspace, request, "viewer" );
 	if ( "response" in stillAllowed ) {
 		return stillAllowed.response;
 	}
 	try {
-		const result = await mergeSourceFields( dir, parsed.body.datasetId, fields );
+		const result = await mergeSourceFields( workspace.documents, parsed.body.datasetId, fields );
 		if ( result.ok ) {
 			return jsonResponse( { revision: result.revision, mappings: result.value } );
 		}

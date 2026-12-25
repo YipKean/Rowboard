@@ -33,7 +33,7 @@ async function _dataFolder() {
 	}
 	const dir = resolveDataDir( process.env.DATA_DIR, process.cwd() );
 	if ( !dir ) {
-		throw new Error( "DATA_DIR is off, so there is no server data." );
+		throw new Error( `DATA_DIR is ${ process.env.DATA_DIR.trim() }, so there are no files to back up here.` );
 	}
 	return path.resolve( dir );
 }

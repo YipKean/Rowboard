@@ -7,6 +7,13 @@ export type AccountSummary = { username: string; role: AccountRole; createdAt: s
 export type AccountError   = "username" | "password" | "role" | "taken" | "missing";
 export type AccountRefusal = { ok: false; error: AccountError; reason: string };
 
+export const REASONS: Record<"missing" | "noOwner" | "ownerExists" | "taken", string>;
+export function refused( error: AccountError, reason: string ): AccountRefusal;
+/** The refusal for a role an owner cannot give, or null. */
+export function checkManagedRole( value: unknown ): AccountRefusal | null;
+/** The username in its stored form, or null when no account can have it. */
+export function managedName( value: unknown ): string | null;
+
 export const DATABASE_FILE: string;
 
 export function openAccountDb( dir: string ): DatabaseSync;

@@ -1,4 +1,3 @@
-import { createAccount, listAccounts } from "@/server/accounts/accountDb.mjs";
 import {
 	accountFailure,
 	MAX_ACCOUNT_BODY_BYTES,
@@ -8,19 +7,19 @@ import {
 import { jsonResponse, readJsonBody } from "@/server/http";
 
 export async function GET( request: Request ) {
-	const access = ownerAccess( request );
+	const access = await ownerAccess( request );
 	if ( "response" in access ) {
 		return access.response;
 	}
 	try {
-		return jsonResponse( { accounts: listAccounts( access.db ) } );
+		return jsonResponse( { accounts: await access.accounts.list() } );
 	} catch ( error ) {
 		return accountFailure( "read", error );
 	}
 }
 
 export async function POST( request: Request ) {
-	const access                       = ownerAccess( request );
+	const access                       = await ownerAccess( request );
 	if ( "response" in access ) {
 		return access.response;
 	}
@@ -29,13 +28,13 @@ export async function POST( request: Request ) {
 		return parsed.response;
 	}
 	// A slow upload can outlast the session, so check again before writing.
-	const stillOwner                   = ownerAccess( request );
+	const stillOwner                   = await ownerAccess( request );
 	if ( "response" in stillOwner ) {
 		return stillOwner.response;
 	}
 	const { username, password, role } = parsed.body ?? {};
 	try {
-		const result = await createAccount( stillOwner.db, username, password, role );
+		const result = await stillOwner.accounts.create( username, password, role );
 		return result.ok ? jsonResponse( { account: result.account }, 201 ) : refusalResponse( result );
 	} catch ( error ) {
 		return accountFailure( "created", error );

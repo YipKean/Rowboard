@@ -1,10 +1,8 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
+import type { Query } from "../postgres.mjs";
 import type { Wording } from "./classify";
 import type { IncomingNotification } from "./incoming";
-
-/** The part of a PostgreSQL client the store needs. `pg` and the test engine both fit. */
-export type Query = ( text: string, values?: unknown[] ) => Promise<{ rows: Record<string, unknown>[] }>;
 
 export type Cursor = { receivedAt: string; receiptId: string };
 

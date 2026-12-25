@@ -1,15 +1,8 @@
 import "server-only";
-import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { resolveDataDir } from "./dataDir.mjs";
-
-export type FileStoreState = { revision: string; value: unknown };
-export type FileStoreWrite =
-	| { ok: true; revision: string }
-	| { ok: false; reason: "invalid" | "outdated" }
-	| ( { ok: false; reason: "conflict" } & FileStoreState );
-export type FileStore      = ReturnType<typeof createFileStore>;
+import { revisionOf, type DocumentStorage } from "./documentStore";
 
 // `DATA_DIR=off` keeps saved data in each browser only, for hosts without a writable disk.
 export function dataDir() {
@@ -39,73 +32,39 @@ export async function replaceFile(
 	}
 }
 
-function _revision( text: string ) {
-	return text ? createHash( "sha256" ).update( text ).digest( "hex" ).slice( 0, 16 ) : "";
+async function _read( file: string ) {
+	try {
+		return await readFile( file, "utf8" );
+	} catch ( error ) {
+		if ( ( error as NodeJS.ErrnoException ).code === "ENOENT" ) {
+			return "";
+		}
+		throw error;
+	}
 }
 
-/**
- * One JSON file in the data directory, written whole against the revision the writer started from.
- * `replaceable` says whether a writer that reads `format` may replace the value stored now.
- */
-export function createFileStore(
-	fileName: string,
-	serialize: ( raw: unknown ) => string,
-	replaceable: ( current: unknown, format: number ) => boolean = () => true
-) {
-	let queue: Promise<unknown> = Promise.resolve();
-	const file                  = ( dir: string ) => path.join( dir, fileName );
-
-	async function readText( dir: string ) {
-		try {
-			return await readFile( file( dir ), "utf8" );
-		} catch ( error ) {
-			if ( ( error as NodeJS.ErrnoException ).code === "ENOENT" ) {
-				return "";
-			}
-			throw error;
-		}
+async function _replace( file: string, baseRevision: string, text: string ) {
+	if ( revisionOf( await _read( file ) ) !== baseRevision ) {
+		return false;
 	}
+	await mkdir( path.dirname( file ), { recursive: true } );
+	await writeFile( `${ file }.tmp`, text, "utf8" );
+	await replaceFile( `${ file }.tmp`, file );
+	return true;
+}
 
-	async function read( dir: string ): Promise<FileStoreState> {
-		const text = await readText( dir );
-		return { revision: _revision( text ), value: text ? JSON.parse( text ) : null };
-	}
+// Writes wait for each other, so the check and the write act as one step.
+let queue: Promise<unknown> = Promise.resolve();
 
-	async function _write(
-		dir: string,
-		baseRevision: string,
-		raw: unknown,
-		format: number
-	): Promise<FileStoreWrite> {
-		const text    = serialize( raw );
-		if ( !text ) {
-			return { ok: false, reason: "invalid" };
-		}
-		const current = await readText( dir );
-		if ( _revision( current ) !== baseRevision ) {
-			return {
-				ok: false,
-				reason: "conflict",
-				revision: _revision( current ),
-				value: current ? JSON.parse( current ) : null,
-			};
-		}
-		if ( current && !replaceable( JSON.parse( current ), format ) ) {
-			return { ok: false, reason: "outdated" };
-		}
-		await mkdir( dir, { recursive: true } );
-		await writeFile( `${ file( dir ) }.tmp`, text, "utf8" );
-		await replaceFile( `${ file( dir ) }.tmp`, file( dir ) );
-		return { ok: true, revision: _revision( text ) };
-	}
-
-	// Writes are serialized so the checks and the write act as one step. A writer that names no format
-	// counts as the oldest one.
-	function write( dir: string, baseRevision: string, raw: unknown, format = 1 ): Promise<FileStoreWrite> {
-		const run = queue.then( () => _write( dir, baseRevision, raw, format ) );
-		queue     = run.catch( () => undefined );
-		return run;
-	}
-
-	return { read, write };
+/** One JSON file per document in the data directory. */
+export function fileDocuments( dir: string ): DocumentStorage {
+	const file = ( name: string ) => path.join( dir, `${ name }.json` );
+	return {
+		read: ( name ) => _read( file( name ) ),
+		replace( name, baseRevision, text ) {
+			const run = queue.then( () => _replace( file( name ), baseRevision, text ) );
+			queue     = run.catch( () => undefined );
+			return run;
+		},
+	};
 }

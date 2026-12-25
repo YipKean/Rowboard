@@ -114,14 +114,13 @@ export const messages = {
 			off: "Accounts are off on this server, so no sign-in is needed.",
 			signedInAs: "You are signed in as {username} ({role}).",
 			back: "Back to the dashboard",
-			help: "The owner account is created on the server with <code>node scripts/createOwner.mjs</code>.",
+			help: "The owner account is created with <code>node scripts/createOwner.mjs</code>.",
 		},
 		accounts: {
 			kicker: "Rowboard",
 			title: "Accounts",
 			intro: "Editors create and edit views. Viewers open them without saving changes to the workspace.",
-			ownerNote:
-				"Your own password is reset on the server with <code>node scripts/createOwner.mjs --reset</code>.",
+			ownerNote: "Your own password is reset with <code>node scripts/createOwner.mjs --reset</code>.",
 			back: "Back to the dashboard",
 			signIn: "Sign in",
 			loading: "Loading accounts…",

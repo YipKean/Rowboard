@@ -1,11 +1,12 @@
 import "server-only";
 import { authorize } from "./accounts/authorize";
-import { dataDir, type FileStore } from "./fileStore";
+import type { DocumentStorage, DocumentStore } from "./documentStore";
 import { jsonResponse, readJsonBody } from "./http";
+import { currentWorkspace } from "./workspace";
 
 async function _write(
-	store: FileStore,
-	dir: string,
+	store: DocumentStore,
+	storage: DocumentStorage,
 	body: Record<string, unknown>,
 	format: number,
 	{ key, label }: { key: string; label: string }
@@ -14,7 +15,7 @@ async function _write(
 		return jsonResponse( { error: "Missing baseRevision." }, 400 );
 	}
 	try {
-		const result = await store.write( dir, body.baseRevision, body[ key ], format );
+		const result = await store.write( storage, body.baseRevision, body[ key ], format );
 		if ( result.ok ) {
 			return jsonResponse( { revision: result.revision } );
 		}
@@ -32,11 +33,11 @@ async function _write(
 }
 
 /**
- * GET and PUT handlers for one file store. The value travels under `key`; `label` names it in errors.
+ * GET and PUT handlers for one document. The value travels under `key`; `label` names it in errors.
  * `formatHeader` names the header that says which format of this data the page can read.
  */
-export function fileStoreRoute(
-	store: FileStore,
+export function documentRoute(
+	store: DocumentStore,
 	{
 		key,
 		label,
@@ -45,16 +46,16 @@ export function fileStoreRoute(
 	}: { key: string; label: string; maxBytes: number; formatHeader?: string }
 ) {
 	async function GET( request: Request ) {
-		const dir        = dataDir();
-		if ( !dir ) {
+		const workspace  = currentWorkspace();
+		if ( !workspace ) {
 			return jsonResponse( { enabled: false } );
 		}
-		const authorized = authorize( dir, request, "viewer" );
+		const authorized = await authorize( workspace, request, "viewer" );
 		if ( "response" in authorized ) {
 			return authorized.response;
 		}
 		try {
-			const { revision, value } = await store.read( dir );
+			const { revision, value } = await store.read( workspace.documents );
 			return jsonResponse( { enabled: true, revision, [ key ]: value } );
 		} catch {
 			return jsonResponse( { error: `${ label } could not be read.` }, 500 );
@@ -62,11 +63,11 @@ export function fileStoreRoute(
 	}
 
 	async function PUT( request: Request ) {
-		const dir           = dataDir();
-		if ( !dir ) {
+		const workspace     = currentWorkspace();
+		if ( !workspace ) {
 			return jsonResponse( { error: "Server storage is off." }, 404 );
 		}
-		const authorized    = authorize( dir, request, "editor" );
+		const authorized    = await authorize( workspace, request, "editor" );
 		if ( "response" in authorized ) {
 			return authorized.response;
 		}
@@ -75,7 +76,7 @@ export function fileStoreRoute(
 			return parsed.response;
 		}
 		// A slow upload can outlast the session, so check again before writing.
-		const stillAllowed  = authorize( dir, request, "editor" );
+		const stillAllowed  = await authorize( workspace, request, "editor" );
 		if ( "response" in stillAllowed ) {
 			return stillAllowed.response;
 		}
@@ -85,7 +86,7 @@ export function fileStoreRoute(
 			return jsonResponse( { error: "Workspace account changed." }, 403 );
 		}
 		const format        = Number( ( formatHeader && request.headers.get( formatHeader ) ) || 1 );
-		return _write( store, dir, parsed.body, format, { key, label } );
+		return _write( store, workspace.documents, parsed.body, format, { key, label } );
 	}
 
 	return { GET, PUT };

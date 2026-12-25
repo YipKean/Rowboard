@@ -1,20 +1,20 @@
 import { cookies } from "next/headers";
 import { clientAddress } from "@/server/accounts/clientAddress";
 import { SESSION_COOKIE, sessionCookie } from "@/server/accounts/sessionCookie";
-import { login, logout, SESSION_SECONDS, sessionUser, type SessionUser } from "@/server/accounts/sessions";
-import { dataDir } from "@/server/fileStore";
+import { SESSION_SECONDS, type SessionUser } from "@/server/accounts/sessions";
 import { jsonResponse, readJsonBody } from "@/server/http";
+import { currentWorkspace } from "@/server/workspace";
 
 const MAX_BODY_BYTES = 4 * 1024;
 
 export async function GET() {
-	const dir = dataDir();
-	if ( !dir ) {
+	const workspace = currentWorkspace();
+	if ( !workspace ) {
 		return jsonResponse( { enabled: false } );
 	}
 	try {
 		const token = ( await cookies() ).get( SESSION_COOKIE )?.value;
-		const user  = sessionUser( dir, token );
+		const user  = await workspace.sessionUser( token );
 		return jsonResponse( { enabled: true, user: user && _publicUser( user ) } );
 	} catch ( error ) {
 		console.error( "Session read failed.", error );
@@ -23,8 +23,8 @@ export async function GET() {
 }
 
 export async function POST( request: Request ) {
-	const dir                    = dataDir();
-	if ( !dir ) {
+	const workspace              = currentWorkspace();
+	if ( !workspace ) {
 		return jsonResponse( { error: "Server storage is off." }, 404 );
 	}
 	const parsed                 = await readJsonBody( request, MAX_BODY_BYTES, "Login" );
@@ -36,7 +36,7 @@ export async function POST( request: Request ) {
 		return jsonResponse( { error: "Send a username and password." }, 400 );
 	}
 	try {
-		const session  = await login( dir, username, password, clientAddress( request ) );
+		const session  = await workspace.login( username, password, clientAddress( request ) );
 		if ( !session ) {
 			return jsonResponse( { error: "Wrong username or password." }, 401 );
 		}
@@ -70,18 +70,18 @@ function _limitedResponse( seconds: number ) {
 }
 
 export async function DELETE( request: Request ) {
-	const dir = dataDir();
-	if ( !dir ) {
+	const workspace = currentWorkspace();
+	if ( !workspace ) {
 		return jsonResponse( { error: "Server storage is off." }, 404 );
 	}
 	try {
 		const token    = ( await cookies() ).get( SESSION_COOKIE )?.value;
 		const expected = request.headers.get( "X-Workspace-Scope" );
-		const user     = expected ? sessionUser( dir, token ) : null;
+		const user     = expected ? await workspace.sessionUser( token ) : null;
 		if ( user && user.scope !== expected ) {
 			return jsonResponse( { error: "Workspace account changed." }, 403 );
 		}
-		logout( dir, token );
+		await workspace.logout( token );
 		const response = jsonResponse( { ok: true } );
 		response.headers.append( "Set-Cookie", sessionCookie( "", 0, request ) );
 		return response;

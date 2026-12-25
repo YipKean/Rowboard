@@ -20,7 +20,14 @@ const PASSWORD_MAX     = 1024;
 // The owner comes from createOwner and is never changed through the account routes.
 const MANAGED_ROLES = [ "editor", "viewer" ];
 const MANAGED       = "username = ? AND created_at = ? AND role IN ( 'editor', 'viewer' )";
-const MISSING       = "No editor or viewer has that username.";
+
+/** What a refused change says. accountPg.mjs gives the same answers. */
+export const REASONS = {
+	missing: "No editor or viewer has that username.",
+	noOwner: "No owner has that username.",
+	ownerExists: "An owner already exists. Use --reset to change the owner's password.",
+	taken: "That username is taken.",
+};
 
 export function checkUsername( value ) {
 	const username = String( value ?? "" )
@@ -122,13 +129,10 @@ export async function createOwner( db, username, password ) {
 	const now  = new Date().toISOString();
 	return inTransaction( db, () => {
 		if ( _hasOwner( db ) ) {
-			return {
-				ok: false,
-				reason: "An owner already exists. Use --reset to change the owner's password.",
-			};
+			return { ok: false, reason: REASONS.ownerExists };
 		}
 		if ( _usernameTaken( db, name.username ) ) {
-			return { ok: false, reason: "That username is taken." };
+			return { ok: false, reason: REASONS.taken };
 		}
 		db.prepare(
 			"INSERT INTO users ( username, password_hash, role, created_at, password_changed_at ) VALUES ( ?, ?, 'owner', ?, ? )"
@@ -149,7 +153,7 @@ export async function resetOwnerPassword( db, username, password ) {
 	}
 	const user = db.prepare( "SELECT id, role FROM users WHERE username = ?" ).get( name.username );
 	if ( !user || user.role !== "owner" ) {
-		return { ok: false, reason: "No owner has that username." };
+		return { ok: false, reason: REASONS.noOwner };
 	}
 	const hash = await hashPassword( password );
 	inTransaction( db, () => {
@@ -163,19 +167,19 @@ export async function resetOwnerPassword( db, username, password ) {
 	return { ok: true, username: name.username };
 }
 
-function _refused( error, reason ) {
+export function refused( error, reason ) {
 	return { ok: false, error, reason };
 }
 
-function _checkManagedRole( value ) {
+export function checkManagedRole( value ) {
 	if ( !MANAGED_ROLES.includes( value ) ) {
-		return _refused( "role", "The role must be editor or viewer." );
+		return refused( "role", "The role must be editor or viewer." );
 	}
 	return null;
 }
 
 // Both usernames and SQLite row ids can be reused. Match the creation time in each write.
-function _managedName( value ) {
+export function managedName( value ) {
 	const name = checkUsername( value );
 	return name.ok ? name.username : null;
 }
@@ -192,13 +196,13 @@ export function listAccounts( db ) {
 export async function createAccount( db, username, password, role ) {
 	const name    = checkUsername( username );
 	if ( !name.ok ) {
-		return _refused( "username", name.reason );
+		return refused( "username", name.reason );
 	}
 	const pass    = checkPassword( password );
 	if ( !pass.ok ) {
-		return _refused( "password", pass.reason );
+		return refused( "password", pass.reason );
 	}
-	const badRole = _checkManagedRole( role );
+	const badRole = checkManagedRole( role );
 	if ( badRole ) {
 		return badRole;
 	}
@@ -206,7 +210,7 @@ export async function createAccount( db, username, password, role ) {
 	const now     = new Date().toISOString();
 	return inTransaction( db, () => {
 		if ( _usernameTaken( db, name.username ) ) {
-			return _refused( "taken", "That username is taken." );
+			return refused( "taken", REASONS.taken );
 		}
 		db.prepare(
 			"INSERT INTO users ( username, password_hash, role, created_at, password_changed_at ) VALUES ( ?, ?, ?, ?, ? )"
@@ -217,27 +221,27 @@ export async function createAccount( db, username, password, role ) {
 
 /** Switch an editor to viewer or back. The role is read on every request, so it applies at once. */
 export function setAccountRole( db, username, role, createdAt ) {
-	const name    = _managedName( username );
+	const name    = managedName( username );
 	if ( !name ) {
-		return _refused( "missing", MISSING );
+		return refused( "missing", REASONS.missing );
 	}
-	const badRole = _checkManagedRole( role );
+	const badRole = checkManagedRole( role );
 	if ( badRole ) {
 		return badRole;
 	}
 	const changed = db.prepare( `UPDATE users SET role = ? WHERE ${ MANAGED }` ).run( role, name, createdAt );
-	return changed.changes === 0 ? _refused( "missing", MISSING ) : { ok: true };
+	return changed.changes === 0 ? refused( "missing", REASONS.missing ) : { ok: true };
 }
 
 /** Set a new password for an editor or viewer and end all of their sessions, atomically. */
 export async function resetAccountPassword( db, username, password, createdAt ) {
-	const name = _managedName( username );
+	const name = managedName( username );
 	if ( !name ) {
-		return _refused( "missing", MISSING );
+		return refused( "missing", REASONS.missing );
 	}
 	const pass = checkPassword( password );
 	if ( !pass.ok ) {
-		return _refused( "password", pass.reason );
+		return refused( "password", pass.reason );
 	}
 	const hash = await hashPassword( password );
 	return inTransaction( db, () => {
@@ -245,7 +249,7 @@ export async function resetAccountPassword( db, username, password, createdAt ) 
 			.prepare( `UPDATE users SET password_hash = ?, password_changed_at = ? WHERE ${ MANAGED }` )
 			.run( hash, new Date().toISOString(), name, createdAt );
 		if ( changed.changes === 0 ) {
-			return _refused( "missing", MISSING );
+			return refused( "missing", REASONS.missing );
 		}
 		db.prepare( "DELETE FROM sessions WHERE user_id = ( SELECT id FROM users WHERE username = ? )" ).run(
 			name
@@ -256,10 +260,10 @@ export async function resetAccountPassword( db, username, password, createdAt ) 
 
 /** Delete an editor or viewer. Their sessions go with the row (ON DELETE CASCADE). */
 export function removeAccount( db, username, createdAt ) {
-	const name    = _managedName( username );
+	const name    = managedName( username );
 	if ( !name ) {
-		return _refused( "missing", MISSING );
+		return refused( "missing", REASONS.missing );
 	}
 	const removed = db.prepare( `DELETE FROM users WHERE ${ MANAGED }` ).run( name, createdAt );
-	return removed.changes === 0 ? _refused( "missing", MISSING ) : { ok: true };
+	return removed.changes === 0 ? refused( "missing", REASONS.missing ) : { ok: true };
 }

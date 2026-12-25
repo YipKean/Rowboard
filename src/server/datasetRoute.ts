@@ -3,8 +3,8 @@ import { MAX_IMPORT_SNAPSHOT_BYTES } from "@/lib/datasets/importedSnapshot";
 import { authorize } from "./accounts/authorize";
 import { workspaceDatabase } from "./workspaceDatabase";
 import { isDatasetId, listDatasets, readDataset, writeDataset } from "./datasetStore";
-import { dataDir } from "./fileStore";
 import { jsonResponse, readJsonBody } from "./http";
+import { currentWorkspace } from "./workspace";
 
 // The snapshot plus `{ "baseRevision": "…" }` around it.
 export const MAX_DATASET_BODY_BYTES = MAX_IMPORT_SNAPSHOT_BYTES + 64 * 1024;
@@ -17,12 +17,12 @@ function _failed( action: string, error: unknown ) {
 }
 
 /** `{ enabled, canWrite, datasets: [ { id, revision } ] }` for any member; only the owner may upload. */
-export function listDatasetsGET( request: Request ) {
-	const dir        = dataDir();
-	if ( !dir ) {
+export async function listDatasetsGET( request: Request ) {
+	const workspace  = currentWorkspace();
+	if ( !workspace?.importsDir ) {
 		return jsonResponse( { enabled: false } );
 	}
-	const authorized = authorize( dir, request, "viewer" );
+	const authorized = await authorize( workspace, request, "viewer" );
 	if ( "response" in authorized ) {
 		return authorized.response;
 	}
@@ -30,7 +30,7 @@ export function listDatasetsGET( request: Request ) {
 		return jsonResponse( {
 			enabled: true,
 			canWrite: authorized.user.role === "owner",
-			datasets: listDatasets( workspaceDatabase( dir ) ),
+			datasets: listDatasets( workspaceDatabase( workspace.importsDir ) ),
 		} );
 	} catch ( error ) {
 		return _failed( "listed", error );
@@ -39,11 +39,11 @@ export function listDatasetsGET( request: Request ) {
 
 /** `{ revision, snapshot }`, sending the stored text without parsing it again. */
 export async function datasetGET( request: Request, { params }: DatasetContext ) {
-	const dir           = dataDir();
-	if ( !dir ) {
+	const workspace     = currentWorkspace();
+	if ( !workspace?.importsDir ) {
 		return jsonResponse( { error: "Server storage is off." }, 404 );
 	}
-	const authorized    = authorize( dir, request, "viewer" );
+	const authorized    = await authorize( workspace, request, "viewer" );
 	if ( "response" in authorized ) {
 		return authorized.response;
 	}
@@ -52,7 +52,7 @@ export async function datasetGET( request: Request, { params }: DatasetContext )
 		return jsonResponse( { error: "Unknown dataset." }, 404 );
 	}
 	try {
-		const stored = readDataset( workspaceDatabase( dir ), datasetId );
+		const stored = readDataset( workspaceDatabase( workspace.importsDir ), datasetId );
 		if ( !stored ) {
 			return jsonResponse( { error: "Unknown dataset." }, 404 );
 		}
@@ -70,11 +70,11 @@ export async function datasetGET( request: Request, { params }: DatasetContext )
 
 /** `{ baseRevision, snapshot }` from the owner: "" creates, a revision replaces; a stale one gets 409. */
 export async function datasetPUT( request: Request, { params }: DatasetContext ) {
-	const dir           = dataDir();
-	if ( !dir ) {
+	const workspace     = currentWorkspace();
+	if ( !workspace?.importsDir ) {
 		return jsonResponse( { error: "Server storage is off." }, 404 );
 	}
-	const authorized    = authorize( dir, request, "owner" );
+	const authorized    = await authorize( workspace, request, "owner" );
 	if ( "response" in authorized ) {
 		return authorized.response;
 	}
@@ -90,13 +90,13 @@ export async function datasetPUT( request: Request, { params }: DatasetContext )
 		return jsonResponse( { error: "Missing baseRevision." }, 400 );
 	}
 	// A slow upload can outlast the session, so check again before writing.
-	const stillAllowed  = authorize( dir, request, "owner" );
+	const stillAllowed  = await authorize( workspace, request, "owner" );
 	if ( "response" in stillAllowed ) {
 		return stillAllowed.response;
 	}
 	try {
 		const result = writeDataset(
-			workspaceDatabase( dir ),
+			workspaceDatabase( workspace.importsDir ),
 			datasetId,
 			parsed.body.baseRevision,
 			parsed.body.snapshot

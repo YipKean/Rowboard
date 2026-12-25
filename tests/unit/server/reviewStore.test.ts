@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { cookieFor, tempDataDir } from "../../support/serverSession";
-import { fileStoreRoute } from "@/server/fileStoreRoute";
+import { fileDocuments } from "@/server/fileStore";
+import { documentRoute } from "@/server/documentRoute";
 import { reviewStore } from "@/server/reviewStore";
 
 const review = {
@@ -20,7 +21,7 @@ const review = {
 test( "review data with the review shape is saved; anything else is refused", async ( context ) => {
 	const dir   = await mkdtemp( path.join( tmpdir(), "review-" ) );
 	context.after( () => rm( dir, { recursive: true, force: true } ) );
-	const first = await reviewStore.write( dir, "", review );
+	const first = await reviewStore.write( fileDocuments( dir ), "", review );
 	assert.ok( first.ok );
 	for ( const raw of [
 		null,
@@ -47,10 +48,13 @@ test( "review data with the review shape is saved; anything else is refused", as
 		{ ...review, annotations: [] },
 		{ ...review, recordStatuses: [] },
 	] ) {
-		assert.deepEqual( await reviewStore.write( dir, first.revision, raw ), { ok: false, reason: "invalid" } );
+		assert.deepEqual( await reviewStore.write( fileDocuments( dir ), first.revision, raw ), {
+			ok: false,
+			reason: "invalid",
+		} );
 	}
 	assert.deepEqual( JSON.parse( await readFile( path.join( dir, "review.json" ), "utf8" ) ), review );
-	assert.deepEqual( await reviewStore.read( dir ), { revision: first.revision, value: review } );
+	assert.deepEqual( await reviewStore.read( fileDocuments( dir ) ), { revision: first.revision, value: review } );
 } );
 
 test( "the shared route counts streamed UTF-8 bytes and cancels oversized bodies", async ( context ) => {
@@ -58,7 +62,7 @@ test( "the shared route counts streamed UTF-8 bytes and cancels oversized bodies
 	const body      = JSON.stringify( { baseRevision: "", review: "\u732b" } );
 	const bytes     = new TextEncoder().encode( body );
 	const makeRoute = ( maxBytes: number ) =>
-		fileStoreRoute(
+		documentRoute(
 			{ read: reviewStore.read, write: async () => ( { ok: true, revision: "r1" } ) },
 			{ key: "review", label: "Review", maxBytes }
 		);

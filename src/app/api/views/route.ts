@@ -1,8 +1,8 @@
 import { VIEW_FORMAT_HEADER } from "@/lib/dashboard/viewFormat";
-import { fileStoreRoute } from "@/server/fileStoreRoute";
+import { documentRoute } from "@/server/documentRoute";
 import { MAX_VIEW_STORE_BYTES, viewStore } from "@/server/viewStore";
 
-const route = fileStoreRoute( viewStore, {
+const route = documentRoute( viewStore, {
 	key: "config",
 	label: "Saved views",
 	maxBytes: MAX_VIEW_STORE_BYTES,
