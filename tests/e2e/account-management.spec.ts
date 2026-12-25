@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { restoreAccounts, type TestRole } from "../support/accounts";
 import { serverOrigin as origin, serverViewsDir, signInAs } from "../support/serverViews";
+import { MIN_TARGET } from "../support/targetSize";
 
 async function openAs( browser: Browser, role?: TestRole, path = "/accounts" ) {
 	const context = await browser.newContext( { baseURL: origin } );
@@ -256,7 +257,7 @@ test( "/accounts fits a phone, and the owner reaches it from the workspace menu"
 	expect( await page.evaluate( () => document.documentElement.scrollWidth ) ).toBeLessThanOrEqual( 390 );
 	for ( const name of [ "Make viewer", "Reset password", "Remove", "Remove account", "Add account" ] ) {
 		const box = await page.getByRole( "button", { name, exact: true } ).first().boundingBox();
-		expect( box?.height, name ).toBeGreaterThanOrEqual( 44 );
+		expect( box?.height, name ).toBeGreaterThanOrEqual( MIN_TARGET );
 	}
 	await context.close();
 } );

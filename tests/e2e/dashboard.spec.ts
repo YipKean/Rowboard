@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { MIN_TARGET } from "../support/targetSize";
 
 async function connectLive( page: Page, token = "browser-test" ) {
 	await page.getByRole( "button", { name: "Connect live source", exact: true } ).first().click();
@@ -291,7 +292,7 @@ test( "renders the default two-half and full demo layout with responsive table g
 	for ( const control of await page.locator( "button:visible, select:visible, input:visible" ).all() ) {
 		const bounds = await control.boundingBox();
 		if ( bounds ) {
-			expect( bounds.height ).toBeGreaterThanOrEqual( 44 );
+			expect( bounds.height ).toBeGreaterThanOrEqual( MIN_TARGET );
 		}
 	}
 	await page.screenshot( { path: testInfo.outputPath( "dashboard-desktop.png" ), fullPage: false } );
@@ -335,9 +336,8 @@ test( "renders the default two-half and full demo layout with responsive table g
 	const editor       = await editTable( cards.nth( 1 ) );
 	for ( const control of await editor.locator( "button:visible" ).all() ) {
 		const bounds = await control.boundingBox();
-		// Edge can report a 44px target as 43.999992px during sheet motion.
-		expect( bounds?.width ).toBeGreaterThanOrEqual( 44 - 0.0001 );
-		expect( bounds?.height ).toBeGreaterThanOrEqual( 44 - 0.0001 );
+		expect( bounds?.width ).toBeGreaterThanOrEqual( MIN_TARGET );
+		expect( bounds?.height ).toBeGreaterThanOrEqual( MIN_TARGET );
 	}
 	await expect( page.locator( "body" ) ).toHaveJSProperty( "scrollWidth", 640 );
 	await editor.screenshot( { path: testInfo.outputPath( "table-settings.png" ) } );
