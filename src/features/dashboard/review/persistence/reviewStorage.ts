@@ -401,5 +401,9 @@ function _adopt(
 
 function _needsRecovery( raw: string ) {
 	const base = workspaceStorage.get( revisionKey ) ?? "";
-	return _pendingFlag() === "2" || workspaceStorage.get( reviewRefusedKey ) !== null || _bytes( _uploadBody( base, raw ) ) > maxUploadBytes;
+	return (
+		_pendingFlag() === "2" ||
+		workspaceStorage.get( reviewRefusedKey ) !== null ||
+		_bytes( _uploadBody( base, raw ) ) > maxUploadBytes
+	);
 }

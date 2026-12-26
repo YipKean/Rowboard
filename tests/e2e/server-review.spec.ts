@@ -182,7 +182,9 @@ test( "a normal upload offers no Discard in another tab", async ( { browser } ) 
 		await addValues( page, "Categories", "Food" );
 		await held.promise;
 		await expect( list( other, "Categories" ).getByText( "Food", { exact: true } ) ).toBeVisible();
-		await expect( other.getByRole( "region", { name: "Review changes the server did not take" } ) ).toHaveCount( 0 );
+		await expect(
+			other.getByRole( "region", { name: "Review changes the server did not take" } )
+		).toHaveCount( 0 );
 	} finally {
 		gate.resolve();
 	}
