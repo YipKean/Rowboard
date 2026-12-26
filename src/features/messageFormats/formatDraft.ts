@@ -4,6 +4,7 @@ import { compileWording, explainMismatch, matchLine, type Mismatch } from "@/lib
 import type { RecentMessage } from "@/lib/messageFormats/recentMessages";
 import {
 	CURRENCIES,
+	isBuiltInField,
 	MAX_WORDING,
 	typedCurrency,
 	wordingFields,
@@ -24,6 +25,7 @@ export type FormatDraft = {
 	merchant: string;
 	/** Chosen for the fields this wording introduces. */
 	types: Record<string, FieldKind>;
+	/** Custom fields to leave out of the open view's tables. */
 	hidden: string[];
 	test: string;
 };
@@ -45,6 +47,10 @@ export function newDraft( id: string, groupId: string, changes: Partial<FormatDr
 	};
 }
 
+export function customFieldsOf( wording: string ) {
+	return wordingFields( wording ).filter( ( key ) => !isBuiltInField( key ) );
+}
+
 export function draftOf( format: MessageFormat, groupId: string, test: string ): FormatDraft {
 	return newDraft( format.id, groupId, {
 		isNew: false,
@@ -53,6 +59,8 @@ export function draftOf( format: MessageFormat, groupId: string, test: string ):
 		direction: format.direction ?? "debit",
 		currency: format.currency ?? CURRENCIES[ 0 ],
 		merchant: format.merchant ?? "",
+		// Its columns were chosen before, so an edit shows only what it adds.
+		hidden: customFieldsOf( format.wording ),
 		test,
 	} );
 }

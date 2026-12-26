@@ -24,11 +24,11 @@ import {
 	type MessageFormat,
 } from "@/lib/messageFormats/document";
 import type { FormatDesk, RecentMessage, RecentMessages } from "@/lib/messageFormats/recentMessages";
-import type { FieldKind } from "@/lib/messageFormats/wording";
+import { customFieldId, type FieldKind } from "@/lib/messageFormats/wording";
 import BuiltInSets from "./BuiltInSets";
 import ExportCodeDialog from "./ExportCodeDialog";
 import FieldPanel from "./FieldPanel";
-import { draftFormat, draftOf, newDraft, suggestions, type FormatDraft } from "./formatDraft";
+import { customFieldsOf, draftFormat, draftOf, newDraft, suggestions, type FormatDraft } from "./formatDraft";
 import FormatEditor, { type EditorHandle } from "./FormatEditor";
 import FormatGroupSection, { GroupNameForm } from "./FormatGroups";
 import type { SaveProblem } from "./formatStorage";
@@ -44,8 +44,8 @@ export type MessageFormatsScreenProps = {
 	mayEdit: boolean;
 	/** Types of the columns that earlier custom fields left behind, by field key. */
 	knownTypes: Readonly<Record<string, FieldKind>>;
-	/** How many live tables the open view has. */
-	liveTables: number;
+	/** The ids of the fields shown in each live table of the open view. */
+	liveTables: readonly ReadonlySet<string>[];
 	/** Makes new fields known as columns. */
 	onNewFields: ( types: Record<string, FieldKind> ) => void;
 	/** Shows fields in the open view's live tables. */
@@ -175,6 +175,8 @@ export default function MessageFormatsScreen( {
 		[ recent.apps ]
 	);
 	const lastGroup                       = document.groups.at( -1 );
+	// How many of the live tables could still show a field.
+	const without                         = ( key: string ) => liveTables.filter( ( shown ) => !shown.has( customFieldId( key ) ) ).length;
 
 	async function save( make: Change ) {
 		return problemText( await change( make ) );
@@ -198,7 +200,13 @@ export default function MessageFormatsScreen( {
 		const problem = await save(
 			saveFormat( {
 				format: draftFormat( current ),
-				group: { id: current.groupId, name: t( "groups.defaultName" ) },
+				group: {
+					id: current.groupId,
+					// Also for a group that another device deleted meanwhile.
+					name:
+						document.groups.find( ( group ) => group.id === current.groupId )?.name ??
+						t( "groups.defaultName" ),
+				},
 				types,
 				isNew: current.isNew,
 			} )
@@ -206,8 +214,9 @@ export default function MessageFormatsScreen( {
 		if ( problem ) {
 			return problem;
 		}
-		const shown   =
-			liveTables > 0 ? Object.entries( types ).filter( ( [ key ] ) => !current.hidden.includes( key ) ) : [];
+		const shown   = customFieldsOf( current.wording )
+			.filter( ( key ) => without( key ) > 0 && !current.hidden.includes( key ) )
+			.map( ( key ) => [ key, types[ key ] ?? document.fields[ key ].type ] as const );
 		onNewFields( types );
 		if ( shown.length ) {
 			onShowFields( Object.fromEntries( shown ) );
@@ -226,7 +235,7 @@ export default function MessageFormatsScreen( {
 			document   ={ document }
 			apps       ={ recent.apps }
 			knownTypes ={ knownTypes }
-			liveTables ={ liveTables }
+			without    ={ without }
 			suggestions={ suggestions( recent.messages, ( message ) => reading.isRead( message.id ) ) }
 			onChange   ={ ( changes ) => setDraft( ( current ) => current && { ...current, ...changes } ) }
 			onSave     ={ ( types ) => saveDraft( draft, types ) }

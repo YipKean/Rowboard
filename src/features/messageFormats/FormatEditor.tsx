@@ -19,6 +19,7 @@ import {
 	CURRENCIES,
 	fieldKey,
 	isBuiltInField,
+	isUsableFieldKey,
 	MAX_FIELDS,
 	MAX_WORDING,
 	typedCurrency,
@@ -27,7 +28,7 @@ import {
 	type FieldKind,
 } from "@/lib/messageFormats/wording";
 import { FieldButton } from "./FieldPanel";
-import { draftTypes, tryDraft, type FormatDraft, type Trial } from "./formatDraft";
+import { customFieldsOf, draftTypes, tryDraft, type FormatDraft, type Trial } from "./formatDraft";
 import KindChoice from "./KindChoice";
 import styles from "./messageFormats.module.css";
 import { useFieldLabel } from "./WordingText";
@@ -56,57 +57,68 @@ function Highlights( { wording, known }: { wording: string; known: ( key: string
 	);
 }
 
-function NewFields( {
+/** The custom fields in the wording that need a word: new ones, and ones the open view does not show yet. */
+function ColumnFields( {
 	types,
 	knownTypes,
 	draft,
-	liveTables,
+	without,
 	onChange,
 }: {
 	types: Record<string, FieldKind>;
 	knownTypes: Readonly<Record<string, FieldKind>>;
 	draft: FormatDraft;
-	liveTables: number;
+	without: Props["without"];
 	onChange: Change;
 } ) {
 	const t = useTranslations( "messageFormats.editor" );
-	return Object.entries( types ).map( ( [ key, type ] ) => (
-		<div key={ key } className={ styles.introduced }>
-			<p>
-				<strong>{ t( "newField", { field: `{${ key }}` } ) }</strong>{ " " }
-				{ t( "newFieldHint", { label: sourceKeyLabel( key ) } ) }
-			</p>
-			{ Object.hasOwn( knownTypes, key ) ? (
-				<p>{ t( "knownType", { type } ) }</p>
-			) : (
-				<KindChoice
-					label   ={ t( "kind", { field: key } ) }
-					value   ={ type }
-					options ={ [
-						{ value: "text", label: t( "text" ) },
-						{ value: "number", label: t( "number" ) },
-					] }
-					onChange={ ( next ) => onChange( { types: { ...draft.types, [ key ]: next } } ) }
-				/>
-			) }
-			{ liveTables > 0 && (
-				<label className={ styles.check }>
-					<input
-						type    ="checkbox"
-						checked ={ !draft.hidden.includes( key ) }
-						onChange={ ( event ) =>
-							onChange( {
-								hidden: event.target.checked
-									? draft.hidden.filter( ( name ) => name !== key )
-									: [ ...draft.hidden, key ],
-							} )
-						}
-					/>
-					<span>{ t( "show", { count: liveTables } ) }</span>
-				</label>
-			) }
-		</div>
-	) );
+	return customFieldsOf( draft.wording )
+		.filter( ( key ) => isUsableFieldKey( key ) && ( Object.hasOwn( types, key ) || without( key ) > 0 ) )
+		.map( ( key ) => (
+			<div key={ key } className={ styles.introduced }>
+				{ Object.hasOwn( types, key ) ? (
+					<>
+						<p>
+							<strong>{ t( "newField", { field: `{${ key }}` } ) }</strong>{ " " }
+							{ t( "newFieldHint", { label: sourceKeyLabel( key ) } ) }
+						</p>
+						{ Object.hasOwn( knownTypes, key ) ? (
+							<p>{ t( "knownType", { type: types[ key ] } ) }</p>
+						) : (
+							<KindChoice
+								label   ={ t( "kind", { field: key } ) }
+								value   ={ types[ key ] }
+								options ={ [
+									{ value: "text", label: t( "text" ) },
+									{ value: "number", label: t( "number" ) },
+								] }
+								onChange={ ( next ) => onChange( { types: { ...draft.types, [ key ]: next } } ) }
+							/>
+						) }
+					</>
+				) : (
+					<p>
+						<strong>{ t( "notShown", { field: `{${ key }}` } ) }</strong>
+					</p>
+				) }
+				{ without( key ) > 0 && (
+					<label className={ styles.check }>
+						<input
+							type    ="checkbox"
+							checked ={ !draft.hidden.includes( key ) }
+							onChange={ ( event ) =>
+								onChange( {
+									hidden: event.target.checked
+										? draft.hidden.filter( ( name ) => name !== key )
+										: [ ...draft.hidden, key ],
+								} )
+							}
+						/>
+						<span>{ t( "show", { count: without( key ) } ) }</span>
+					</label>
+				) }
+			</div>
+		) );
 }
 
 function MoneyAndMerchant( { draft, onChange }: { draft: FormatDraft; onChange: Change } ) {
@@ -225,8 +237,8 @@ type Props = {
 	document: FormatDocument;
 	apps: readonly SeenApp[];
 	knownTypes: Readonly<Record<string, FieldKind>>;
-	/** Live tables in the open view, which a new field can be shown in. */
-	liveTables: number;
+	/** How many live tables of the open view do not show a custom field yet. */
+	without: ( key: string ) => number;
 	suggestions: readonly { line: string }[];
 	ref: Ref<EditorHandle>;
 	onChange: Change;
@@ -240,7 +252,7 @@ export default function FormatEditor( {
 	document: formats,
 	apps,
 	knownTypes,
-	liveTables,
+	without,
 	suggestions,
 	ref,
 	onChange,
@@ -368,11 +380,11 @@ export default function FormatEditor( {
 					</div>
 				</div>
 			) }
-			<NewFields
+			<ColumnFields
 				types     ={ types }
 				knownTypes={ knownTypes }
 				draft     ={ draft }
-				liveTables={ liveTables }
+				without   ={ without }
 				onChange  ={ change }
 			/>
 			<MoneyAndMerchant draft={ draft } onChange={ change } />

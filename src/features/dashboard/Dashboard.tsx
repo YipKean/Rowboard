@@ -87,8 +87,8 @@ type DashboardProps = {
 	/** The Message formats screen. Without it, the sidebar does not offer one. */
 	renderFormats?: ( props: {
 		mayEdit: boolean;
-		/** How many live tables the open view has. */
-		liveTables: number;
+		/** The ids of the fields shown in each live table of the open view. */
+		liveTables: readonly ReadonlySet<string>[];
 		/** Shows discovered fields in those tables. The view then has a change to save. */
 		onShowFields: ( fields: DatasetField[] ) => void;
 		onOpenView: () => void;
@@ -294,13 +294,13 @@ export default function Dashboard( {
 	const liveDatasets = new Set(
 		adapters.filter( ( adapter ) => adapter.discoversFields ).map( ( adapter ) => adapter.dataset.id )
 	);
-	const liveTableIds = ( activeView?.items ?? [] ).flatMap( ( item ) =>
-		item.kind !== "chart" && liveDatasets.has( item.datasetId ) ? [ item.id ] : []
+	const liveTables   = ( activeView?.items ?? [] ).flatMap( ( item ) =>
+		item.kind !== "chart" && liveDatasets.has( item.datasetId ) ? [ item ] : []
 	);
 
 	function showInLiveTables( fields: DatasetField[] ) {
-		for ( const tableId of liveTableIds ) {
-			updateTable( tableId, ( table ) => {
+		for ( const { id } of liveTables ) {
+			updateTable( id, ( table ) => {
 				const shown = new Set( table.fields.map( ( field ) => field.fieldId ) );
 				const added = fields.filter( ( field ) => !shown.has( field.id ) );
 				return { ...table, fields: [ ...table.fields, ...added.map( defaultTableField ) ] };
@@ -493,7 +493,9 @@ export default function Dashboard( {
 					formatsOpened &&
 					renderFormats?.( {
 						mayEdit: !viewerReadOnly,
-						liveTables: liveTableIds.length,
+						liveTables: liveTables.map(
+							( table ) => new Set( table.fields.map( ( field ) => field.fieldId ) )
+						),
 						onShowFields: showInLiveTables,
 						onOpenView: () => setScreen( "view" ),
 					} )

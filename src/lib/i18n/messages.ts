@@ -1173,6 +1173,7 @@ export const messages = {
 			merchant: "Merchant to show (optional)",
 			merchantHint: "Used because the wording has no {field} field.",
 			newField: "{field} is new",
+			notShown: "{field} has no column in this view yet.",
 			newFieldHint: "Saving adds it as a field called “{label}”.",
 			knownType:
 				"{type, select, number {It was a number column before, so it stays a number.} other {It was a text column before, so it stays text.}}",
