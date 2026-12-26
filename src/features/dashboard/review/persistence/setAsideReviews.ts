@@ -20,6 +20,9 @@ export function isSetAsideKey( key: string | null ) {
 export function setReviewAside( raw: string ) {
 	const id = hashHex( raw );
 	workspaceStorage.set( KEY_PREFIX + id, `{"savedAt":"${ new Date().toISOString() }","review":${ raw }}` );
+	if ( readSetAsideReview( id ) !== raw ) {
+		throw new Error( "The set-aside review edits could not be verified." );
+	}
 	return id;
 }
 

@@ -10,7 +10,7 @@ export const reviewStorageKey = "general-data-dashboard.review.v1";
 const revisionKey             = "general-data-dashboard.review-revision.v1";
 const pendingKey              = "general-data-dashboard.review-pending.v1";
 const attemptsKey             = "general-data-dashboard.review-attempts.v1";
-// "1" once the server refused these edits for what they are, so sending them again cannot help.
+// "0" protects an upload until its outcome is known. "1" means the edits were refused.
 export const reviewRefusedKey = "general-data-dashboard.review-refused.v1";
 const endpoint                = "/api/review";
 const requestTimeoutMs        = 8000;
@@ -29,6 +29,7 @@ export type ReviewSync =
 	| "invalid"
 	| "failed"
 	| "tooLarge"
+	| "noSpace"
 	| "kept"
 	| "setAside"
 	| "unchanged"
@@ -44,10 +45,32 @@ export function restoreReview( raw: string | null, datasets: DatasetDefinition[]
 	return raw ? restoreState( raw, datasets ) : emptyState();
 }
 
+// Reuse the existing one-character pending flag when quota prevents a new key.
+// "2" means these edits need recovery even if no refusal marker could be stored.
+function _pendingFlag() {
+	return workspaceStorage.get( pendingKey );
+}
+
+function _protectEdits() {
+	if ( !_writeRefusalMarker( "1" ) ) {
+		workspaceStorage.set( pendingKey, "2" );
+	}
+}
+
 export function writeReview( state: ReviewState ) {
-	const raw = serializeState( state );
-	workspaceStorage.set( reviewStorageKey, raw );
-	workspaceStorage.set( pendingKey, "1" );
+	const raw   = serializeState( state );
+	const first = _pendingFlag() === null;
+	if ( first ) {
+		workspaceStorage.set( pendingKey, "1" );
+	}
+	try {
+		workspaceStorage.set( reviewStorageKey, raw );
+	} catch ( error ) {
+		if ( first ) {
+			workspaceStorage.remove( pendingKey );
+		}
+		throw error;
+	}
 	return raw;
 }
 
@@ -58,9 +81,9 @@ export function writeReviewIfCurrent( expected: string | null, state: ReviewStat
 	return { written: true, raw: writeReview( state ) } as const;
 }
 
-/** The size of the edits here that the server refused and that still wait to be changed, or null. */
+/** The size of edits still protected after an upload, or null. */
 export function refusedReviewBytes() {
-	return hasPendingReview() && workspaceStorage.get( reviewRefusedKey ) === "1"
+	return hasPendingReview() && ( _pendingFlag() === "2" || workspaceStorage.get( reviewRefusedKey ) === "1" )
 		? _bytes( readReviewRaw() ?? "" )
 		: null;
 }
@@ -80,7 +103,7 @@ export function syncReview( datasets: DatasetCatalogue = () => [] ) {
 /** Uploads edits made here. A copy that never reached the server gets a full sync instead. */
 export function pushReview( datasets: DatasetCatalogue = () => [] ) {
 	return _locked( async () => {
-		if ( workspaceStorage.get( pendingKey ) !== "1" ) {
+		if ( !_pending( workspaceStorage.get( revisionKey ) ) ) {
 			return "unchanged";
 		}
 		const base = workspaceStorage.get( revisionKey );
@@ -140,7 +163,8 @@ async function _locked<Result>( run: () => Promise<Result> ): Promise<Result> {
 
 // A copy saved before server storage existed counts as edits made here.
 function _pending( base: string | null ) {
-	return workspaceStorage.get( pendingKey ) === "1" || ( base === null && readReviewRaw() !== null );
+	const flag = _pendingFlag();
+	return flag === "1" || flag === "2" || ( base === null && readReviewRaw() !== null );
 }
 
 // As the server counts it, which is not the length of the text.
@@ -232,15 +256,27 @@ async function _upload( base: string, datasets: DatasetCatalogue ): Promise<Revi
 		}
 		const body        = _uploadBody( revision, raw );
 		const bytes       = _bytes( body );
+		// Reserve protection before sending, while there is room for it. An HTTP refusal can
+		// arrive after another tab has filled storage, or immediately before this page reloads.
+		const reserved    = workspaceStorage.get( reviewRefusedKey ) === null;
+		if ( reserved && !_writeRefusalMarker( "0" ) ) {
+			workspaceStorage.set( pendingKey, "2" );
+			return "noSpace";
+		}
 		if ( bytes > maxUploadBytes ) {
-			_markRefused();
+			_protectEdits();
 			return "tooLarge";
 		}
 		const fingerprint = hashHex( raw );
 		const attempts    = new Set( workspaceStorage.get( attemptsKey )?.split( "," ) );
 		const sentBefore  = attempts.has( fingerprint );
 		attempts.add( fingerprint );
-		workspaceStorage.set( attemptsKey, [ ...attempts ].join( "," ) );
+		try {
+			workspaceStorage.set( attemptsKey, [ ...attempts ].join( "," ) );
+		} catch {
+			_protectEdits();
+			return "noSpace";
+		}
 		let response: Response;
 		try {
 			response = await fetch( endpoint, {
@@ -253,7 +289,23 @@ async function _upload( base: string, datasets: DatasetCatalogue ): Promise<Revi
 				body,
 			} );
 		} catch {
+			if ( reserved ) {
+				workspaceStorage.remove( reviewRefusedKey );
+			}
 			return "offline";
+		}
+		if ( response.status === 413 || response.status === 400 ) {
+			// Keep the reservation if the refusal marker cannot be updated.
+			_protectEdits();
+			_forgetAttempt( fingerprint, sentBefore );
+			if ( response.status === 413 ) {
+				maxUploadBytes = Math.min( maxUploadBytes, bytes - 1 );
+				return "tooLarge";
+			}
+			return "failed";
+		}
+		if ( reserved ) {
+			workspaceStorage.remove( reviewRefusedKey );
 		}
 		if ( response.status === 404 ) {
 			workspaceStorage.remove( attemptsKey );
@@ -273,16 +325,6 @@ async function _upload( base: string, datasets: DatasetCatalogue ): Promise<Revi
 			_acknowledge( revision );
 			continue;
 		}
-		if ( response.status === 413 || response.status === 400 ) {
-			// The host in front of the server can refuse a size the server would take.
-			_forgetAttempt( fingerprint, sentBefore );
-			_markRefused();
-			if ( response.status === 413 ) {
-				maxUploadBytes = Math.min( maxUploadBytes, bytes - 1 );
-				return "tooLarge";
-			}
-			return "failed";
-		}
 		if ( !response.ok ) {
 			return "failed";
 		}
@@ -297,11 +339,12 @@ async function _upload( base: string, datasets: DatasetCatalogue ): Promise<Revi
 	}
 }
 
-function _markRefused() {
+function _writeRefusalMarker( value: "0" | "1" ) {
 	try {
-		workspaceStorage.set( reviewRefusedKey, "1" );
+		workspaceStorage.set( reviewRefusedKey, value );
+		return workspaceStorage.get( reviewRefusedKey ) === value;
 	} catch {
-		// Storage is full. The size alone still tells _adopt to keep these edits.
+		return false;
 	}
 }
 
@@ -330,7 +373,7 @@ function _adopt(
 		return "invalid";
 	}
 	const local   = replacesEdits ? readReviewRaw() : null;
-	const refused = local !== null && _isRefused( local );
+	const refused = local !== null && _needsRecovery( local );
 	if ( refused ) {
 		let id = "";
 		try {
@@ -340,7 +383,7 @@ function _adopt(
 			if ( id ) {
 				removeSetAsideReview( id );
 			}
-			_markRefused();
+			_protectEdits();
 			return "kept";
 		}
 	} else {
@@ -356,7 +399,7 @@ function _adopt(
 	return replacesEdits ? "replaced" : "pulled";
 }
 
-function _isRefused( raw: string ) {
+function _needsRecovery( raw: string ) {
 	const base = workspaceStorage.get( revisionKey ) ?? "";
-	return workspaceStorage.get( reviewRefusedKey ) === "1" || _bytes( _uploadBody( base, raw ) ) > maxUploadBytes;
+	return _pendingFlag() === "2" || workspaceStorage.get( reviewRefusedKey ) !== null || _bytes( _uploadBody( base, raw ) ) > maxUploadBytes;
 }

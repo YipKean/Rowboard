@@ -154,12 +154,12 @@ test( "an import opens only for its account, and saving the view elsewhere keeps
 	expect( await storedImports( back ) ).toEqual( before );
 	await back
 		.getByRole( "navigation", { name: "Saved views" } )
-		.getByRole( "button", { name: /^Overview/ } )
+		.getByRole( "button", { name: /^Overview \d+ tables$/, expanded: false } )
+		.and( back.locator( "button[aria-controls]" ) )
 		.click();
 	await back
 		.getByRole( "dialog", { name: "Choose a view" } )
-		.getByRole( "button", { name: /^Overview 4 tables/ } )
-		.first()
+		.getByRole( "button", { name: "Overview 4 tables", exact: true } )
 		.click();
 	await expect( marker( back ) ).toBeVisible();
 	await shared.close();

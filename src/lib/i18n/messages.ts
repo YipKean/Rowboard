@@ -237,6 +237,8 @@ export const messages = {
 				"The review changes are too large to upload. They are saved in this browser only. Shorten or remove some text, and they upload by themselves.",
 			syncSetAside:
 				"Review data changed on another device, and that copy is loaded. The changes made here were too large or not accepted, so they are set aside below.",
+			syncNoSpace:
+				"This browser has no room to prepare the upload. Your changes are saved here. Download them below or free space and retry.",
 			syncKept:
 				"Review data changed on another device, but this browser has no room to set your refused changes aside. They stay loaded, and the newer copy is not. Download your changes, then discard them to load it.",
 			loading: "Review data is still loading.",
