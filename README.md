@@ -16,6 +16,7 @@ All records in the screenshots are made up.
 - **Imports:** preview a JSON array or a table from a SQLite file, confirm the field types, and add it as a table. Replace a snapshot later and your notes follow the matching records.
 - **Review fields:** add your own fields next to the source data without changing it.
 - **Smart Lookup:** keyword rules suggest a value for each record, such as a category from a merchant name. You confirm or change it. No AI service is involved.
+- **Message formats:** type how a notification is worded, such as `Paid RM{amount} at {merchant}`, and the table fills itself in. No code needed.
 - **Charts:** count, sum or average by any field, filter, and open the records behind a bar or point.
 - **Live sources:** read one or more paginated HTTP APIs side by side, or receive phone notifications directly with the optional built-in receiver. Read tokens are kept in browser memory only.
 - **Works offline:** the production build reopens saved views and imported data without a connection.
@@ -75,7 +76,7 @@ If it runs behind a proxy that sets the visitor's address in a header, name that
 | Role | Can do |
 | --- | --- |
 | Owner | Everything an editor can, plus manage accounts and shared imports |
-| Editor | Save views, review fields and values for everyone |
+| Editor | Save views, message formats, review fields and values for everyone |
 | Viewer | Open, filter and sort. Their review edits stay in their own browser |
 
 A file the owner imports is shared with everyone. A file anyone else imports stays in their browser, and only their account can open it there. It stays when they sign out and opens again when they sign back in. Files imported while signed out, or before accounts were turned on, belong to the browser: anyone who uses it can open them, and signing in doesn't upload them. To make one yours, sign in and import it again.
@@ -237,9 +238,39 @@ Make the tokens as in [Host it on Vercel](#host-it-on-vercel). Enter the `upload
 - Notifications belong to the `id`, so you can replace a leaked token without losing them. Change it in the phone app at the same time, because messages sent with an old token are refused and not sent again.
 - Before you remove a source, stop its phone, for the same reason.
 
+## Message formats
+
+Open **Message formats** in the sidebar to teach Rowboard a notification it can't read yet, without code.
+
+1. Choose **Add format**. Start from a message that isn't read yet, or paste one.
+2. Select the part that changes, such as `18.90`, and choose a field. You can also type a name in curly brackets yourself.
+3. Paste a real notification under **Try it on a message** to see what the table would get, then choose **Save format**.
+
+```text
+Paid RM{amount} at {merchant}. You earned {points} points
+```
+
+| Field | What it takes |
+| --- | --- |
+| `{amount}` | A number such as 18.90 or 1,234.50. Put the symbol in front, or pick the currency |
+| `{merchant}` | The shop or person |
+| `{text}` | Words that change but don't matter |
+| Any other name | Text or a number of your own. It can become a column, a filter or a chart |
+
+- A format covers one whole line of the message, in any letter case. Everything outside the brackets has to match.
+- Formats are read from top to bottom, and yours come before the built-in ones. Groups are only for order: name them after shops, bills or anything else.
+- A format can be kept to one app, which helps when two apps word things alike.
+- Changes also apply to notifications that are already in the table. Nothing in the source is changed.
+- When a new field gets a column, choose **Save view** to keep it.
+- You can switch off a built-in set you don't need. `NOTIFICATION_RULES` does the same for the whole server.
+
+Formats are stored with your views: in PostgreSQL with `DATA_DIR=database`, in the data folder with accounts on, or in this browser with `DATA_DIR=off`. Owners and editors can change them, and viewers can read them. They work with every live source, not only the built-in receiver.
+
+If you're comfortable with code, choose **Export as code** on a format and add it to a set below. It then works for everyone who installs Rowboard, and `npm test` keeps checking it.
+
 ## Bank rules
 
-The built-in receiver reads the amount, direction and merchant out of messages whose wording it knows. It never guesses: a message with an amount that no rule recognises gets the kind `needs_review`, which you can show as a column.
+The built-in receiver reads the amount, direction and merchant out of messages whose wording it knows. It never guesses: a message with an amount that no rule recognises gets the kind `needs_review`, which you can show as a column. For wording it doesn't know, add a [message format](#message-formats) or a rule.
 
 | Name | Messages from |
 | --- | --- |
@@ -253,7 +284,7 @@ The built-in receiver reads the amount, direction and merchant out of messages w
 
 Each bank is one file in [`src/server/notifications/rules`](src/server/notifications/rules).
 
-1. Copy `tng.ts`, name it after your bank, and set its `currency` and `symbol`.
+1. Copy `tng.ts`, name it after your bank, and set its `name`, `currency` and `symbol`. The name is shown on the Message formats screen.
 2. Write a rule for each message, using real wording with made-up names and numbers:
 
    ```ts
@@ -267,6 +298,18 @@ Each bank is one file in [`src/server/notifications/rules`](src/server/notificat
 
 3. Add the file to the list in `index.ts`, and to the table above.
 4. Run `npm test`. It checks every example, and that no bank's rules read another bank's messages differently.
+
+A rule can read custom fields too. List each one under `fields` as `"text"` or `"number"`, and use its name in the pattern:
+
+```ts
+{
+	id: "points",
+	pattern: String.raw`^You earned {points} points at {merchant}$`,
+	direction: "none",
+	fields: { points: "number" },
+	examples: [ { message: "You earned 19 points at Test Shop", fields: { points: 19 } } ],
+}
+```
 
 [`contract.ts`](src/server/notifications/rules/contract.ts) explains each field and placeholder. Amounts need the symbol in front, commas between thousands and a dot before the cents.
 
@@ -292,7 +335,7 @@ Backups contain password hashes, so keep them private.
 
 ```text
 src/app          Pages and API routes
-src/features     Dashboard, imports, live source and demo data. Features don't import each other
+src/features     Dashboard, imports, message formats, live source and demo data. Features don't import each other
 src/components   Shared interface parts
 src/lib          Shared rules with no knowledge of any feature: charts, filters, review fields
 src/server       Accounts, sessions and storage. Never sent to the browser
