@@ -5,6 +5,7 @@ const REFERENCE = String.raw`(?:\s*REF:\s*[A-Za-z0-9-]+)?`;
 
 /** MAE by Maybank */
 export const mae: RulePack = {
+	name: "MAE by Maybank",
 	currency: "MYR",
 	symbol: "RM",
 	rules: [

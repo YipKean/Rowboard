@@ -6,6 +6,7 @@ const DATE = String.raw`\d{1,2}/\d{1,2}/\d{4},\s*\d{1,2}:\d{2}\s*[AP]M\s*\(GMT[+
 
 /** Ryt Bank */
 export const ryt: RulePack = {
+	name: "Ryt Bank",
 	currency: "MYR",
 	symbol: "RM",
 	rules: [

@@ -4,7 +4,8 @@ import { FIRST_SOURCE_ID } from "@/lib/datasets/liveSources";
 import { jsonResponse, readJsonBody } from "../http";
 import { builtInSources, type SourceTokens } from "../liveSources";
 import { postgresDatabase } from "../postgresDatabase";
-import { activeClassifier } from "./classify";
+import { EXTRAS_KEY, type ItemExtras } from "@/lib/messageFormats/apply";
+import { activeReader, type Wording } from "./classify";
 import { isSensitive, parseIncoming } from "./incoming";
 import {
 	createNotificationStore,
@@ -163,9 +164,26 @@ function _decodeCursor( value: string ): Cursor | null {
 	}
 }
 
+/** The wording the item leaves out, for the formats people typed. They are applied in the browser. */
+function _missingWording( { text }: { text: unknown }, wording: Wording ): ItemExtras {
+	return {
+		...( wording.text === text || String( text ).startsWith( wording.text ) ? {} : { text: wording.text } ),
+		...( wording.bigText && wording.bigText !== wording.text ? { bigText: wording.bigText } : {} ),
+	};
+}
+
 function _present( { item, wording }: StoredNotification ) {
-	const classify = activeClassifier();
-	return classify ? { ...item, processed: classify( wording ) } : item;
+	const reading            = activeReader()?.( wording );
+	const extras: ItemExtras = {
+		..._missingWording( item, wording ),
+		...( reading?.rule ? { rule: reading.rule } : {} ),
+		...( reading && Object.keys( reading.fields ).length ? { fields: reading.fields } : {} ),
+	};
+	return {
+		...item,
+		...( reading ? { processed: reading.processed } : {} ),
+		...( Object.keys( extras ).length ? { [ EXTRAS_KEY ]: extras } : {} ),
+	};
 }
 
 async function _readList( store: NotificationStore, sourceId: string, params: URLSearchParams ) {

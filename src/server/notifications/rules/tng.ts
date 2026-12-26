@@ -3,6 +3,7 @@ import type { RulePack } from "./contract";
 
 /** Touch 'n Go eWallet */
 export const tng: RulePack = {
+	name: "Touch 'n Go eWallet",
 	currency: "MYR",
 	symbol: "RM",
 	rules: [

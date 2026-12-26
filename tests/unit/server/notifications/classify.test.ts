@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createClassifier } from "@/server/notifications/classify";
+import { parseBuiltInSets } from "@/lib/messageFormats/builtInSets";
+import { wordingFields } from "@/lib/messageFormats/wording";
+import { builtInSets } from "@/server/notifications/builtInSets";
+import { createClassifier, createReader } from "@/server/notifications/classify";
 import { RULE_PACKS } from "@/server/notifications/rules";
 import type { Rule, RulePack } from "@/server/notifications/rules/contract";
 
@@ -18,7 +21,7 @@ for ( const [ name, pack ] of Object.entries( RULE_PACKS ) ) {
 		for ( const rule of pack.rules ) {
 			const alone = createClassifier( { [ name ]: { ...pack, rules: [ rule ] } } );
 			const none  = rule.direction === "none";
-			for ( const { message, amount, merchant } of rule.examples ) {
+			for ( const { message, amount, merchant, fields } of rule.examples ) {
 				const expected = {
 					state: "completed",
 					kind: none ? "non_transaction" : "transaction",
@@ -30,6 +33,9 @@ for ( const [ name, pack ] of Object.entries( RULE_PACKS ) ) {
 				for ( const classify of [ alone, createClassifier( { [ name ]: pack } ), all, reversed ] ) {
 					assert.deepEqual( read( message, classify ), expected, `${ name }.${ rule.id }: ${ message }` );
 				}
+				const reading  = createReader( RULE_PACKS )( { title: "", text: message, bigText: null } );
+				assert.equal( reading.rule, `${ name }.${ rule.id }` );
+				assert.deepEqual( reading.fields, fields ?? {} );
 			}
 		}
 	} );
@@ -85,7 +91,7 @@ const rule = ( changes: Partial<Rule> = {} ): Rule => ( {
 	...changes,
 } );
 const pack = ( ...rules: Rule[] ): Record<string, RulePack> => ( {
-	bank: { currency: "SGD", symbol: "S$", rules },
+	bank: { name: "Test bank", currency: "SGD", symbol: "S$", rules },
 } );
 
 test( "a pack can use another currency, language and repeat counts", () => {
@@ -106,6 +112,7 @@ test( "a mistake in a rule is reported with the rule's name", () => {
 		[ { pattern: "^paid to {merchant}$" }, /needs \{amount\}/ ],
 		[ { pattern: "^{amount} to {payee}$" }, /\{payee\} is not a placeholder/ ],
 		[ { pattern: "^{amount} to ({merchant}$" }, /Invalid regular expression/ ],
+		[ { fields: { merchant: "text" } }, /\{merchant\} is a placeholder already/ ],
 	] as const ) {
 		assert.throws(
 			() => createClassifier( pack( rule( changes ) ) ),
@@ -124,4 +131,49 @@ test( "a hostile message cannot hold up a read", () => {
 	const started = performance.now();
 	read( `${ line }\n`.repeat( 8 ) );
 	assert.ok( performance.now() - started < 500 );
+} );
+
+test( "a rule can read custom fields, with money or without", () => {
+	const reader = createReader( {
+		shop: {
+			name: "Test shop",
+			currency: "MYR",
+			symbol: "RM",
+			rules: [
+				rule( {
+					id: "points",
+					pattern: "^You{'}ve earned {points} points at {merchant} with {订单}$",
+					direction: "none",
+					fields: { points: "number", 订单: "text" },
+				} ),
+				rule( { id: "paid", pattern: "^Paid {amount}, order {order}$", fields: { order: "text" } } ),
+			],
+		},
+	} );
+	const points = reader( {
+		title: "",
+		text: "You’ve earned 1,250 points at Kopi Corner with A 7",
+		bigText: null,
+	} );
+	assert.deepEqual( [ points.rule, points.fields ], [ "shop.points", { points: 1250, 订单: "A 7" } ] );
+	assert.deepEqual( [ points.processed.kind, points.processed.merchant ], [ "non_transaction", "Kopi Corner" ] );
+	const paid   = reader( { title: "", text: "Paid RM5, order X-1", bigText: null } );
+	assert.deepEqual( [ paid.processed.amount, paid.fields ], [ "5.00", { order: "X-1" } ] );
+	assert.deepEqual( reader( { title: "", text: "Hello", bigText: null } ).fields, {} );
+} );
+
+test( "the built-in sets are listed as a person would type them", () => {
+	const sets = builtInSets( RULE_PACKS );
+	assert.deepEqual( parseBuiltInSets( { sets } ), sets );
+	assert.deepEqual(
+		sets.map( ( { name } ) => name ),
+		[ "MAE by Maybank", "Ryt Bank", "Touch 'n Go eWallet" ]
+	);
+	const tng  = sets.find( ( { id } ) => id === "tng" )!;
+	assert.equal( tng.formats[ 0 ].wording, "You have paid {amount} to {merchant}" );
+	for ( const { formats } of sets ) {
+		for ( const { wording, direction } of formats ) {
+			assert.equal( wordingFields( wording ).includes( "amount" ), direction !== "none", wording );
+		}
+	}
 } );

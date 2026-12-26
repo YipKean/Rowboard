@@ -10,7 +10,7 @@ export const serverViewsDir = path.resolve( "test-results/server-views-data" );
 
 export const serverOrigin = "http://127.0.0.1:3102";
 
-const workspaceFiles = [ "views.json", "review.json", "source-fields.json" ];
+const workspaceFiles = [ "views.json", "review.json", "source-fields.json", "message-formats.json" ];
 
 /**
  * Empties the saved workspace. The accounts database stays: the running server holds it open, and
