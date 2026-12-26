@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import type { TestRole } from "../support/accounts";
-import { resetServerData, serverOrigin as origin, signInAs } from "../support/serverViews";
+import { datasetHeaders, resetServerData, serverOrigin as origin, signInAs } from "../support/serverViews";
 
 function jsonFile( name: string, rows: Record<string, string | number>[] ) {
 	return { name: `${ name }.json`, mimeType: "application/json", buffer: Buffer.from( JSON.stringify( rows ) ) };
@@ -57,7 +57,9 @@ async function reviewReplacement( page: Page, file = updated ) {
 }
 
 async function workspaceDatasetIds( page: Page ) {
-	const response = await page.request.get( `${ origin }/api/datasets` );
+	const response = await page.request.get( `${ origin }/api/datasets`, {
+		headers: await datasetHeaders( page.request ),
+	} );
 	const body     = ( await response.json() ) as { datasets?: { id: string }[] };
 	return ( body.datasets ?? [] ).map( ( item ) => item.id );
 }
@@ -98,12 +100,15 @@ test( "a lost create response never authorizes overwriting a later replacement",
 	await lost;
 	const [ id ]                         = await workspaceDatasetIds( page );
 	const url                            = `${ origin }/api/datasets/${ id }`;
-	const { revision, snapshot }         = await ( await page.request.get( url ) ).json();
+	const headers                        = await datasetHeaders( page.request );
+	const { revision, snapshot }         = await ( await page.request.get( url, { headers } ) ).json();
 	snapshot.records[ 0 ].import_field_2 = "Newer batteries";
-	expect( ( await page.request.put( url, { data: { baseRevision: revision, snapshot } } ) ).ok() ).toBeTruthy();
+	expect(
+		( await page.request.put( url, { headers, data: { baseRevision: revision, snapshot } } ) ).ok()
+	).toBeTruthy();
 	await returnTo( page );
 	await expect( inventory( page ).getByTitle( "Newer batteries", { exact: true } ) ).toBeVisible();
-	expect( ( await ( await page.request.get( url ) ).json() ).snapshot ).toEqual( snapshot );
+	expect( ( await ( await page.request.get( url, { headers } ) ).json() ).snapshot ).toEqual( snapshot );
 	await context.close();
 } );
 
@@ -257,6 +262,129 @@ test( "an editor's import stays the editor's when the owner signs in there", asy
 	await expect.poll( () => workspaceDatasetIds( page ) ).toEqual( [ datasetId ] );
 	expect( uploads ).toHaveLength( 1 );
 	await context.close();
+} );
+
+test( "an interrupted account switch refuses the previous account's dataset sync", async ( { browser } ) => {
+	const { page, context } = await openDashboard( browser, "editor" );
+	try {
+		await importInventory( page );
+		const editorHeaders     = await datasetHeaders( page.request );
+		// A successful sign-in sets the cookie before the sign-in page records the account scope.
+		await page.route( "**/api/session", ( route ) => route.abort() );
+		await signInAs( context.request, "owner" );
+		const uploads: string[] = [];
+		page.on( "request", ( request ) => {
+			if ( request.method() === "PUT" && request.url().includes( "/api/datasets/" ) ) {
+				uploads.push( request.url() );
+			}
+		} );
+		const synced            = page.waitForResponse(
+			( response ) => response.url() === `${ origin }/api/datasets` && response.status() === 403
+		);
+		await page.evaluate( () => window.dispatchEvent( new Event( "online" ) ) );
+		const refused           = await synced;
+		expect( await refused.request().headerValue( "X-Workspace-Scope" ) ).toBe(
+			editorHeaders[ "X-Workspace-Scope" ]
+		);
+		expect( refused.status() ).toBe( 403 );
+		expect( await workspaceDatasetIds( page ) ).toEqual( [] );
+		expect( uploads ).toEqual( [] );
+		await expect( inventory( page ).getByTitle( "Batteries", { exact: true } ) ).toBeVisible();
+	} finally {
+		await context.close();
+	}
+} );
+
+test( "a file chosen while upload availability is unknown stays account-only after reconnecting", async ( {
+	browser,
+} ) => {
+	const context = await browser.newContext( { baseURL: origin } );
+	try {
+		await signInAs( context.request, "owner" );
+		const page    = await context.newPage();
+		await page.route( "**/api/datasets", ( route ) => route.abort() );
+		await page.goto( "/" );
+		const dialog  = await addTableDialog( page );
+		const unknown = "Workspace upload availability could not be checked";
+		await expect( dialog ).toContainText( unknown );
+		await dialog.getByLabel( "Choose JSON or SQLite file" ).setInputFiles( original );
+		await expect( dialog.getByText( "Preview (2 rows)" ) ).toBeVisible();
+
+		await page.unroute( "**/api/datasets" );
+		const listed = page.waitForResponse( ( response ) => response.url() === `${ origin }/api/datasets` );
+		await page.evaluate( () => window.dispatchEvent( new Event( "online" ) ) );
+		expect( ( await ( await listed ).json() ).canWrite ).toBe( true );
+		await expect( dialog ).toContainText( unknown );
+		await dialog.getByRole( "button", { name: "Import and add table", exact: true } ).click();
+		await expect( inventory( page ).getByTitle( "Batteries", { exact: true } ) ).toBeVisible();
+		await saveViewToServer( page );
+		await page.reload();
+		await expect( inventory( page ).getByTitle( "Batteries", { exact: true } ) ).toBeVisible();
+		const next   = await addTableDialog( page );
+		await expect( next ).toContainText( "Everyone in this workspace can open it" );
+		expect( await workspaceDatasetIds( page ) ).toEqual( [] );
+	} finally {
+		await context.close();
+	}
+} );
+
+test( "an unconfirmed import from before sharing approval stays local", async ( { browser } ) => {
+	const { page, context } = await openDashboard( browser, "owner" );
+	try {
+		await page.route( "**/api/datasets/*", ( route ) => route.abort() );
+		const tried                          = page.waitForEvent( "requestfailed", ( request ) => request.method() === "PUT" );
+		await importInventory( page );
+		await tried;
+		await saveViewToServer( page );
+		// An older browser persisted a reserved create without recording approval.
+		const datasetId                      = await inventory( page ).getAttribute( "data-dataset-id" );
+		const { "X-Workspace-Scope": scope } = await datasetHeaders( page.request );
+		await page.evaluate(
+			( { scope, datasetId } ) =>
+				new Promise<void>( ( resolve, reject ) => {
+					const open     = indexedDB.open( "general-data-dashboard.import-snapshots", 1 );
+					open.onerror   = () => reject( open.error );
+					open.onsuccess = () => {
+						const db       = open.result;
+						const tx       = db.transaction( "snapshots", "readwrite" );
+						const store    = tx.objectStore( "snapshots" );
+						const read     = store.get( [ scope, datasetId! ] );
+						read.onsuccess = () => {
+							if ( !read.result || read.result.workspaceRevision !== "" ) {
+								tx.abort();
+								return;
+							}
+							const entry = read.result;
+							delete entry.uploadApproved;
+							store.put( entry );
+						};
+						tx.oncomplete  = () => {
+							db.close();
+							resolve();
+						};
+						tx.onabort     = () => {
+							db.close();
+							reject( tx.error ?? new Error( "No reserved import" ) );
+						};
+					};
+				} ),
+			{ scope, datasetId }
+		);
+
+		await page.unroute( "**/api/datasets/*" );
+		await page.reload();
+		await expect( inventory( page ).getByTitle( "Batteries", { exact: true } ) ).toBeVisible();
+		// The capability is shown after sync has reconciled the reservation.
+		const importDialog = await addTableDialog( page );
+		await expect( importDialog ).toContainText( "Everyone in this workspace can open it" );
+		await importDialog.getByRole( "button", { name: "Cancel", exact: true } ).click();
+		const dialog       = await reviewReplacement( page );
+		await dialog.getByRole( "button", { name: "Replace snapshot", exact: true } ).click();
+		await expect( dialog.getByText( "Snapshot replaced in this browser." ) ).toBeVisible();
+		expect( await workspaceDatasetIds( page ) ).toEqual( [] );
+	} finally {
+		await context.close();
+	}
 } );
 
 test( "an owner's import made offline uploads when the browser is back online", async ( { browser } ) => {

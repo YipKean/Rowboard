@@ -9,7 +9,12 @@ import { isRefusedEditsProblem, type RefusedEdits } from "../controllers/useRefu
 import styles from "../../offlineViewDrafts.module.css";
 
 // `id` is null for the edits still in use here.
-type Question = { action: "restore" | "discard"; id: string | null; opener: HTMLButtonElement };
+type Question = {
+	action: "restore" | "discard";
+	id: string | null;
+	opener: HTMLButtonElement;
+	expected?: string | null;
+};
 
 // Never "0 MB": small edits can be refused too, when they are not valid.
 function _megabytes( bytes: number ) {
@@ -47,8 +52,17 @@ export default function RefusedReviewEdits( { edits }: { edits: RefusedEdits } )
 		if ( question.action === "restore" && question.id !== null ) {
 			void edits.restore( question.id );
 		} else {
-			void edits.discard( question.id );
+			void edits.discard( question.id, question.expected ?? null );
 		}
+	}
+
+	function askToDiscard( id: string | null, opener: HTMLButtonElement ) {
+		setQuestion( {
+			action: "discard",
+			id,
+			opener,
+			expected: id === null ? edits.readDisplayedCopy() : null,
+		} );
 	}
 
 	function savedAt( value: string ) {
@@ -108,9 +122,7 @@ export default function RefusedReviewEdits( { edits }: { edits: RefusedEdits } )
 								type         ="button"
 								aria-haspopup="dialog"
 								disabled     ={ edits.busy }
-								onClick      ={ ( event ) =>
-									setQuestion( { action: "discard", id, opener: event.currentTarget } )
-								}
+								onClick      ={ ( event ) => askToDiscard( id, event.currentTarget ) }
 							>
 								{ t( "discard" ) }
 							</Button>

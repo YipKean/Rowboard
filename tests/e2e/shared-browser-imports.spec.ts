@@ -1,7 +1,13 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { restoreAccounts, type TestRole } from "../support/accounts";
 import { stockSnapshot } from "../support/importedSnapshots";
-import { resetServerData, serverOrigin as origin, serverViewsDir, signInAs } from "../support/serverViews";
+import {
+	datasetHeaders,
+	resetServerData,
+	serverOrigin as origin,
+	serverViewsDir,
+	signInAs,
+} from "../support/serverViews";
 
 // Several accounts taking turns in one browser. An import belongs to the account that made it. One made
 // without an account belongs to the browser: everyone there sees it, and nobody's sign-in uploads it.
@@ -95,7 +101,11 @@ function _readImports( page: Page ) {
 }
 
 async function sharedDatasets( page: Page ) {
-	return ( await ( await page.request.get( `${ origin }/api/datasets` ) ).json() ).datasets;
+	return (
+		await (
+			await page.request.get( `${ origin }/api/datasets`, { headers: await datasetHeaders( page.request ) } )
+		).json()
+	).datasets;
 }
 
 async function savedViewCount( page: Page ) {

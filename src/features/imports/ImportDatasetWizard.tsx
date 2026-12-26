@@ -25,9 +25,9 @@ import styles from "./imports.module.css";
 type Props = {
 	ready: boolean;
 	loadFailed: boolean;
-	/** New imports and replacements go to the workspace, not only this browser. */
-	uploads?: boolean;
-	onImport: ( snapshot: ImportSnapshot, visibleFieldIds: string[] ) => Promise<void>;
+	/** Null until workspace upload availability can be confirmed. */
+	uploads?: boolean | null;
+	onImport: ( snapshot: ImportSnapshot, visibleFieldIds: string[], uploadApproved: boolean ) => Promise<void>;
 	replacementSnapshot: ImportSnapshot | null;
 	replacementReferences: Record<string, string[]>;
 	replacementItems: string[];
@@ -62,7 +62,7 @@ function previewValue( value: unknown ) {
 	return String( value );
 }
 
-function _descriptionKey( replacementMode: boolean, uploads: boolean ) {
+function _descriptionKey( replacementMode: boolean, uploads: boolean | null ) {
 	if ( replacementMode ) {
 		return "replacementDescription";
 	}
@@ -71,7 +71,7 @@ function _descriptionKey( replacementMode: boolean, uploads: boolean ) {
 	}
 	const { kind } = pageWorkspaceScope();
 	if ( kind === "account" ) {
-		return "accountDescription";
+		return uploads === null ? "uploadUnavailableDescription" : "accountDescription";
 	}
 	// Where accounts are on, people may expect an import to be theirs alone.
 	return kind === "device" ? "description" : "sharedBrowserDescription";
@@ -90,7 +90,7 @@ function _replacementSuccessKey( result: SnapshotReplaceResult ) {
 export default function ImportDatasetWizard( {
 	ready,
 	loadFailed,
-	uploads = false,
+	uploads = null,
 	onImport,
 	replacementSnapshot: selectedSnapshot,
 	replacementReferences,
@@ -123,6 +123,9 @@ export default function ImportDatasetWizard( {
 		| ""
 	>( "" );
 	const [ errorDetail, setErrorDetail ]                    = useState( "" );
+	// Preserve the destination the user saw when they chose this file.
+	const [ chosenUploads, setChosenUploads ]                = useState<boolean | null | undefined>( undefined );
+	const importUploads                                      = chosenUploads === undefined ? uploads : chosenUploads;
 	const [ loading, setLoading ]                            = useState( false );
 	const [ saving, setSaving ]                              = useState( false );
 	// A background refresh must not change the revision under an open impact review.
@@ -139,6 +142,7 @@ export default function ImportDatasetWizard( {
 	const replaceButtonRef                                   = useRef<HTMLButtonElement>( null );
 
 	function clearSelectedFile() {
+		setChosenUploads( undefined );
 		setCandidate( null );
 		setJsonInspection( null );
 		setSqliteBytes( null );
@@ -184,6 +188,7 @@ export default function ImportDatasetWizard( {
 		setError( "" );
 		setSuccess( null );
 		clearSelectedFile();
+		setChosenUploads( uploads );
 		setLoading( true );
 		try {
 			if ( file.size > MAX_IMPORT_BYTES ) {
@@ -267,7 +272,7 @@ export default function ImportDatasetWizard( {
 				types,
 				visibleFieldIds: visibleIds,
 			} );
-			await onImport( snapshot, visibleIds );
+			await onImport( snapshot, visibleIds, importUploads === true );
 		} catch ( failure ) {
 			if ( failure instanceof ImportDataError ) {
 				showError( failure );
@@ -439,7 +444,7 @@ export default function ImportDatasetWizard( {
 					? t( "replacementTitle", { dataset: replacementSnapshot?.dataset.label ?? "" } )
 					: t( "title" ) }
 			</h3>
-			<p>{ t( _descriptionKey( replacementMode, uploads ) ) }</p>
+			<p>{ t( _descriptionKey( replacementMode, importUploads ) ) }</p>
 			{ replacementSnapshot && !replacementMode && (
 				<Button
 					ref      ={ replaceButtonRef }

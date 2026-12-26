@@ -78,7 +78,7 @@ If it runs behind a proxy that sets the visitor's address in a header, name that
 | Editor | Save views, review fields and values for everyone |
 | Viewer | Open, filter and sort. Their review edits stay in their own browser |
 
-A file the owner imports is shared with everyone. A file anyone else imports stays in their browser, and only their account can open it there. It stays when they sign out and opens again when they sign back in. Files imported while signed out, or before accounts were turned on, belong to the browser: anyone who uses it can open them, and signing in doesn't upload them. To make one yours, sign in and import it again.
+When the import dialog confirms that it can share an owner’s file to the workspace, everyone in the workspace can open it. An account import made while uploads are unavailable or cannot be checked stays in that browser and opens only with the account that imported it. Older imports without recorded approval follow the same rule unless they are already shared. It stays when they sign out and opens again when they sign back in. Files imported while signed out, or before accounts were turned on, belong to the browser: anyone who uses it can open them, and signing in doesn't upload them. To make one yours, sign in and import it again.
 
 Hidden files aren't encrypted. Someone who can use your account on the computer itself could still get at them, so on a shared computer give each person their own browser profile.
 

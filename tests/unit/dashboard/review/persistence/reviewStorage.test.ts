@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test";
 import { emptyState, serializeState } from "@/features/dashboard/review/model/reviewState";
 import {
 	discardReviewEdits,
+	readReviewRaw,
 	hasPendingReview,
 	pushReview,
 	refusedReviewBytes,
@@ -352,7 +353,7 @@ test( "without room for a copy, refused edits stay and the newer server copy wai
 	assert.ok( hasPendingReview() );
 	assert.deepEqual( listSetAsideReviews(), [] );
 
-	assert.equal( await discardReviewEdits(), "pulled" );
+	assert.equal( await discardReviewEdits( readReviewRaw() ), "pulled" );
 	assert.deepEqual( JSON.parse( values.get( reviewStorageKey )! ), review( 5 ) );
 	assert.equal( values.get( revisionKey ), "r2" );
 	assert.equal( hasPendingReview(), false );
@@ -390,12 +391,33 @@ test( "discarding needs the server's copy, and an empty server leaves nothing", 
 	values.set( revisionKey, "r1" );
 	const raw        = writeReview( largeReview( 2 ) );
 	assert.equal( await syncReview(), "tooLarge" );
-	assert.equal( await discardReviewEdits(), "offline" );
-	assert.equal( await discardReviewEdits(), "signedOut" );
+	assert.equal( await discardReviewEdits( readReviewRaw() ), "offline" );
+	assert.equal( await discardReviewEdits( readReviewRaw() ), "signedOut" );
 	assert.equal( values.get( reviewStorageKey ), raw );
 	assert.ok( hasPendingReview() );
-	assert.equal( await discardReviewEdits(), "pulled" );
+	assert.equal( await discardReviewEdits( readReviewRaw() ), "pulled" );
 	assert.deepEqual( [ ...values.keys() ], [ "general-data-dashboard.workspace-scope.v1" ] );
+} );
+
+test( "discard preserves a newer working copy even if the server has no review", async ( context ) => {
+	const release    = Promise.withResolvers<void>();
+	const started    = Promise.withResolvers<void>();
+	const { values } = fakeBrowser( context, [] );
+	context.mock.method( globalThis, "fetch", async () => {
+		started.resolve();
+		await release.promise;
+		return json( { enabled: true, revision: "", review: null } );
+	} );
+	const expected   = writeReview( review( 2 ) );
+	const discard    = discardReviewEdits( expected );
+	await started.promise;
+	const newer      = writeReview( review( 3 ) );
+	release.resolve();
+	assert.equal( await discard, "changed" );
+	assert.equal( values.get( reviewStorageKey ), newer );
+	assert.ok( hasPendingReview() );
+	assert.equal( await discardReviewEdits( expected ), "changed" );
+	assert.equal( await discardReviewEdits( newer ), "pulled" );
 } );
 
 test( "a copy is not restored over other waiting edits, or when it is damaged or has no room", async ( context ) => {

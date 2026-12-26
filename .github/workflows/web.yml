@@ -33,5 +33,7 @@ jobs:
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+        env:
+          TEST_POSTGRES_URL: postgres://postgres:synthetic@127.0.0.1:5432/postgres
       - run: node scripts/composeSmoke.mjs
       - run: git diff --check

@@ -86,6 +86,8 @@ export function storeScope( scope: WorkspaceScope ) {
 	}
 }
 
+export const WORKSPACE_SCOPE_HEADER = "X-Workspace-Scope";
+
 let pageScope: WorkspaceScope | null = null;
 
 /** The scope this page reads and writes for its whole life, fixed at its first storage use. */

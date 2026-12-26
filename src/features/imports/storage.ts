@@ -9,7 +9,12 @@ import { ImportDataError, type ImportSnapshot } from "./model";
  * revision the snapshot exists only here. `device` marks one that belongs to the browser instead of the
  * signed-in account: everyone who uses the browser sees it, and it never uploads.
  */
-export type StoredSnapshot = { snapshot: ImportSnapshot; workspaceRevision?: string; device?: boolean };
+export type StoredSnapshot = {
+	snapshot: ImportSnapshot;
+	workspaceRevision?: string;
+	device?: boolean;
+	uploadApproved?: true;
+};
 
 // One store for the browser. The key says whose an entry is:
 //   id                      an import made without an account, or before imports belonged to accounts
@@ -21,6 +26,7 @@ type Entry = {
 	datasetId: string | [string, string];
 	snapshot: ImportSnapshot;
 	workspaceRevision?: string;
+	uploadApproved?: true;
 	scope?: string;
 };
 
@@ -91,29 +97,44 @@ function _keys( datasetId: string ): Entry["datasetId"][] {
 		: [ [ account, datasetId ], [ LOCAL_PREFIX + account, datasetId ], datasetId ];
 }
 
-function _localEntry( snapshot: ImportSnapshot, account: string | null ): Entry {
+function _localEntry( snapshot: ImportSnapshot, account: string | null, uploadApproved: boolean ): Entry {
 	const datasetId = snapshot.dataset.id;
 	if ( account === null ) {
 		return { datasetId, snapshot };
 	}
 	const scope     = LOCAL_PREFIX + account;
-	return { datasetId: [ scope, datasetId ], snapshot, scope };
+	return {
+		datasetId: [ scope, datasetId ],
+		snapshot,
+		scope,
+		...( uploadApproved && { uploadApproved: true } ),
+	};
 }
 
-function _workspaceEntry( snapshot: ImportSnapshot, revision: string ): Entry {
+function _workspaceEntry( snapshot: ImportSnapshot, revision: string, uploadApproved: boolean ): Entry {
 	const scope = _accountScope();
 	if ( scope === null ) {
 		throw new ImportDataError( "snapshotChanged" );
 	}
-	return { datasetId: [ scope, snapshot.dataset.id ], snapshot, workspaceRevision: revision, scope };
+	return {
+		datasetId: [ scope, snapshot.dataset.id ],
+		snapshot,
+		workspaceRevision: revision,
+		scope,
+		...( revision === "" && uploadApproved && { uploadApproved: true } ),
+	};
 }
 
 function _stored( entry: Entry ): StoredSnapshot {
 	const { snapshot, workspaceRevision } = entry;
-	if ( workspaceRevision !== undefined ) {
-		return { snapshot, workspaceRevision };
+	if ( _isDevice( entry ) ) {
+		return { snapshot, device: true };
 	}
-	return _isDevice( entry ) ? { snapshot, device: true } : { snapshot };
+	return {
+		snapshot,
+		...( workspaceRevision !== undefined && { workspaceRevision } ),
+		...( entry.uploadApproved === true && { uploadApproved: true } ),
+	};
 }
 
 export function sameSnapshot( left: ImportSnapshot, right: ImportSnapshot ) {
@@ -185,6 +206,7 @@ export async function readImportedSnapshots(): Promise<StoredSnapshot[]> {
 			request.onsuccess = () => resolve( request.result as unknown[] );
 			request.onerror   = () => reject( request.error );
 		} );
+		assertScopeCurrent();
 		const visible = entries.flatMap( ( entry ) => {
 			if ( !_validEntry( entry ) ) {
 				throw new ImportDataError( "readFailed" );
@@ -215,11 +237,14 @@ export async function readImportedSnapshot( datasetId: string ): Promise<StoredS
 }
 
 /** Keep a new import in this browser: for the signed-in account, or for the browser when there is none. */
-export async function addImportedSnapshot( snapshot: ImportSnapshot ): Promise<StoredSnapshot> {
+export async function addImportedSnapshot(
+	snapshot: ImportSnapshot,
+	uploadApproved: boolean
+): Promise<StoredSnapshot> {
 	if ( !isImportedSnapshot( snapshot ) ) {
 		throw new ImportDataError( "invalidRows" );
 	}
-	const entry    = _localEntry( snapshot, _accountScope() );
+	const entry    = _localEntry( snapshot, _accountScope(), uploadApproved );
 	const database = await openStore();
 	try {
 		await new Promise<void>( ( resolve, reject ) => {
@@ -270,16 +295,33 @@ export async function storeWorkspaceSnapshot(
 		if ( ( current === undefined ) !== ( expected === undefined ) ) {
 			return null;
 		}
-		if ( current?.workspaceRevision !== expected?.workspaceRevision ) {
+		if (
+			current?.workspaceRevision !== expected?.workspaceRevision ||
+			current?.uploadApproved !== expected?.uploadApproved
+		) {
 			return null;
 		}
 		if ( current && expected && !sameSnapshot( current.snapshot, expected.snapshot ) ) {
 			return null;
 		}
 		written = true;
-		return _workspaceEntry( snapshot, revision );
+		return _workspaceEntry( snapshot, revision, current?.uploadApproved === true );
 	} );
 	return written;
+}
+
+/** A legacy reservation with no workspace copy or recorded approval becomes a local import. */
+export async function keepUnapprovedImportHere( snapshot: ImportSnapshot ) {
+	await _update( snapshot.dataset.id, ( current ) => {
+		if (
+			current?.workspaceRevision !== "" ||
+			current.uploadApproved ||
+			!sameSnapshot( current.snapshot, snapshot )
+		) {
+			return null;
+		}
+		return _localEntry( current.snapshot, _accountScope(), false );
+	} );
 }
 
 /**
@@ -299,7 +341,7 @@ export async function forgetWorkspaceCopies( scope: string ) {
 						continue;
 					}
 					if ( entry.workspaceRevision === "" ) {
-						store.put( _localEntry( entry.snapshot, scope ) );
+						store.put( _localEntry( entry.snapshot, scope, entry.uploadApproved === true ) );
 					}
 					store.delete( entry.datasetId );
 				}

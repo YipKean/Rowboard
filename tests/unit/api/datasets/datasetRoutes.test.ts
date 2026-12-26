@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { openAccountDb } from "@/server/accounts/accountDb.mjs";
+import { sessionUser } from "@/server/accounts/sessions";
 import { workspaceDatabase } from "@/server/workspaceDatabase";
 import { MAX_DATASET_BODY_BYTES } from "@/server/datasetRoute";
 import { listDatasets } from "@/server/datasetStore";
 import { stockSnapshot } from "../../../support/importedSnapshots";
+import type { TestRole } from "../../../support/accounts";
 import { cookieFor, tempDataDir } from "../../../support/serverSession";
 import * as itemRoute from "@/app/api/datasets/[datasetId]/route";
 import * as listRoute from "@/app/api/datasets/route";
@@ -13,10 +15,15 @@ const ID   = "import-5f0c1e2a-1b2c-4d3e-8f90-123456789abc";
 const body = ( baseRevision = "", stock = 3 ) =>
 	JSON.stringify( { baseRevision, snapshot: stockSnapshot( ID, stock ) } );
 
-function send( method: string, cookie: string | undefined, content?: BodyInit, type = "application/json" ) {
+type Member = { cookie: string; scope?: string };
+
+function send( method: string, member: Member | undefined, content?: BodyInit, type = "application/json" ) {
 	const headers: Record<string, string> = { "content-type": type };
-	if ( cookie ) {
-		headers.cookie = cookie;
+	if ( member ) {
+		headers.cookie = member.cookie;
+		if ( member.scope ) {
+			headers[ "X-Workspace-Scope" ] = member.scope;
+		}
 	}
 	return new Request( `http://localhost/api/datasets/${ ID }`, {
 		method,
@@ -32,11 +39,16 @@ function params( datasetId = ID ) {
 
 async function asRoles( context: TestContext ) {
 	const dir = await tempDataDir( context );
+	async function member( role: TestRole ) {
+		const cookie = await cookieFor( dir, role );
+		const scope  = sessionUser( dir, cookie.slice( cookie.indexOf( "=" ) + 1 ) )!.scope;
+		return { cookie, scope };
+	}
 	return {
 		dir,
-		viewer: await cookieFor( dir, "viewer" ),
-		editor: await cookieFor( dir, "editor" ),
-		owner: await cookieFor( dir, "owner" ),
+		viewer: await member( "viewer" ),
+		editor: await member( "editor" ),
+		owner: await member( "owner" ),
 	};
 }
 
@@ -67,6 +79,17 @@ test( "any member lists and reads datasets; only the owner may write", async ( c
 		canWrite: false,
 		datasets: [ { id: ID, revision } ],
 	} );
+} );
+
+test( "dataset requests refuse a missing or mismatched account scope", async ( context ) => {
+	const { dir, owner, editor } = await asRoles( context );
+	for ( const scope of [ undefined, editor.scope ] ) {
+		const switched = { ...owner, scope };
+		assert.equal( ( await listRoute.GET( send( "GET", switched ) ) ).status, 403 );
+		assert.equal( ( await itemRoute.GET( send( "GET", switched ), params() ) ).status, 403 );
+		assert.equal( ( await itemRoute.PUT( send( "PUT", switched, body() ), params() ) ).status, 403 );
+	}
+	assert.deepEqual( listDatasets( workspaceDatabase( dir ) ), [] );
 } );
 
 test( "a stale or repeated create gets 409 with the current revision", async ( context ) => {

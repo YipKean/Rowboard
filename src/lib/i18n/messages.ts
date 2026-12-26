@@ -208,6 +208,8 @@ export const messages = {
 					"Other review changes here are not uploaded yet, and restoring would replace them. Wait until they are uploaded, or discard them first.",
 				restoreFailed:
 					"The changes could not be restored. They cannot be read, or this browser has no room left. Nothing was replaced.",
+				discardChanged:
+					"The review changes have changed. Nothing was discarded. Review them and confirm again.",
 				discardFailed:
 					"The workspace copy could not be loaded, so nothing was discarded. Try again when online.",
 				downloadFailed: "The changes could not be read.",
@@ -1252,10 +1254,12 @@ export const messages = {
 				"Import JSON or a SQLite file. Each snapshot can contain up to 1,000 records and stays in this browser.",
 			accountDescription:
 				"Import JSON or a SQLite file. Each snapshot can contain up to 1,000 records. It stays in this browser, also after you sign out, and opens only with your account.",
+			uploadUnavailableDescription:
+				"Workspace upload availability could not be checked. A file imported now stays in this browser and opens only with your account. Up to 1,000 records.",
 			sharedBrowserDescription:
 				"Import JSON or a SQLite file. Each snapshot can contain up to 1,000 records. It stays in this browser, and anyone who uses this browser can open it. Sign in first to keep it to your account.",
 			workspaceDescription:
-				"Import JSON or a SQLite file. Each snapshot can contain up to 1,000 records and is saved to the workspace, so it opens on your other devices.",
+				"Import JSON or a SQLite file. Each snapshot can contain up to 1,000 records and is saved to the workspace, so it opens on your other devices. Everyone in this workspace can open it.",
 			chooseFile: "Choose JSON or SQLite file",
 			loadingSnapshots: "Checking saved local snapshots…",
 			reading: "Reading file…",

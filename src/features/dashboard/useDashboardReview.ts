@@ -123,6 +123,7 @@ export function useDashboardReview(
 		ready,
 		syncs,
 		datasetsRef,
+		displayedRawRef: lastRawRef,
 		onReplaced: () => adoptStored( null ),
 		onRestored: () => {
 			adoptStored( null );
