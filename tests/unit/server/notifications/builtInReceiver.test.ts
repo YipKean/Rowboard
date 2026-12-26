@@ -122,6 +122,7 @@ test( "an upload is stored once and read back without the device details", async
 			direction: "debit",
 			merchant: "Test Shop",
 		},
+		_rowboard: { bigText: "Longer text", rule: "tng.paid" },
 	} );
 	const { rows } = await database.query( "SELECT * FROM notification_events" );
 	assert.doesNotMatch( JSON.stringify( rows ), /test-device|test-key/ );
@@ -429,4 +430,18 @@ test( "settings turn the receiver on, and unsafe ones close it", async ( context
 	// A list nobody can read may hold the only source, so its phone must not be told "not found".
 	Object.assign( process.env, { WEBHOOK_BEARER_TOKEN: "", LIVE_SOURCES: "[{" } );
 	assert.equal( builtInReceiver(), "misconfigured" );
+} );
+
+test( "the list sends the wording it cuts off, and only then", async () => {
+	const long  = `You earned 7 points at ${ "Kopi ".repeat( 60 ) }Corner`;
+	await send( upload( { text: long } ) );
+	await send( upload( { text: "Short", bigText: "Short" } ) );
+	const items = ( await ( await read( "/api/notifications" ) ).json() ).items as Record<string, unknown>[];
+	const cut   = items.find( ( item ) => item.text !== "Short" )!;
+	assert.equal( ( cut.text as string ).length, 240 );
+	assert.deepEqual( cut._rowboard, { text: long } );
+	assert.ok( !( "_rowboard" in items.find( ( item ) => item.text === "Short" )! ) );
+	const whole = await ( await read( `/api/notifications/${ cut.receiptId }` ) ).json();
+	assert.equal( whole.text, long );
+	assert.ok( !( "_rowboard" in whole ) );
 } );

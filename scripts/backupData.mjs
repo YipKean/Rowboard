@@ -21,7 +21,7 @@ import { isDeepStrictEqual } from "node:util";
 import { resolveDataDir } from "../src/server/dataDir.mjs";
 import { DATABASE_FILE } from "../src/server/workspaceDb.mjs";
 
-const stores    = [ DATABASE_FILE, "views.json", "review.json", "source-fields.json" ];
+const stores    = [ DATABASE_FILE, "views.json", "review.json", "source-fields.json", "message-formats.json" ];
 const sideFiles = [ "-wal", "-shm", "-journal" ].map( ( suffix ) => DATABASE_FILE + suffix );
 const manifest  = "backup.json";
 

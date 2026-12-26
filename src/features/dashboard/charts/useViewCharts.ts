@@ -6,7 +6,7 @@ import type { DashboardViewConfig, DashboardViewItem } from "@/lib/dashboard/con
 import type { DatasetBinding, DatasetDefinition } from "@/lib/datasets/contracts";
 import type { DashboardReview } from "../useDashboardReview";
 import { chartItems, withAddedItem, withUpdatedChart } from "../model/viewItems";
-import { newId } from "../newId";
+import { newId } from "@/lib/newId";
 import { useDashboardCharts } from "./useDashboardCharts";
 
 type Editor = { chartId: string | null; opener: HTMLElement };

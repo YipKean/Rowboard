@@ -31,7 +31,7 @@ import {
 	type FieldDraft,
 } from "./review/model/fieldDraft";
 export type { ReviewFilterTab } from "./review/components/ReviewFilterBar";
-import { newId } from "./newId";
+import { newId } from "@/lib/newId";
 
 type Props = {
 	datasetId: string;

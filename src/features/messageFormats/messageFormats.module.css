@@ -1,0 +1,573 @@
+.screen {
+	--accent: #6546d7;
+	--ink: #18182f;
+	--muted: #626780;
+	--line: #e3e3ef;
+	--control-border: #8c79bd;
+	container: messageFormats / inline-size;
+	min-width: 0;
+	padding: 4px 0 24px;
+	color: var(--ink);
+	font-size: 14px;
+}
+.screen,
+.screen * {
+	box-sizing: border-box;
+	min-width: 0;
+}
+.screen :is(h2, h3, h4, p, ul, dl, dd) {
+	margin: 0;
+	padding: 0;
+	overflow-wrap: anywhere;
+}
+.screen ul {
+	list-style: none;
+}
+.screen :is(input:not([type="checkbox"]), textarea) {
+	width: 100%;
+	min-height: 44px;
+	padding: 9px 11px;
+	border: 1px solid var(--control-border);
+	border-radius: 12px;
+	background: #fff;
+	color: var(--ink);
+	font: inherit;
+	/* Below 16px, phones zoom in when the box gets the focus. */
+	font-size: 16px;
+	line-height: 1.5;
+}
+.screen textarea {
+	display: block;
+	resize: vertical;
+}
+.screen :is(input, textarea)::placeholder {
+	color: var(--muted);
+	opacity: 1;
+}
+.screen input[type="checkbox"] {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	min-height: 0;
+	margin: 0;
+	accent-color: var(--accent);
+}
+.screen :focus-visible {
+	outline: 3px solid var(--accent);
+	outline-offset: 2px;
+}
+.screen h3:focus-visible {
+	outline: 0;
+}
+.intro {
+	margin-bottom: 20px;
+}
+.intro h2 {
+	font-size: 23px;
+}
+.intro p,
+.sectionHeader p,
+.panel p,
+.hint {
+	color: var(--muted);
+	font-size: 13px;
+	line-height: 1.5;
+}
+.intro p {
+	margin-top: 6px;
+}
+.notice {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px 12px;
+	margin-bottom: 12px !important;
+	padding: 8px 14px !important;
+	border: 1px solid #d8d0ef;
+	border-radius: 12px;
+	background: #f8f6ff;
+	color: #493583;
+}
+
+/* Formats on the left and fields on the right, 3 to 1. */
+.columns {
+	display: grid;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+	align-items: start;
+	gap: 20px;
+}
+.main {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 28px;
+}
+.sectionHeader {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 16px;
+	margin-bottom: 10px;
+}
+.sectionHeader > div {
+	flex: 1 1 220px;
+}
+.sectionHeader h3 {
+	font-size: 18px;
+}
+
+.sets {
+	border: 1px solid var(--line);
+	border-radius: 15px;
+	background: #fff;
+}
+.sets > li {
+	display: grid;
+	grid-template-columns: 44px minmax(0, 1fr);
+	align-items: start;
+	padding: 0 14px 0 6px;
+}
+.sets > li + li {
+	border-top: 1px solid var(--line);
+}
+.setSwitch {
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 56px;
+	cursor: pointer;
+}
+/* The list draws the lines between sets. */
+details.set {
+	--disclosure-margin: 0;
+	border: 0;
+}
+.setFormats {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	padding-bottom: 8px !important;
+}
+.setFormats li {
+	padding: 8px 0;
+	border-top: 1px solid #efedf4;
+	line-height: 1.9;
+	overflow-wrap: anywhere;
+}
+.setFormats small {
+	display: block;
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.field {
+	display: inline-block;
+	max-width: 100%;
+	padding: 1px 9px;
+	border-radius: 999px;
+	background: #f1edff;
+	color: #514090;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+}
+.field[data-own="true"] {
+	background: #dff3ee;
+	color: #0b5a4a;
+}
+
+.group {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 10px;
+}
+.group + .group,
+.editor + .group {
+	margin-top: 22px;
+}
+.groupHeader {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px 12px;
+}
+.groupHeader h4 {
+	font-size: 15px;
+}
+.groupForm {
+	margin-bottom: 14px;
+	padding: 14px;
+	border: 1px solid var(--line);
+	border-radius: 15px;
+	background: #fff;
+}
+.formActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.groupForm .formActions input {
+	flex: 1 1 200px;
+	width: auto;
+}
+.card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 4px;
+	padding: 12px 14px;
+	border: 1px solid var(--line);
+	border-radius: 15px;
+	background: #fff;
+}
+.card[data-broken="true"] {
+	border-color: #f2c9c5;
+	background: #fff6f5;
+}
+.cardTop {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 10px;
+}
+.wording {
+	padding-top: 8px !important;
+	font-size: 15px;
+	line-height: 1.9;
+	white-space: pre-wrap;
+}
+.cardActions {
+	display: flex;
+	flex-shrink: 0;
+	gap: 4px;
+}
+.cardFoot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0 12px;
+	color: var(--muted);
+	font-size: 13px;
+}
+.empty {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: start;
+	gap: 12px;
+	padding: 18px !important;
+	border: 1px dashed #cfc6eb;
+	border-radius: 15px;
+	color: var(--muted);
+}
+
+.editor {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 18px;
+	padding: 18px;
+	border: 1px solid #a99ad8;
+	border-radius: 15px;
+	background: #fff;
+	box-shadow: 0 6px 24px rgb(55 39 100 / 8%);
+}
+.editor h4 {
+	font-size: 17px;
+}
+.label {
+	display: block;
+	margin-bottom: 6px !important;
+	color: #4f5067;
+	font-size: 13px;
+	font-weight: 600;
+}
+.hint {
+	margin-top: 6px !important;
+}
+/* The box and its highlights share one grid cell, so both wrap and grow alike. */
+.typed {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.typed > * {
+	grid-area: 1 / 1;
+}
+.screen .typed textarea {
+	z-index: 1;
+	min-height: 76px;
+	background: transparent;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	resize: none;
+}
+.highlights {
+	min-height: 76px;
+	padding: 9px 11px;
+	border: 1px solid transparent;
+	color: transparent;
+	font-size: 16px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.highlights mark {
+	border-radius: 4px;
+	background: #ddd3ff;
+	color: transparent;
+}
+.highlights mark[data-own="true"] {
+	background: #c4eae0;
+}
+.highlights mark[data-new="true"] {
+	background: #ffe3a6;
+}
+.fieldButton {
+	max-width: 100%;
+	min-height: 44px;
+	padding: 8px 13px;
+	border: 1px solid #d8d0ef;
+	border-radius: 999px;
+	background: #f1edff;
+	color: #514090;
+	font: inherit;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+.fieldButton[data-own="true"] {
+	border-color: #a9d9cd;
+	background: #dff3ee;
+	color: #0b5a4a;
+}
+.nearFields {
+	display: none;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 10px;
+}
+.suggestions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.suggestions button {
+	justify-content: flex-start;
+	font-weight: 500;
+	text-align: left;
+}
+.introduced {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: start;
+	gap: 10px;
+	padding: 14px;
+	border: 1px solid #e9c877;
+	border-radius: 12px;
+	background: #fff9ea;
+}
+.choice {
+	display: inline-flex;
+	max-width: 100%;
+	border: 1px solid #cfc6eb;
+	border-radius: 12px;
+	background: #fff;
+	overflow: hidden;
+}
+.choice button {
+	min-height: 44px;
+	padding: 8px 14px;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: #493583;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+.choice button + button {
+	border-left: 1px solid #cfc6eb;
+}
+.choice button[aria-pressed="true"] {
+	background: #6546d7;
+	color: #fff;
+}
+.screen .choice button:focus-visible {
+	outline-color: #c9bafa;
+	outline-offset: -4px;
+}
+.check {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	cursor: pointer;
+}
+.pair {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: start;
+	gap: 16px;
+}
+.fit,
+.misfit {
+	margin-top: 10px !important;
+	padding: 12px 14px !important;
+	border: 1px solid #a9d9cd;
+	border-radius: 12px;
+	background: #edf8f4;
+}
+.fit > p {
+	font-weight: 600;
+}
+.fit dl {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+	gap: 8px 14px;
+	margin-top: 8px;
+}
+.fit dt {
+	color: #4b5f59;
+	font-size: 13px;
+}
+.fit dd {
+	font-weight: 700;
+}
+.misfit {
+	border-color: #f2c9c5;
+	background: #fff6f5;
+	color: #7c1d18;
+}
+.editorActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 14px;
+	border-top: 1px solid var(--line);
+}
+.editorActions .error {
+	flex: 1 1 220px;
+}
+.error {
+	color: #a52a23;
+	font-size: 13px;
+}
+
+.panel {
+	position: sticky;
+	top: 16px;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 16px;
+	padding: 16px;
+	border: 1px solid var(--line);
+	border-radius: 15px;
+	background: #fff;
+}
+.panel h3 {
+	margin-bottom: 4px;
+	font-size: 16px;
+}
+.panel h4 {
+	margin-bottom: 8px;
+	color: #4f5067;
+	font-size: 13px;
+}
+.panel ul {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 10px;
+}
+.panel small {
+	display: block;
+	margin-top: 4px;
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.4;
+}
+.panel code {
+	padding: 3px 8px;
+	border-radius: 999px;
+	background: #f1edff;
+	color: #514090;
+	overflow-wrap: anywhere;
+}
+.panel code[data-own="true"] {
+	background: #dff3ee;
+	color: #0b5a4a;
+}
+.ownField {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+}
+.newField {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: start;
+	gap: 10px;
+	padding: 12px;
+	border-radius: 12px;
+	background: #f8f7fb;
+}
+.newField > div:first-child {
+	width: 100%;
+}
+.newField label {
+	display: block;
+	margin-bottom: 6px;
+	color: #4f5067;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.removeMessage {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.export {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 12px;
+}
+.export p {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.export pre {
+	margin: 0;
+	padding: 14px;
+	border-radius: 12px;
+	background: #18182f;
+	color: #ece8ff;
+	font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+	font-size: 12px;
+	line-height: 1.6;
+	tab-size: 2;
+	overflow-x: auto;
+}
+
+/* Narrow: the fields go below the formats, and an open editor has its own row of them. */
+@container messageFormats (width <= 820px) {
+	.columns {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.panel {
+		position: static;
+	}
+	.nearFields {
+		display: flex;
+	}
+}
+@container messageFormats (width <= 560px) {
+	.pair {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.editor {
+		padding: 14px;
+	}
+}

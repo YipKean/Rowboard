@@ -16,41 +16,50 @@ import ViewPicker from "@/components/view-picker/ViewPicker";
 import { groupViews, type ViewPickerItem } from "@/components/view-picker/viewSelection";
 import styles from "./workspaceNavigation.module.css";
 
+/** What fills the page beside the sidebar: the open view, or one of the workspace's own screens. */
+export type WorkspaceScreen = "view" | "lookups" | "formats";
+
 type WorkspaceNavigationProps = {
 	views: readonly ViewPickerItem[];
 	activeViewId: string;
 	recentIds: readonly string[];
 	pinnedIds: readonly string[];
 	onPinnedIdsChange: Dispatch<SetStateAction<string[]>>;
-	showingLookups: boolean;
+	screen: WorkspaceScreen;
 	showAccounts: boolean;
 	onSelectView: ( id: string ) => void;
 	onShowLookups: () => void;
+	/** Without this, the sidebar has no Message formats. */
+	onShowFormats?: () => void;
 	onShowSettings: ( opener: HTMLButtonElement ) => void;
 	heading?: ReactNode;
 	utilityActions: ReactNode;
 	viewAction?: ReactNode;
 	children: ReactNode;
 	lookups: ReactNode;
+	/** Stays on the page while another screen shows, so a format being written is not lost. */
+	formats?: ReactNode;
 };
 
 type WorkspaceNavigationListProps = {
 	activeViewId: string;
-	showingLookups: boolean;
+	screen: WorkspaceScreen;
 	showAccounts: boolean;
 	pinnedViews: readonly ViewPickerItem[];
 	recentViews: readonly ViewPickerItem[];
 	firstItemFocus?: boolean;
 	onSelectView: ( id: string ) => void;
 	onShowLookups: () => void;
+	onShowFormats?: () => void;
 	onShowSettings: ( opener: HTMLButtonElement ) => void;
 };
 
-type IconName = "view" | "lookups" | "settings" | "accounts" | "collapse" | "menu" | "workspace";
+type IconName = "view" | "lookups" | "formats" | "settings" | "accounts" | "collapse" | "menu" | "workspace";
 
 const iconPaths: Record<IconName, string[]> = {
 	view: [ "M6.25 3.75h7.5l4 4v12.5H6.25z", "M13.75 3.75v4h4M9 12h6M9 15.5h6" ],
 	lookups: [ "M8 5.5h11M8 12h11M8 18.5h11", "M4.5 5.5h.01M4.5 12h.01M4.5 18.5h.01" ],
+	formats: [ "M4 5h16v11.5h-9L6.5 20v-3.5H4z", "m9.5 8.5-2 2.25 2 2.25M14.5 8.5l2 2.25-2 2.25" ],
 	settings: [
 		"M4 7h8M16 7h4M4 17h4M12 17h8",
 		"M12 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
@@ -85,13 +94,14 @@ function WorkspaceIdentity() {
 
 function WorkspaceNavigationList( {
 	activeViewId,
-	showingLookups,
+	screen,
 	showAccounts,
 	pinnedViews,
 	recentViews,
 	firstItemFocus = false,
 	onSelectView,
 	onShowLookups,
+	onShowFormats,
 	onShowSettings,
 }: WorkspaceNavigationListProps ) {
 	const t          = useTranslations( "dashboard.navigation" );
@@ -108,12 +118,22 @@ function WorkspaceNavigationList( {
 				<button
 					autoFocus   ={ firstItemFocus }
 					type        ="button"
-					aria-current={ showingLookups ? "page" : undefined }
+					aria-current={ screen === "lookups" ? "page" : undefined }
 					onClick     ={ onShowLookups }
 				>
 					<WorkspaceIcon name="lookups" />
 					<span>{ t( "lookups" ) }</span>
 				</button>
+				{ onShowFormats && (
+					<button
+						type        ="button"
+						aria-current={ screen === "formats" ? "page" : undefined }
+						onClick     ={ onShowFormats }
+					>
+						<WorkspaceIcon name="formats" />
+						<span>{ t( "formats" ) }</span>
+					</button>
+				) }
 				<button
 					type         ="button"
 					aria-haspopup="dialog"
@@ -139,7 +159,7 @@ function WorkspaceNavigationList( {
 								key         ={ view.id }
 								type        ="button"
 								aria-current={
-									!showingLookups && activeViewId === view.id ? "page" : undefined
+									screen === "view" && activeViewId === view.id ? "page" : undefined
 								}
 								onClick     ={ () => onSelectView( view.id ) }
 							>
@@ -162,16 +182,18 @@ export default function WorkspaceNavigation( {
 	recentIds,
 	pinnedIds,
 	onPinnedIdsChange,
-	showingLookups,
+	screen,
 	showAccounts,
 	onSelectView,
 	onShowLookups,
+	onShowFormats,
 	onShowSettings,
 	heading,
 	utilityActions,
 	viewAction,
 	children,
 	lookups,
+	formats,
 }: WorkspaceNavigationProps ) {
 	const t                                           = useTranslations( "dashboard.navigation" );
 	const sidebarId                                   = useId();
@@ -260,6 +282,12 @@ export default function WorkspaceNavigation( {
 		onShowLookups();
 		closeMobileMenu();
 	};
+	const navigateToFormats            =
+		onShowFormats &&
+		( () => {
+			onShowFormats();
+			closeMobileMenu();
+		} );
 	// The drawer closes at once, so its scroll lock is released before the settings dialog takes its own,
 	// and focus returns to the menu button because the drawer's button is gone.
 	const openSettings                 = ( opener: HTMLButtonElement ) => {
@@ -315,20 +343,21 @@ export default function WorkspaceNavigation( {
 					<WorkspaceIdentity />
 					<WorkspaceNavigationList
 						activeViewId  ={ activeViewId }
-						showingLookups={ showingLookups }
+						screen        ={ screen }
 						showAccounts  ={ showAccounts }
 						pinnedViews   ={ pinnedViews }
 						recentViews   ={ recentViews }
 						onSelectView  ={ navigateToView }
 						onShowLookups ={ navigateToLookups }
+						onShowFormats ={ navigateToFormats }
 						onShowSettings={ openSettings }
 					/>
 				</aside>
 				<div className={ styles.mainContent }>
-					{ !showingLookups && heading && (
+					{ screen === "view" && heading && (
 						<div className={ `${ styles.contentInset } ${ styles.headingInset }` }>{ heading }</div>
 					) }
-					<div className={ styles.viewNavigation } hidden={ showingLookups }>
+					<div className={ styles.viewNavigation } hidden={ screen !== "view" }>
 						{ views.length > 0 && (
 							<ViewPicker
 								views            ={ views }
@@ -341,10 +370,15 @@ export default function WorkspaceNavigation( {
 							/>
 						) }
 					</div>
-					<div className={ styles.contentInset } hidden={ showingLookups }>
+					<div className={ styles.contentInset } hidden={ screen !== "view" }>
 						{ children }
 					</div>
-					{ showingLookups && <div className={ styles.lookupsContent }>{ lookups }</div> }
+					{ screen === "lookups" && <div className={ styles.lookupsContent }>{ lookups }</div> }
+					{ formats && (
+						<div className={ styles.lookupsContent } hidden={ screen !== "formats" }>
+							{ formats }
+						</div>
+					) }
 				</div>
 			</div>
 			<dialog
@@ -380,13 +414,14 @@ export default function WorkspaceNavigation( {
 				<div className={ styles.drawerBody }>
 					<WorkspaceNavigationList
 						activeViewId  ={ activeViewId }
-						showingLookups={ showingLookups }
+						screen        ={ screen }
 						showAccounts  ={ showAccounts }
 						pinnedViews   ={ pinnedViews }
 						recentViews   ={ recentViews }
 						firstItemFocus
 						onSelectView  ={ navigateToView }
 						onShowLookups ={ navigateToLookups }
+						onShowFormats ={ navigateToFormats }
 						onShowSettings={ openSettings }
 					/>
 				</div>

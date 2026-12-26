@@ -4,8 +4,11 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { defaultDashboardConfig } from "@/lib/dashboard/contracts";
 import type { DatasetDefinition } from "@/lib/datasets/contracts";
+import { EMPTY_FORMATS } from "@/lib/messageFormats/document";
 import { openAccountDb } from "@/server/accounts/accountDb.mjs";
 import { cookieFor, tempDataDir } from "../../support/serverSession";
+import * as builtInFormatsRoute from "@/app/api/message-formats/built-in/route";
+import * as formatsRoute from "@/app/api/message-formats/route";
 import * as reviewRoute from "@/app/api/review/route";
 import * as sourceFieldsRoute from "@/app/api/source-fields/route";
 import * as viewsRoute from "@/app/api/views/route";
@@ -35,6 +38,8 @@ const fieldsBody                 = JSON.stringify( {
 	fields: [ { id: "@a", path: [ "a" ], label: "A", type: "text" } ],
 } );
 
+const formatsBody = JSON.stringify( { baseRevision: "", formats: EMPTY_FORMATS } );
+
 function send( method: string, cookie: string | undefined, body?: BodyInit, type = "application/json" ) {
 	const headers: Record<string, string> = { "content-type": type };
 	if ( cookie ) {
@@ -62,7 +67,7 @@ async function asRoles( context: TestContext ) {
 
 test( "reads need a signed-in member; any role may read", async ( context ) => {
 	const { viewer } = await asRoles( context );
-	for ( const route of [ viewsRoute, reviewRoute, sourceFieldsRoute ] ) {
+	for ( const route of [ viewsRoute, reviewRoute, sourceFieldsRoute, formatsRoute ] ) {
 		const refused = await route.GET( send( "GET", undefined ) );
 		assert.equal( refused.status, 401 );
 		assert.equal( refused.headers.get( "cache-control" ), "no-store" );
@@ -79,6 +84,7 @@ test( "writes need an editor or owner; the check comes before the body is read",
 	const writes                         = [
 		{ route: viewsRoute, body: viewsBody, file: "views.json" },
 		{ route: reviewRoute, body: reviewBody, file: "review.json" },
+		{ route: formatsRoute, body: formatsBody, file: "message-formats.json" },
 	];
 	for ( const { route, body, file } of writes ) {
 		// Wrong content type and an oversized-looking body would be 415 and 413 if the body came first.
@@ -170,12 +176,42 @@ test( "with DATA_DIR=off nothing needs a login", async ( context ) => {
 		}
 	} );
 	process.env.DATA_DIR = "off";
-	for ( const route of [ viewsRoute, reviewRoute, sourceFieldsRoute ] ) {
+	for ( const route of [ viewsRoute, reviewRoute, sourceFieldsRoute, formatsRoute ] ) {
 		const read = await route.GET( send( "GET", undefined ) );
 		assert.equal( read.status, 200 );
 		assert.deepEqual( await read.json(), { enabled: false } );
 	}
 	assert.equal( ( await viewsRoute.PUT( send( "PUT", undefined, viewsBody ) ) ).status, 404 );
 	assert.equal( ( await reviewRoute.PUT( send( "PUT", undefined, reviewBody ) ) ).status, 404 );
+	assert.equal( ( await formatsRoute.PUT( send( "PUT", undefined, formatsBody ) ) ).status, 404 );
 	assert.equal( ( await sourceFieldsRoute.POST( send( "POST", undefined, fieldsBody ) ) ).status, 404 );
+	assert.equal( ( await builtInFormatsRoute.GET( send( "GET", undefined ) ) ).status, 200 );
+} );
+
+test( "the built-in formats need a signed-in member and the built-in receiver", async ( context ) => {
+	const { viewer }                 = await asRoles( context );
+	const names                      = [ "WEBHOOK_BEARER_TOKEN", "NOTIFICATION_RULES" ] as const;
+	const original                   = names.map( ( name ) => process.env[ name ] );
+	context.after( () =>
+		names.forEach( ( name, index ) => {
+			if ( original[ index ] === undefined ) {
+				delete process.env[ name ];
+			} else {
+				process.env[ name ] = original[ index ];
+			}
+		} )
+	);
+	const sets                       = async () => {
+		const response = await builtInFormatsRoute.GET( send( "GET", viewer ) );
+		return ( await response.json() ).sets.map( ( set: { id: string } ) => set.id );
+	};
+	assert.equal( ( await builtInFormatsRoute.GET( send( "GET", undefined ) ) ).status, 401 );
+	delete process.env.WEBHOOK_BEARER_TOKEN;
+	assert.deepEqual( await sets(), [] );
+	process.env.WEBHOOK_BEARER_TOKEN = "w".repeat( 32 );
+	assert.deepEqual( await sets(), [ "mae", "ryt", "tng" ] );
+	process.env.NOTIFICATION_RULES   = "tng";
+	assert.deepEqual( await sets(), [ "tng" ] );
+	process.env.NOTIFICATION_RULES   = "off";
+	assert.deepEqual( await sets(), [] );
 } );
