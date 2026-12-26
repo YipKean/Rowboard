@@ -21,8 +21,11 @@ async function connect( page: Page ) {
 
 async function openScreen( page: Page ) {
 	const link = page.getByRole( "button", { name: "Message formats", exact: true } );
+	const menu = page.getByRole( "button", { name: "Menu", exact: true } );
+	// A phone keeps the sidebar behind the menu button. One of the two shows once the page has loaded.
+	await expect( link.or( menu ).filter( { visible: true } ).first() ).toBeVisible();
 	if ( !( await link.isVisible() ) ) {
-		await page.getByRole( "button", { name: "Menu", exact: true } ).click();
+		await menu.click();
 	}
 	await link.click();
 	await expect( screen( page ) ).toBeVisible();
@@ -36,8 +39,11 @@ async function replaceWords( page: Page, words: string, field: string ) {
 		element.focus();
 		element.setSelectionRange( start, start + part.length );
 	}, words );
-	await editor( page )
+	// Beside the box on a phone, and in the panel on the right on a computer.
+	await screen( page )
 		.getByRole( "button", { name: `{${ field }}`, exact: true } )
+		.filter( { visible: true } )
+		.first()
 		.click();
 }
 
@@ -71,7 +77,10 @@ for ( const [ name, viewport ] of [
 		await box.fill( ( await box.inputValue() ).replace( "19 points", "{points} points" ) );
 		await expect( box ).toHaveValue( WORDING );
 		await expect( editor( page ).getByText( "It fits. The table gets:" ) ).toBeVisible();
-		await expect( editor( page ).getByRole( "radio", { name: "Number", exact: true } ) ).toBeChecked();
+		await expect( editor( page ).getByRole( "button", { name: "Number", exact: true } ) ).toHaveAttribute(
+			"aria-pressed",
+			"true"
+		);
 		expect(
 			await page.evaluate(
 				() => document.documentElement.scrollWidth - document.documentElement.clientWidth
