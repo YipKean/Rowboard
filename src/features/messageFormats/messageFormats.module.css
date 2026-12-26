@@ -99,6 +99,7 @@
 }
 .main {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 28px;
 }
 .sectionHeader {
@@ -144,6 +145,7 @@ details.set {
 }
 .setFormats {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	padding-bottom: 8px !important;
 }
 .setFormats li {
@@ -178,6 +180,7 @@ details.set {
 
 .group {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 10px;
 }
 .group + .group,
@@ -212,6 +215,7 @@ details.set {
 }
 .card {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 4px;
 	padding: 12px 14px;
 	border: 1px solid var(--line);
@@ -250,6 +254,7 @@ details.set {
 }
 .empty {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	justify-items: start;
 	gap: 12px;
 	padding: 18px !important;
@@ -260,6 +265,7 @@ details.set {
 
 .editor {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 18px;
 	padding: 18px;
 	border: 1px solid #a99ad8;
@@ -283,6 +289,7 @@ details.set {
 /* The box and its highlights share one grid cell, so both wrap and grow alike. */
 .typed {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 }
 .typed > * {
 	grid-area: 1 / 1;
@@ -352,6 +359,7 @@ details.set {
 }
 .introduced {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	justify-items: start;
 	gap: 10px;
 	padding: 14px;
@@ -452,6 +460,7 @@ details.set {
 	position: sticky;
 	top: 16px;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 16px;
 	padding: 16px;
 	border: 1px solid var(--line);
@@ -469,6 +478,7 @@ details.set {
 }
 .panel ul {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 10px;
 }
 .panel small {
@@ -497,6 +507,7 @@ details.set {
 }
 .newField {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	justify-items: start;
 	gap: 10px;
 	padding: 12px;
@@ -520,6 +531,7 @@ details.set {
 }
 .export {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 12px;
 }
 .export p {
