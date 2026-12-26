@@ -143,6 +143,8 @@ test( "field names are tidied and the currency comes from the symbol", () => {
 	assert.equal( fieldKey( " Parcel No. " ), "parcel_no" );
 	assert.deepEqual( wordingFields( "{Parcel no} {text} {parcel_no}" ), [ "parcel_no", "text" ] );
 	assert.ok( isUsableFieldKey( "订单" ) );
+	assert.ok( isUsableFieldKey( "2nd" ) );
+	assert.ok( !isUsableFieldKey( "2" ) );
 	for ( const [ wording, currency ] of [
 		[ "RM{amount}", "MYR" ],
 		[ "Paid rm {amount}", "MYR" ],

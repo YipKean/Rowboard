@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assertPagedSession } from "../../support/sessionConformance";
-import { notificationProvider } from "@/features/notifications/notificationAdapter";
+import { createNotificationProvider } from "@/features/notifications/notificationAdapter";
 
-const receipts      = notificationProvider.datasets.receipts;
+const receipts      = createNotificationProvider().datasets.receipts;
 const createSession = ( credential: string ) =>
 	receipts.createSession( { sourceId: "receiver-fixture", credential } );
 

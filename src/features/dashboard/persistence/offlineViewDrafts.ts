@@ -1,5 +1,5 @@
 import { workspaceStorage } from "@/lib/session/scopedStorage";
-import { newUuid } from "../newId";
+import { newUuid } from "@/lib/newId";
 import {
 	isCacheScope,
 	isSigningOut,

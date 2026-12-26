@@ -90,13 +90,16 @@ function _compile( name: string, pack: RulePack ): CompiledRule[] {
 		}
 		const custom = _customPlaceholders( rule.fields ?? {} );
 		const known  = { ...placeholders, ...custom.placeholders };
-		// A placeholder starts with a letter, so repeat counts such as \d{3} are left alone.
-		const source = rule.pattern.replace( /\{(\p{L}[\p{L}\p{N}_]*|')\}/gu, ( _match, key: string ) => {
-			if ( !Object.hasOwn( known, key ) ) {
-				throw fail( `{${ key }} is not a placeholder` );
+		// A placeholder has a letter in it, so repeat counts such as \d{3} are left alone.
+		const source = rule.pattern.replace(
+			/\{([\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*|')\}/gu,
+			( _match, key: string ) => {
+				if ( !Object.hasOwn( known, key ) ) {
+					throw fail( `{${ key }} is not a placeholder` );
+				}
+				return known[ key ];
 			}
-			return known[ key ];
-		} );
+		);
 		try {
 			return {
 				...rule,

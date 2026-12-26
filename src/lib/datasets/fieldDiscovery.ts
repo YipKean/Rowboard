@@ -173,6 +173,11 @@ function _humanize( segment: string ): string {
 	return _capped( words.charAt( 0 ).toUpperCase() + words.slice( 1 ), MAX_SEGMENT_LABEL );
 }
 
+/** How a source key is shown when nothing else has the name yet: "parcel_no" is "Parcel no". */
+export function sourceKeyLabel( key: string ) {
+	return _humanize( key );
+}
+
 function _labelFor( id: string, path: string[], taken: Set<string> ): string {
 	const simple    = _humanize( path[ path.length - 1 ] );
 	if ( simple && !taken.has( simple.toLowerCase() ) ) {

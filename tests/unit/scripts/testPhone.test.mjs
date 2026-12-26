@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { outcome, phoneUpload, SAMPLES } from "../../../scripts/testPhone.mjs";
-import { activeClassifier } from "../../../src/server/notifications/classify.ts";
+import { activeReader } from "../../../src/server/notifications/classify.ts";
 import { isSensitive, parseIncoming } from "../../../src/server/notifications/incoming.ts";
 
 test( "the receiver takes every sample as an upload, and refuses only the code", () => {
@@ -14,9 +14,9 @@ test( "the receiver takes every sample as an upload, and refuses only the code",
 } );
 
 test( "the samples show each kind of record the bank rules make", () => {
-	const classify = activeClassifier();
+	const reader   = activeReader();
 	const read     = SAMPLES.slice( 0, 5 ).map( ( sample ) => {
-		const { kind, direction, amount, merchant } = classify( phoneUpload( sample ) );
+		const { kind, direction, amount, merchant } = reader( phoneUpload( sample ) ).processed;
 		return [ kind, direction, amount, merchant ];
 	} );
 	assert.deepEqual( read, [

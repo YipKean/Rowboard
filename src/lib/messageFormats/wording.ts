@@ -1,4 +1,4 @@
-import { discoveredFieldId, MAX_FIELD_ID_LENGTH } from "@/lib/datasets/fieldDiscovery";
+import { discoveredFieldId, discoveredPath, MAX_FIELD_ID_LENGTH } from "@/lib/datasets/fieldDiscovery";
 
 // How a person writes a message format: plain text with fields in curly brackets, such as
 // "You've received RM{amount} from {merchant}". Nothing here is ever used as a regular expression.
@@ -34,9 +34,15 @@ export function customFieldId( key: string ) {
 	return discoveredFieldId( [ FIELDS_KEY, key ] );
 }
 
-/** Whether discovery can hold a field with this key. Other scripts take more room than Latin letters. */
+/** The key of the custom field a dataset field holds, or null when it holds something else. */
+export function customFieldKey( id: string ) {
+	const path = discoveredPath( id );
+	return path?.length === 2 && path[ 0 ] === FIELDS_KEY ? path[ 1 ] : null;
+}
+
+/** Whether a field can have this key. Discovery limits its length, and other scripts take more room. */
 export function isUsableFieldKey( key: string ) {
-	return key !== "" && key === fieldKey( key ) && customFieldId( key ).length <= MAX_FIELD_ID_LENGTH;
+	return /\p{L}/u.test( key ) && key === fieldKey( key ) && customFieldId( key ).length <= MAX_FIELD_ID_LENGTH;
 }
 
 export function wordingParts( wording: string ): WordingPart[] {
@@ -168,10 +174,14 @@ export function symbolAtStart( text: string ) {
 	return SYMBOLS.find( ( [ symbol ] ) => upper.startsWith( symbol ) )?.[ 0 ] ?? "";
 }
 
-/** The currency typed right before {amount}, such as MYR for "RM{amount}", or null. */
-export function typedCurrency( wording: string ) {
+/** The symbol or code typed right before {amount}, such as RM for "RM{amount}", and its currency. */
+export function typedSymbol( wording: string ) {
 	const parts  = wordingParts( wording );
 	const index  = parts.findIndex( ( part ) => "field" in part && part.field === "amount" );
 	const before = index > 0 ? parts[ index - 1 ] : null;
-	return before && "text" in before ? ( symbolAtEnd( before.text )?.currency ?? null ) : null;
+	return before && "text" in before ? symbolAtEnd( before.text ) : null;
+}
+
+export function typedCurrency( wording: string ) {
+	return typedSymbol( wording )?.currency ?? null;
 }
