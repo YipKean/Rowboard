@@ -18,23 +18,29 @@ import {
 export type SignOutStep =
 	"idle" | "confirming" | "pending" | "failed" | "clearing" | "cleanupFailed" | "unconfirmed";
 
+/** Imported files that stay in this browser after signing out: the account's own, and ones anyone here can open. */
+export type KeptImports = { account: number; device: number };
+
 type Options = {
 	// What signing out would lose now, one entry per edit, such as each stored draft's id. Empty: nothing.
 	unsyncedEdits: () => string[];
+	keptImports: () => KeptImports;
 	// Removes one account's cached workspace data from this browser, except edits outside the stored confirmation.
 	clearWorkspace: ( scope: string ) => Promise<void>;
 };
 
 /**
- * Explicit sign-out: asks before discarding unsynced edits, ends the server session, then removes this
- * account's copy of the workspace and reloads. A failed logout request removes nothing. The last check
- * and the move away from the account hold the account's edit lock, so a draft saved meanwhile is either
- * shown in a new confirmation or refused.
+ * Explicit sign-out: asks before discarding unsynced edits or leaving imported files behind, ends the
+ * server session, then removes this account's copy of the workspace and reloads. A failed logout request
+ * removes nothing. The last check and the move away from the account hold the account's edit lock, so a
+ * draft saved meanwhile is either shown in a new confirmation or refused.
  */
-export function useSignOut( { unsyncedEdits, clearWorkspace }: Options ) {
+export function useSignOut( { unsyncedEdits, keptImports, clearWorkspace }: Options ) {
 	const [ step, setStep ]       = useState<SignOutStep>( "idle" );
 	// Asked again because edits appeared after the user last confirmed.
 	const [ changed, setChanged ] = useState( false );
+	// What the confirmation is about.
+	const [ asked, setAsked ]     = useState( { discards: false, imports: { account: 0, device: 0 } } );
 	const approved                = useRef<string[]>( [] );
 	const scopeRef                = useRef<string | null>( null );
 	// True once other pages were moved away from the account.
@@ -46,6 +52,11 @@ export function useSignOut( { unsyncedEdits, clearWorkspace }: Options ) {
 		() => unsyncedEdits().some( ( edit ) => !approved.current.includes( edit ) ),
 		[ unsyncedEdits ]
 	);
+
+	const _confirm = useCallback( () => {
+		approved.current = unsyncedEdits();
+		setAsked( { discards: approved.current.length > 0, imports: keptImports() } );
+	}, [ unsyncedEdits, keptImports ] );
 
 	const _leaveAccount = useCallback( () => {
 		const keep           = !!scopeRef.current && _unapproved();
@@ -84,7 +95,7 @@ export function useSignOut( { unsyncedEdits, clearWorkspace }: Options ) {
 		const account = scope.kind === "account" ? scope.scope : null;
 		const outcome = await withAccountEditLock( account, async () => {
 			if ( _unapproved() ) {
-				approved.current = unsyncedEdits();
+				_confirm();
 				return "changed" as const;
 			}
 			if ( !account ) {
@@ -120,17 +131,18 @@ export function useSignOut( { unsyncedEdits, clearWorkspace }: Options ) {
 			return;
 		}
 		await clear();
-	}, [ clear, unsyncedEdits, _unapproved, _leaveAccount ] );
+	}, [ clear, _confirm, _unapproved, _leaveAccount ] );
 
 	const request = useCallback( () => {
-		approved.current = unsyncedEdits();
+		const kept = keptImports();
+		_confirm();
 		setChanged( false );
-		if ( approved.current.length ) {
+		if ( approved.current.length || kept.account || kept.device ) {
 			setStep( "confirming" );
 			return;
 		}
 		void leave();
-	}, [ unsyncedEdits, leave ] );
+	}, [ keptImports, _confirm, leave ] );
 
 	const cancel = useCallback( () => {
 		approved.current = [];
@@ -155,6 +167,7 @@ export function useSignOut( { unsyncedEdits, clearWorkspace }: Options ) {
 	return {
 		step,
 		changed,
+		asked,
 		request,
 		cancel,
 		confirm: leave,

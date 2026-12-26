@@ -27,9 +27,18 @@ export async function resetServerData() {
 }
 
 /** Signs `request` in to the 3102 server; its browser context or request fixture then carries the session cookie. */
-export async function signInAs( request: APIRequestContext, role: TestRole = "editor" ) {
-	const response = await request.post( `${ serverOrigin }/api/session`, { data: testAccounts[ role ] } );
+export async function signInAs( request: APIRequestContext, role: TestRole = "editor", origin = serverOrigin ) {
+	const response = await request.post( `${ origin }/api/session`, { data: testAccounts[ role ] } );
 	if ( !response.ok() ) {
 		throw new Error( `Signing in as ${ role } failed with ${ response.status() }.` );
 	}
+}
+
+export async function datasetHeaders( request: APIRequestContext ) {
+	const response = await request.get( `${ serverOrigin }/api/session` );
+	const { user } = await response.json();
+	if ( !user?.scope ) {
+		throw new Error( "Dataset test request needs an account scope." );
+	}
+	return { "X-Workspace-Scope": user.scope as string };
 }

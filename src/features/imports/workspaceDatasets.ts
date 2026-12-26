@@ -1,6 +1,12 @@
+import { pageWorkspaceScope, scopeIsCurrent, WORKSPACE_SCOPE_HEADER } from "@/lib/session/workspaceScope";
 import { isImportedSnapshot } from "@/lib/datasets/importedSnapshot";
 import type { ImportSnapshot } from "./model";
-import { readImportedSnapshots, storeWorkspaceSnapshot, type StoredSnapshot } from "./storage";
+import {
+	keepUnapprovedImportHere,
+	readImportedSnapshots,
+	storeWorkspaceSnapshot,
+	type StoredSnapshot,
+} from "./storage";
 
 type WorkspaceList = { canWrite: boolean; datasets: { id: string; revision: string }[] };
 
@@ -9,6 +15,11 @@ export type WorkspaceUpload =
 	| { status: "conflict" }
 	| { status: "refused" }
 	| { status: "failed" };
+
+function _workspaceScope() {
+	const scope = pageWorkspaceScope();
+	return scope.kind === "account" && scopeIsCurrent() ? scope.scope : null;
+}
 
 function _isList( value: unknown ): value is WorkspaceList {
 	const list = value as WorkspaceList;
@@ -21,16 +32,16 @@ function _isList( value: unknown ): value is WorkspaceList {
 }
 
 /**
- * The workspace list; "off" when server storage is off or the account is signed out (nothing uploads),
+ * The workspace list; "off" when server storage is confirmed off,
  * or null when the server could not be asked.
  */
-async function _readList(): Promise<WorkspaceList | "off" | null> {
+async function _readList( scope: string ): Promise<WorkspaceList | "off" | null> {
 	try {
-		const response = await fetch( "/api/datasets", { cache: "no-store" } );
-		if ( response.status === 401 ) {
-			return "off";
-		}
-		if ( !response.ok ) {
+		const response = await fetch( "/api/datasets", {
+			cache: "no-store",
+			headers: { [ WORKSPACE_SCOPE_HEADER ]: scope },
+		} );
+		if ( !response.ok || !scopeIsCurrent() ) {
 			return null;
 		}
 		const body     = ( await response.json() ) as { enabled?: boolean };
@@ -44,9 +55,16 @@ async function _readList(): Promise<WorkspaceList | "off" | null> {
 }
 
 async function _readDataset( datasetId: string ) {
+	const scope = _workspaceScope();
+	if ( !scope ) {
+		return null;
+	}
 	try {
-		const response = await fetch( `/api/datasets/${ encodeURIComponent( datasetId ) }`, { cache: "no-store" } );
-		if ( !response.ok ) {
+		const response = await fetch( `/api/datasets/${ encodeURIComponent( datasetId ) }`, {
+			cache: "no-store",
+			headers: { [ WORKSPACE_SCOPE_HEADER ]: scope },
+		} );
+		if ( !response.ok || !scopeIsCurrent() ) {
 			return null;
 		}
 		const body     = ( await response.json() ) as { revision?: unknown; snapshot?: unknown };
@@ -68,10 +86,14 @@ export async function uploadWorkspaceSnapshot(
 	snapshot: ImportSnapshot,
 	baseRevision: string
 ): Promise<WorkspaceUpload> {
+	const scope = _workspaceScope();
+	if ( !scope ) {
+		return { status: "refused" };
+	}
 	try {
 		const response = await fetch( `/api/datasets/${ encodeURIComponent( snapshot.dataset.id ) }`, {
 			method: "PUT",
-			headers: { "Content-Type": "application/json" },
+			headers: { "Content-Type": "application/json", [ WORKSPACE_SCOPE_HEADER ]: scope },
 			body: JSON.stringify( { baseRevision, snapshot } ),
 		} );
 		if ( response.status === 409 ) {
@@ -103,7 +125,7 @@ async function _create( stored: StoredSnapshot ) {
 	if ( stored.workspaceRevision === undefined && !( await storeWorkspaceSnapshot( snapshot, "", stored ) ) ) {
 		return;
 	}
-	const expected     = stored.workspaceRevision === undefined ? { snapshot, workspaceRevision: "" } : stored;
+	const expected     = stored.workspaceRevision === undefined ? { ...stored, workspaceRevision: "" } : stored;
 	const result       = await uploadWorkspaceSnapshot( snapshot, "" );
 	if ( result.status === "saved" ) {
 		await storeWorkspaceSnapshot( snapshot, result.revision, expected );
@@ -114,11 +136,15 @@ async function _create( stored: StoredSnapshot ) {
 
 /** Only an explicit replacement can update an existing workspace dataset. */
 export async function syncWorkspaceSnapshots() {
-	const list    = await _readList();
+	const current = pageWorkspaceScope();
+	const scope   = _workspaceScope();
+	const list    = scope ? await _readList( scope ) : null;
 	// Read even when offline. Another tab may already have downloaded a newer revision.
 	const entries = await readImportedSnapshots();
 	if ( !list || list === "off" ) {
-		return { canWrite: list === "off" ? false : null, stored: entries };
+		const canWrite =
+			list === "off" || current.kind === "device" || current.kind === "signedOut" ? false : null;
+		return { canWrite, stored: entries };
 	}
 	const stored  = new Map( entries.map( ( item ) => [ item.snapshot.dataset.id, item ] as const ) );
 	let refresh   = false;
@@ -130,8 +156,11 @@ export async function syncWorkspaceSnapshots() {
 			refresh = true;
 		}
 	}
-	if ( list.canWrite ) {
-		for ( const item of stored.values() ) {
+	for ( const item of stored.values() ) {
+		if ( !item.uploadApproved && item.workspaceRevision === "" ) {
+			await keepUnapprovedImportHere( item.snapshot );
+			refresh = true;
+		} else if ( list.canWrite && ( item.uploadApproved || item.workspaceRevision ) ) {
 			await _create( item );
 			refresh = true;
 		}

@@ -78,6 +78,10 @@ If it runs behind a proxy that sets the visitor's address in a header, name that
 | Editor | Save views, review fields and values for everyone |
 | Viewer | Open, filter and sort. Their review edits stay in their own browser |
 
+When the import dialog confirms that it can share an owner’s file to the workspace, everyone in the workspace can open it. An account import made while uploads are unavailable or cannot be checked stays in that browser and opens only with the account that imported it. Older imports without recorded approval follow the same rule unless they are already shared. It stays when they sign out and opens again when they sign back in. Files imported while signed out, or before accounts were turned on, belong to the browser: anyone who uses it can open them, and signing in doesn't upload them. To make one yours, sign in and import it again.
+
+Hidden files aren't encrypted. Someone who can use your account on the computer itself could still get at them, so on a shared computer give each person their own browser profile.
+
 The owner adds people under **Accounts**. If the owner forgets the password, run the `createOwner.mjs` command again with `--reset`.
 
 To use accounts without Docker, remove `DATA_DIR=off` from `.env.local` and run `node scripts/createOwner.mjs`. Data is then kept in `data/`.
@@ -141,7 +145,9 @@ Good to know:
 
 - Everyone with an account shares one set of views. Editors change it for all.
 - The second token is still needed to read notifications.
-- Imported files stay in the browser that imported them, because Vercel refuses uploads over about 4.5 MB. A view that uses one is hidden on other devices, but not lost.
+- Imported files stay in the browser that imported them, the owner's too, because Vercel refuses uploads over about 4.5 MB. Only the account that imported a file can open it there. A view that uses one is hidden for everyone else and on other devices, but not lost. [Roles](#roles) says what happens to files imported while signed out.
+- Review data can grow to about 4.4 MB. Past that, changes stay in the browser that made them, and the dashboard offers to download, restore or discard them.
+- Rowboard checks the tables in the database when it starts and never changes one it doesn't recognise. If a table doesn't fit, sign-in stays closed and the server log says what is missing.
 - Views you saved before turning accounts on aren't moved into the account. They stay in that browser and come back if you set `DATA_DIR` to `off` again.
 - If the owner forgets the password, run the command again with `--database --reset`.
 

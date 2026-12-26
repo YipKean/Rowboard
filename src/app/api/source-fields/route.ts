@@ -3,7 +3,7 @@ import {
 	MAX_MAPPING_BYTES,
 	parseMappingFields,
 } from "@/lib/datasets/fieldMappingDocument";
-import { authorize } from "@/server/accounts/authorize";
+import { authorize, saveAuthorized } from "@/server/accounts/authorize";
 import { documentRoute } from "@/server/documentRoute";
 import { jsonResponse, readJsonBody } from "@/server/http";
 import { mergeSourceFields, sourceFieldStore } from "@/server/sourceFieldStore";
@@ -17,29 +17,31 @@ export const GET = route.GET;
 // Adds newly discovered fields; the stored entry wins on a shared id. There is no PUT:
 // a browser can only add, never replace what other browsers published.
 export async function POST( request: Request ) {
-	const workspace    = currentWorkspace();
+	const workspace  = currentWorkspace();
 	if ( !workspace ) {
 		return jsonResponse( { error: "Server storage is off." }, 404 );
 	}
-	const authorized   = await authorize( workspace, request, "viewer" );
+	const authorized = await authorize( workspace, request, "viewer" );
 	if ( "response" in authorized ) {
 		return authorized.response;
 	}
-	const parsed       = await readJsonBody( request, MAX_MAPPING_BYTES, label );
+	const parsed     = await readJsonBody( request, MAX_MAPPING_BYTES, label );
 	if ( "response" in parsed ) {
 		return parsed.response;
 	}
-	const fields       = parseMappingFields( parsed.body?.fields );
-	if ( !isMappingDatasetId( parsed.body?.datasetId ) || !fields ) {
+	const datasetId  = parsed.body?.datasetId;
+	const fields     = parseMappingFields( parsed.body?.fields );
+	if ( !isMappingDatasetId( datasetId ) || !fields ) {
 		return jsonResponse( { error: `${ label }: the data is not valid.` }, 400 );
 	}
-	// A slow upload can outlast the session, so check again before writing.
-	const stillAllowed = await authorize( workspace, request, "viewer" );
-	if ( "response" in stillAllowed ) {
-		return stillAllowed.response;
-	}
 	try {
-		const result = await mergeSourceFields( workspace.documents, parsed.body.datasetId, fields );
+		const saved      = await saveAuthorized( workspace, request, "viewer", ( documents ) =>
+			mergeSourceFields( documents, datasetId, fields )
+		);
+		if ( "response" in saved ) {
+			return saved.response;
+		}
+		const { result } = saved;
 		if ( result.ok ) {
 			return jsonResponse( { revision: result.revision, mappings: result.value } );
 		}
@@ -47,7 +49,8 @@ export async function POST( request: Request ) {
 			{ error: `${ label }: ${ result.reason === "invalid" ? "the data is not valid." : "try again." }` },
 			result.reason === "invalid" ? 400 : 409
 		);
-	} catch {
+	} catch ( error ) {
+		console.error( `${ label } could not be written.`, error );
 		return jsonResponse( { error: `${ label } could not be written.` }, 500 );
 	}
 }

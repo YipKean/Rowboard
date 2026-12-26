@@ -5,6 +5,7 @@ import SaveLookupRuleDialog from "./SaveLookupRuleDialog";
 import { pageWorkspaceScope } from "@/lib/session/workspaceScope";
 import { canDraftOffline } from "./persistence/offlineViewDrafts";
 import OfflineViewDrafts from "./OfflineViewDrafts";
+import RefusedReviewEdits from "./review/components/RefusedReviewEdits";
 import AccountControl from "@/components/account/AccountControl";
 import { useSession } from "@/components/account/useSession";
 import type { useSignOut } from "@/components/account/useSignOut";
@@ -76,14 +77,18 @@ type DashboardProps = {
 		ready: boolean;
 		loadFailed: boolean;
 		snapshots: ImportedDatasetSnapshot[];
-		add: ( snapshot: ImportedDatasetSnapshot ) => Promise<void>;
+		add: ( snapshot: ImportedDatasetSnapshot, uploadApproved: boolean ) => Promise<void>;
 		replace: (
 			expected: ImportedDatasetSnapshot,
 			snapshot: ImportedDatasetSnapshot
 		) => Promise<"replaced" | "replacedWorkspace" | "replacedWorkspaceCacheFailed">;
 	};
 	renderImport?: ( props: {
-		onImport: ( snapshot: ImportedDatasetSnapshot, visibleFieldIds: string[] ) => Promise<void>;
+		onImport: (
+			snapshot: ImportedDatasetSnapshot,
+			visibleFieldIds: string[],
+			uploadApproved: boolean
+		) => Promise<void>;
 		replacementSnapshot: ImportedDatasetSnapshot | null;
 		replacementReferences: Record<string, string[]>;
 		replacementItems: string[];
@@ -290,11 +295,15 @@ export default function Dashboard( {
 		setUtility( null );
 	}
 
-	async function addImportedTable( snapshot: ImportedDatasetSnapshot, visibleFieldIds: string[] ) {
+	async function addImportedTable(
+		snapshot: ImportedDatasetSnapshot,
+		visibleFieldIds: string[],
+		uploadApproved: boolean
+	) {
 		if ( !imports?.ready || !activeView ) {
 			throw new Error( "The import catalogue is unavailable." );
 		}
-		await imports.add( snapshot );
+		await imports.add( snapshot, uploadApproved );
 		const visible = new Set( visibleFieldIds );
 		const table   = defaultTableForDataset( snapshot.dataset, newId( "table" ), "half" );
 		table.fields  = snapshot.dataset.fields
@@ -432,6 +441,7 @@ export default function Dashboard( {
 								{ review.error }
 							</p>
 						) }
+						<RefusedReviewEdits edits={ review.refusedEdits } />
 						<SharedLookupLibrary
 							lookups         ={ review.lookups }
 							fields          ={ review.lookupUsageFields }
@@ -473,6 +483,7 @@ export default function Dashboard( {
 						{ review.error }
 					</p>
 				) }
+				<RefusedReviewEdits edits={ review.refusedEdits } />
 				{ imports?.loadFailed && (
 					<p className={ styles.tableError } role="alert">
 						{ t( "importStorageUnavailable" ) }

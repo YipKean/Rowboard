@@ -1,9 +1,10 @@
 "use client";
-import { useMemo, useRef } from "react";
-import { useSignOut } from "@/components/account/useSignOut";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { useSignOut, type KeptImports } from "@/components/account/useSignOut";
 import SignedOutPanel from "@/components/account/SignedOutPanel";
 import { offlineViewDraftIds } from "@/features/dashboard/persistence/offlineViewDrafts";
 import { hasPendingReview } from "@/features/dashboard/review/persistence/reviewStorage";
+import { setAsideReviewIds } from "@/features/dashboard/review/persistence/setAsideReviews";
 import { useSourceFieldDiscovery } from "@/features/sources/useSourceFieldDiscovery";
 import { useSourceConnections } from "@/features/sources/useSourceConnections";
 import { useSavedLiveRecords } from "@/features/sources/useSavedLiveRecords";
@@ -22,13 +23,16 @@ export default function Page() {
 	const liveSources     = useLiveSources( scopeReady.ready );
 	const sourceAdapters  = useMemo( () => liveSources && dashboardAdapters( liveSources ), [ liveSources ] );
 	const pendingEditsRef = useRef( false );
+	const keptImportsRef  = useRef<KeptImports>( { account: 0, device: 0 } );
 	const signOut         = useSignOut( {
 		// Each stored draft is its own entry, so one saved after the confirmation asks again.
 		unsyncedEdits: () => [
 			...( pendingEditsRef.current ? [ "view" ] : [] ),
 			...( hasPendingReview() ? [ "review" ] : [] ),
+			...setAsideReviewIds().map( ( id ) => `set-aside:${ id }` ),
 			...offlineViewDraftIds().map( ( id ) => `draft:${ id }` ),
 		],
+		keptImports: () => keptImportsRef.current,
 		clearWorkspace: clearAccountWorkspace,
 	} );
 	return (
@@ -41,6 +45,7 @@ export default function Page() {
 				<Workspace
 					sourceAdapters ={ sourceAdapters }
 					pendingEditsRef={ pendingEditsRef }
+					keptImportsRef ={ keptImportsRef }
 					signOut        ={ signOut }
 				/>
 			) }
@@ -60,16 +65,21 @@ export default function Page() {
 function Workspace( {
 	sourceAdapters,
 	pendingEditsRef,
+	keptImportsRef,
 	signOut,
 }: {
 	sourceAdapters: DatasetAdapter[];
 	pendingEditsRef: { current: boolean };
+	keptImportsRef: { current: KeptImports };
 	signOut: ReturnType<typeof useSignOut>;
 } ) {
 	const discovery       = useSourceFieldDiscovery( sourceAdapters );
 	const savedRecords    = useSavedLiveRecords();
 	const liveConnections = useSourceConnections( sourceAdapters, discovery.observer, savedRecords );
 	const imports         = useImportedSnapshots();
+	useLayoutEffect( () => {
+		keptImportsRef.current = imports.keptHere;
+	}, [ imports.keptHere, keptImportsRef ] );
 	const adapters        = useMemo(
 		() => [ ...discovery.adapters, ...imports.adapters ],
 		[ discovery.adapters, imports.adapters ]

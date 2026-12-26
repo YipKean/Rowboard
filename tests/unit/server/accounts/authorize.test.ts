@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cookieFor, tempDataDir } from "../../../support/serverSession";
 import { openAccountDb } from "@/server/accounts/accountDb.mjs";
-import { authorize } from "@/server/accounts/authorize";
-import { fileWorkspace } from "@/server/workspace";
+import { authorize, saveAuthorized } from "@/server/accounts/authorize";
+import type { AccountRole } from "@/server/accounts/accountDb.mjs";
+import { fileWorkspace, type Workspace } from "@/server/workspace";
 
 function requestWith( cookie?: string ) {
 	return new Request( "http://localhost/api/views", cookie ? { headers: { cookie } } : undefined );
@@ -54,6 +55,52 @@ test( "the session cookie is found among other cookies", async ( context ) => {
 	assert.ok( "user" in result );
 	assert.equal( result.user.username, "editor1" );
 	assert.equal( result.user.role, "editor" );
+} );
+
+test( "a role that is not one of the three is refused everywhere", async ( context ) => {
+	const workspace = fileWorkspace( await tempDataDir( context ) );
+	for ( const role of [
+		"admin",
+		"Owner",
+		" owner",
+		"",
+		"constructor",
+		"__proto__",
+		undefined,
+		null,
+		3,
+		[ "owner" ],
+	] ) {
+		const user = { id: 1, username: "someone", role: role as AccountRole, scope: "0".repeat( 16 ) };
+		const odd  = {
+			...workspace,
+			sessionUser: async () => user,
+			save: async ( _token, check, work ) => {
+				check( user );
+				return work( workspace.documents );
+			},
+		} as Workspace;
+		for ( const minimum of [ "viewer", "editor", "owner" ] as const ) {
+			assert.equal( ( await denial( authorize( odd, requestWith(), minimum ) ) ).status, 403 );
+			const saved = await saveAuthorized( odd, requestWith(), minimum, async () => assert.fail( "saved" ) );
+			assert.equal( "response" in saved && saved.response.status, 403 );
+		}
+	}
+} );
+
+test( "in a folder too, a save waiting for its turn is dropped when its session ends", async ( context ) => {
+	const dir       = await tempDataDir( context );
+	const workspace = fileWorkspace( dir );
+	const cookie    = await cookieFor( dir, "editor" );
+	const saved     = await saveAuthorized( workspace, requestWith( cookie ), "editor", async ( documents ) => {
+		assert.ok( await documents.replace( "views", "", "first" ) );
+		await workspace.logout( cookie.split( "=" )[ 1 ] );
+		return documents.replace( "review", "", "second" );
+	} );
+	assert.equal( "response" in saved && saved.response.status, 401 );
+	assert.equal( await workspace.documents.read( "views" ), "first" );
+	assert.equal( await workspace.documents.read( "review" ), "" );
+	assert.ok( await workspace.documents.replace( "review", "", "later" ) );
 } );
 
 test( "a role below the minimum is 403 and signed in; roles at or above pass", async ( context ) => {

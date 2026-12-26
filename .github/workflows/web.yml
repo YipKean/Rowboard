@@ -7,6 +7,15 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    # For the tests that race several connections. Without TEST_POSTGRES_URL they are skipped.
+    services:
+      postgres:
+        image: postgres:17.6-alpine
+        env:
+          POSTGRES_PASSWORD: synthetic
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,9 +27,13 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
+        env:
+          TEST_POSTGRES_URL: postgres://postgres:synthetic@127.0.0.1:5432/postgres
       - run: npm run build
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+        env:
+          TEST_POSTGRES_URL: postgres://postgres:synthetic@127.0.0.1:5432/postgres
       - run: node scripts/composeSmoke.mjs
       - run: git diff --check

@@ -6,21 +6,33 @@ import { ImportDataError, type ImportSnapshot } from "./model";
 /**
  * A snapshot kept in this browser. `workspaceRevision` marks a copy of the workspace dataset at that
  * revision. An empty string reserves a create in progress or awaiting acknowledgement. Without a
- * revision the snapshot exists only here (and uploads when the owner signs in).
+ * revision the snapshot exists only here. `device` marks one that belongs to the browser instead of the
+ * signed-in account: everyone who uses the browser sees it, and it never uploads.
  */
-export type StoredSnapshot = { snapshot: ImportSnapshot; workspaceRevision?: string };
+export type StoredSnapshot = {
+	snapshot: ImportSnapshot;
+	workspaceRevision?: string;
+	device?: boolean;
+	uploadApproved?: true;
+};
 
-// One store for the device. Imports kept only here belong to the device and survive sign-out. A
-// workspace copy carries the account scope it was cached for, and other accounts never see it.
+// One store for the browser. The key says whose an entry is:
+//   id                      an import made without an account, or before imports belonged to accounts
+//   [ scope, id ]           an account's copy of a workspace dataset; signing out removes it
+//   [ "local:" + scope, id ] an account's import kept only here; signing out hides it until the next sign-in
+// Versions that know only the first two neither show the third nor delete it at sign-out, because its
+// `scope` is not an account's.
 type Entry = {
 	datasetId: string | [string, string];
 	snapshot: ImportSnapshot;
 	workspaceRevision?: string;
+	uploadApproved?: true;
 	scope?: string;
 };
 
 const databaseName = "general-data-dashboard.import-snapshots";
 const storeName    = "snapshots";
+const LOCAL_PREFIX = "local:";
 
 function openStore() {
 	return _openStore().then( checkedDatabase );
@@ -56,34 +68,73 @@ function _validEntry( value: unknown ): value is Entry {
 	);
 }
 
-// A workspace revision without a known account stays set aside, even when offline.
-function _copyScope() {
+// Entries of an account stay set aside while the account is unknown, even when offline.
+function _accountScope() {
 	const scope = pageWorkspaceScope();
-	if ( scope.kind === "account" ) {
-		return scope.scope;
-	}
-	return null;
+	return scope.kind === "account" ? scope.scope : null;
+}
+
+function _isDevice( entry: Entry ) {
+	return entry.workspaceRevision === undefined && entry.scope === undefined;
 }
 
 function _visible( entry: Entry ) {
-	if ( entry.workspaceRevision === undefined ) {
-		return entry.scope === undefined && typeof entry.datasetId === "string";
+	if ( _isDevice( entry ) ) {
+		return typeof entry.datasetId === "string";
 	}
-	return typeof _copyScope() === "string" && entry.scope === _copyScope();
+	const account = _accountScope();
+	return (
+		account !== null &&
+		entry.scope === ( entry.workspaceRevision === undefined ? LOCAL_PREFIX + account : account )
+	);
 }
 
-function _workspaceEntry( snapshot: ImportSnapshot, revision: string ): Entry {
-	const scope = _copyScope();
-	if ( typeof scope !== "string" ) {
+/** Where this page looks for a dataset: a workspace copy wins over the account's import, then the browser's. */
+function _keys( datasetId: string ): Entry["datasetId"][] {
+	const account = _accountScope();
+	return account === null
+		? [ datasetId ]
+		: [ [ account, datasetId ], [ LOCAL_PREFIX + account, datasetId ], datasetId ];
+}
+
+function _localEntry( snapshot: ImportSnapshot, account: string | null, uploadApproved: boolean ): Entry {
+	const datasetId = snapshot.dataset.id;
+	if ( account === null ) {
+		return { datasetId, snapshot };
+	}
+	const scope     = LOCAL_PREFIX + account;
+	return {
+		datasetId: [ scope, datasetId ],
+		snapshot,
+		scope,
+		...( uploadApproved && { uploadApproved: true } ),
+	};
+}
+
+function _workspaceEntry( snapshot: ImportSnapshot, revision: string, uploadApproved: boolean ): Entry {
+	const scope = _accountScope();
+	if ( scope === null ) {
 		throw new ImportDataError( "snapshotChanged" );
 	}
-	return { datasetId: [ scope, snapshot.dataset.id ], snapshot, workspaceRevision: revision, scope };
+	return {
+		datasetId: [ scope, snapshot.dataset.id ],
+		snapshot,
+		workspaceRevision: revision,
+		scope,
+		...( revision === "" && uploadApproved && { uploadApproved: true } ),
+	};
 }
 
 function _stored( entry: Entry ): StoredSnapshot {
-	return entry.workspaceRevision === undefined
-		? { snapshot: entry.snapshot }
-		: { snapshot: entry.snapshot, workspaceRevision: entry.workspaceRevision };
+	const { snapshot, workspaceRevision } = entry;
+	if ( _isDevice( entry ) ) {
+		return { snapshot, device: true };
+	}
+	return {
+		snapshot,
+		...( workspaceRevision !== undefined && { workspaceRevision } ),
+		...( entry.uploadApproved === true && { uploadApproved: true } ),
+	};
 }
 
 export function sameSnapshot( left: ImportSnapshot, right: ImportSnapshot ) {
@@ -100,9 +151,7 @@ async function _update( datasetId: string, change: ( current: Entry | undefined 
 		await new Promise<void>( ( resolve, reject ) => {
 			const transaction      = database.transaction( storeName, "readwrite" );
 			const store            = transaction.objectStore( storeName );
-			const scope            = _copyScope();
-			const key              = scope ? [ scope, datasetId ] : datasetId;
-			const request          = store.get( key );
+			const keys             = _keys( datasetId );
 			let refusal: unknown   = null;
 			const applyChange      = ( value: unknown ) => {
 				const current = _validEntry( value ) && _visible( value ) ? value : undefined;
@@ -110,14 +159,14 @@ async function _update( datasetId: string, change: ( current: Entry | undefined 
 					assertScopeCurrent();
 					const next = change( current );
 					if ( next ) {
-						// Move a legacy account copy or reserve a local create atomically. A download
-						// with the same id as a device import must leave the device record alone.
+						// The account's entry moves when its key changes, for example once its upload is
+						// reserved. A download with the same id as a device import leaves that one alone.
 						if (
-							current?.datasetId === datasetId &&
-							Array.isArray( next.datasetId ) &&
-							( current.workspaceRevision !== undefined || next.workspaceRevision === "" )
+							current &&
+							!_isDevice( current ) &&
+							indexedDB.cmp( current.datasetId, next.datasetId ) !== 0
 						) {
-							store.delete( datasetId );
+							store.delete( current.datasetId );
 						}
 						store.put( next );
 					}
@@ -126,16 +175,18 @@ async function _update( datasetId: string, change: ( current: Entry | undefined 
 					transaction.abort();
 				}
 			};
-			request.onsuccess      = () => {
-				if ( request.result !== undefined || !scope ) {
-					applyChange( request.result );
-					return;
-				}
-				const legacy     = store.get( datasetId );
-				legacy.onsuccess = () => applyChange( legacy.result );
-				legacy.onerror   = () => transaction.abort();
+			const read             = ( index: number ) => {
+				const request     = store.get( keys[ index ] );
+				request.onsuccess = () => {
+					if ( request.result === undefined && index + 1 < keys.length ) {
+						read( index + 1 );
+					} else {
+						applyChange( request.result );
+					}
+				};
+				request.onerror   = () => transaction.abort();
 			};
-			request.onerror        = () => transaction.abort();
+			read( 0 );
 			transaction.oncomplete = () => resolve();
 			transaction.onerror    = () => reject( refusal ?? transaction.error );
 			transaction.onabort    = () =>
@@ -155,6 +206,7 @@ export async function readImportedSnapshots(): Promise<StoredSnapshot[]> {
 			request.onsuccess = () => resolve( request.result as unknown[] );
 			request.onerror   = () => reject( request.error );
 		} );
+		assertScopeCurrent();
 		const visible = entries.flatMap( ( entry ) => {
 			if ( !_validEntry( entry ) ) {
 				throw new ImportDataError( "readFailed" );
@@ -163,8 +215,9 @@ export async function readImportedSnapshots(): Promise<StoredSnapshot[]> {
 		} );
 		const byId    = new Map<string, StoredSnapshot>();
 		for ( const item of visible ) {
+			// The same order as _keys.
 			const current = byId.get( item.snapshot.dataset.id );
-			if ( !current || item.workspaceRevision !== undefined ) {
+			if ( !current || current.device || item.workspaceRevision !== undefined ) {
 				byId.set( item.snapshot.dataset.id, item );
 			}
 		}
@@ -183,15 +236,20 @@ export async function readImportedSnapshot( datasetId: string ): Promise<StoredS
 	return found ? _stored( found ) : null;
 }
 
-export async function addImportedSnapshot( snapshot: ImportSnapshot ) {
+/** Keep a new import in this browser: for the signed-in account, or for the browser when there is none. */
+export async function addImportedSnapshot(
+	snapshot: ImportSnapshot,
+	uploadApproved: boolean
+): Promise<StoredSnapshot> {
 	if ( !isImportedSnapshot( snapshot ) ) {
 		throw new ImportDataError( "invalidRows" );
 	}
+	const entry    = _localEntry( snapshot, _accountScope(), uploadApproved );
 	const database = await openStore();
 	try {
 		await new Promise<void>( ( resolve, reject ) => {
 			const transaction      = database.transaction( storeName, "readwrite" );
-			transaction.objectStore( storeName ).add( { datasetId: snapshot.dataset.id, snapshot } );
+			transaction.objectStore( storeName ).add( entry );
 			transaction.oncomplete = () => resolve();
 			transaction.onerror    = () => reject( transaction.error );
 			transaction.onabort    = () => reject( transaction.error );
@@ -199,9 +257,10 @@ export async function addImportedSnapshot( snapshot: ImportSnapshot ) {
 	} finally {
 		database.close();
 	}
+	return _stored( entry );
 }
 
-/** Replace a snapshot kept only in this browser, if it is still `expected`. */
+/** Replace a snapshot kept only in this browser, if it is still `expected`. It stays whose it was. */
 export async function replaceImportedSnapshot( expected: ImportSnapshot, snapshot: ImportSnapshot ) {
 	if (
 		!isImportedSnapshot( expected ) ||
@@ -218,7 +277,7 @@ export async function replaceImportedSnapshot( expected: ImportSnapshot, snapsho
 		) {
 			throw new ImportDataError( "snapshotChanged" );
 		}
-		return { datasetId: snapshot.dataset.id, snapshot };
+		return { ...current, snapshot };
 	} );
 }
 
@@ -236,21 +295,38 @@ export async function storeWorkspaceSnapshot(
 		if ( ( current === undefined ) !== ( expected === undefined ) ) {
 			return null;
 		}
-		if ( current?.workspaceRevision !== expected?.workspaceRevision ) {
+		if (
+			current?.workspaceRevision !== expected?.workspaceRevision ||
+			current?.uploadApproved !== expected?.uploadApproved
+		) {
 			return null;
 		}
 		if ( current && expected && !sameSnapshot( current.snapshot, expected.snapshot ) ) {
 			return null;
 		}
 		written = true;
-		return _workspaceEntry( snapshot, revision );
+		return _workspaceEntry( snapshot, revision, current?.uploadApproved === true );
 	} );
 	return written;
 }
 
+/** A legacy reservation with no workspace copy or recorded approval becomes a local import. */
+export async function keepUnapprovedImportHere( snapshot: ImportSnapshot ) {
+	await _update( snapshot.dataset.id, ( current ) => {
+		if (
+			current?.workspaceRevision !== "" ||
+			current.uploadApproved ||
+			!sameSnapshot( current.snapshot, snapshot )
+		) {
+			return null;
+		}
+		return _localEntry( current.snapshot, _accountScope(), false );
+	} );
+}
+
 /**
- * Drops the workspace copies cached for `scope`. A create still reserved for it goes back to being an
- * import kept only on this device, because its upload may never have arrived.
+ * Drops the workspace copies cached for `scope`. A create still reserved for it goes back to being the
+ * account's import kept only here, because its upload may never have arrived.
  */
 export async function forgetWorkspaceCopies( scope: string ) {
 	const database = await _openStore();
@@ -265,16 +341,9 @@ export async function forgetWorkspaceCopies( scope: string ) {
 						continue;
 					}
 					if ( entry.workspaceRevision === "" ) {
-						store.delete( entry.datasetId );
-						const local     = store.get( entry.snapshot.dataset.id );
-						local.onsuccess = () => {
-							if ( local.result === undefined ) {
-								store.put( { datasetId: entry.snapshot.dataset.id, snapshot: entry.snapshot } );
-							}
-						};
-					} else {
-						store.delete( entry.datasetId );
+						store.put( _localEntry( entry.snapshot, scope, entry.uploadApproved === true ) );
 					}
+					store.delete( entry.datasetId );
 				}
 			};
 			transaction.oncomplete = () => resolve();
