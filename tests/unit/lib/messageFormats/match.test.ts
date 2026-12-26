@@ -15,7 +15,7 @@ const fields: CustomFields = { points: { type: "number" }, parcel_no: { type: "t
 const read                 = ( wording: string, line: string ) => matchLine( compileWording( wording, fields ), line );
 const why                  = ( wording: string, line: string ) => explainMismatch( compileWording( wording, fields ), line );
 
-test( "the wording Kean typed reads the amount, with or without the symbol", () => {
+test( "a typed wording reads the amount, with or without the symbol", () => {
 	const expected = { amount: "18.90", merchant: null, values: {} };
 	assert.deepEqual(
 		read( "you've received RM{amount} from zus", "You've received RM18.90 from ZUS." ),

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assertPagedSession } from "../../support/sessionConformance";
 import { createNotificationProvider } from "@/features/notifications/notificationAdapter";
+import { activateFormats } from "@/lib/messageFormats/apply";
+import { createFormatDesk } from "@/lib/messageFormats/recentMessages";
+import { customFieldId } from "@/lib/messageFormats/wording";
 
 const receipts      = createNotificationProvider().datasets.receipts;
 const createSession = ( credential: string ) =>
@@ -247,4 +250,89 @@ test( "a receipt without a usable id still fails the read", async () => {
 			message: /source returned invalid data/,
 		} );
 	}
+} );
+
+const typed = activateFormats( {
+	version: 1,
+	builtInOff: [ "tng" ],
+	fields: { points: { type: "number" } },
+	groups: [
+		{
+			id: "g1",
+			name: "Shops",
+			formats: [
+				{
+					id: "f1",
+					wording: "Paid RM{amount} at {merchant}, {points} points",
+					from: { sourceId: null, packageName: null },
+					direction: "debit",
+					currency: null,
+					merchant: null,
+				},
+			],
+		},
+	],
+} );
+
+test( "records are read with the formats on the desk, in the list and the detail", async ( context ) => {
+	const whole   = "Paid RM18.90 at Kopi Corner, 19 points";
+	const cutOff  = { ...item, text: "Paid RM18.90 at Kopi…", _rowboard: { text: whole } };
+	const ruled   = {
+		...item,
+		receiptId: "receipt-2",
+		processed: {
+			state: "completed",
+			kind: "transaction",
+			amount: "5.00",
+			currency: "MYR",
+			direction: "debit",
+			merchant: "Shop",
+		},
+		_rowboard: { rule: "tng.paid" },
+	};
+	context.mock.method( globalThis, "fetch", async ( url: string ) => {
+		if ( url.includes( "notification-apps" ) ) {
+			return Response.json( { items: [ { packageName: item.packageName, appName: item.appName } ] } );
+		}
+		return Response.json(
+			url.includes( "receipt-1" ) ? cutOff : { items: [ cutOff, ruled ], nextCursor: null }
+		);
+	} );
+	const desk    = createFormatDesk();
+	const session = createNotificationProvider( desk ).datasets.receipts.createSession( {
+		sourceId: "shop",
+		credential: "token",
+	} );
+	const read    = async () => {
+		const request = { limit: 25, cursor: null, filters: [] };
+		return ( await session.read( request, new AbortController().signal ) ).records;
+	};
+
+	const before = await read();
+	assert.deepEqual(
+		before.map( ( { amount } ) => amount ),
+		[ null, "MYR 5.00" ]
+	);
+
+	desk.use( typed );
+	const after  = await read();
+	assert.deepEqual(
+		after.map( ( { amount } ) => amount ),
+		[ "MYR 18.90", null ]
+	);
+	assert.equal( after[ 0 ].merchant, "Kopi Corner" );
+	assert.equal( after[ 0 ][ customFieldId( "points" ) ], 19 );
+	const detail = await session.readDetail!( "receipt-1", new AbortController().signal );
+	assert.equal( detail[ customFieldId( "points" ) ], 19 );
+	assert.ok( [ ...before, ...after, detail ].every( ( record ) => !JSON.stringify( record ).includes( "_rowboard" ) ) );
+
+	const recent = desk.recent();
+	assert.deepEqual(
+		recent.messages.map( ( { id, text, rule } ) => [ id, text, rule ] ),
+		[
+			[ "receipt-1", whole, null ],
+			[ "receipt-2", item.text, "tng.paid" ],
+		]
+	);
+	assert.deepEqual( recent.apps, [ { packageName: item.packageName, appName: item.appName } ] );
 } );

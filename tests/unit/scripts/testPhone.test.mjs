@@ -14,8 +14,8 @@ test( "the receiver takes every sample as an upload, and refuses only the code",
 } );
 
 test( "the samples show each kind of record the bank rules make", () => {
-	const reader   = activeReader();
-	const read     = SAMPLES.slice( 0, 5 ).map( ( sample ) => {
+	const reader = activeReader();
+	const read   = SAMPLES.slice( 0, 5 ).map( ( sample ) => {
 		const { kind, direction, amount, merchant } = reader( phoneUpload( sample ) ).processed;
 		return [ kind, direction, amount, merchant ];
 	} );
