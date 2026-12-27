@@ -1,0 +1,54 @@
+.status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.inset.inset {
+	padding-block-end: 0;
+}
+
+.notice {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 10px 10px 4px 14px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: var(--surface);
+}
+
+.message {
+	flex: 1;
+	min-width: 0;
+	padding-block-start: 4px;
+	overflow-wrap: anywhere;
+}
+
+.message p {
+	margin: 4px 0 0;
+	color: var(--muted);
+}
+
+.links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 16px;
+}
+
+.links a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	text-decoration: underline;
+}
+
+.links a:focus-visible,
+.notice button:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}

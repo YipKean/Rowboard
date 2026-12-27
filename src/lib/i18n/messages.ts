@@ -1291,11 +1291,22 @@ export const messages = {
 		},
 	},
 	dashboard: {
+		update: {
+			available: "Rowboard v{version} is available. You’re running v{installed}.",
+			guidance:
+				"Back up before upgrading. Sync your fork and redeploy, or upgrade your self-hosted installation.",
+			tags: "View tags",
+			notes: "Release notes",
+			guide: "Upgrade guide",
+			dismiss: "Dismiss update reminder",
+		},
 		workspace: {
 			identity: "Rowboard",
 			heading: "Dashboard views",
 			description: "Review records and organize your tables.",
 			settings: "Workspace settings",
+			version: "Rowboard v{version}",
+			versionUnavailable: "Rowboard version unavailable",
 			done: "Done",
 			cancel: "Cancel",
 			viewName: "View name",

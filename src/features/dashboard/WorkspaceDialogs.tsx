@@ -7,6 +7,7 @@ import SingleChoiceDropdown, { type SingleChoiceOption } from "@/components/drop
 import { Modal } from "@/components/ui/dialog/Modal";
 import { SAVED_RECORD_HOURS, type SourceConnections } from "@/lib/datasets/contracts";
 import type { ViewPickerItem } from "@/components/view-picker/viewSelection";
+import { APP_VERSION, ROWBOARD_UPSTREAM_URL } from "@/lib/version/version";
 import NumberSetting from "./NumberSetting";
 import RememberedSources from "./RememberedSources";
 import styles from "./dashboard.module.css";
@@ -62,6 +63,7 @@ export function WorkspaceSettingsDialog( {
 	onClose: () => void;
 } ) {
 	const t                                 = useTranslations( "dashboard.workspace" );
+	const updateT                           = useTranslations( "dashboard.update" );
 	const pickerT                           = useTranslations( "common.viewPicker" );
 	const formId                            = useId();
 	const readOnlyId                        = useId();
@@ -139,18 +141,26 @@ export function WorkspaceSettingsDialog( {
 			className={ styles.workspaceSettings }
 			footer   ={
 				<>
-					<Button type="button" onClick={ onClose }>
-						{ t( "done" ) }
-					</Button>
-					<Button
-						variant         ="primary"
-						type            ="submit"
-						form            ={ formId }
-						disabled        ={ !ready || !!confirmation || readOnly }
-						aria-describedby={ readOnly ? readOnlyId : undefined }
-					>
-						{ t( "saveView" ) }
-					</Button>
+					<div className={ styles.workspaceVersion }>
+						<span>
+							{ APP_VERSION ? t( "version", { version: APP_VERSION } ) : t( "versionUnavailable" ) }
+						</span>
+						<a href={ `${ ROWBOARD_UPSTREAM_URL }/releases` }>{ updateT( "notes" ) }</a>
+					</div>
+					<div className={ styles.workspaceFooterActions }>
+						<Button type="button" onClick={ onClose }>
+							{ t( "done" ) }
+						</Button>
+						<Button
+							variant         ="primary"
+							type            ="submit"
+							form            ={ formId }
+							disabled        ={ !ready || !!confirmation || readOnly }
+							aria-describedby={ readOnly ? readOnlyId : undefined }
+						>
+							{ t( "saveView" ) }
+						</Button>
+					</div>
 				</>
 			}
 		>

@@ -14,6 +14,7 @@ import {
 } from "react";
 import ViewPicker from "@/components/view-picker/ViewPicker";
 import { groupViews, type ViewPickerItem } from "@/components/view-picker/viewSelection";
+import UpdateToast from "./UpdateToast";
 import styles from "./workspaceNavigation.module.css";
 
 /** What fills the page beside the sidebar: the open view, or one of the workspace's own screens. */
@@ -203,6 +204,7 @@ export default function WorkspaceNavigation( {
 	const [ mobile, setMobile ]                       = useState( false );
 	const [ mobileMenuOpen, setMobileMenuOpen ]       = useState( false );
 	const [ mobileMenuClosing, setMobileMenuClosing ] = useState( false );
+	const mainContentRef                              = useRef<HTMLDivElement>( null );
 	const menuButtonRef                               = useRef<HTMLButtonElement | null>( null );
 	const drawerRef                                   = useRef<HTMLDialogElement | null>( null );
 
@@ -353,7 +355,8 @@ export default function WorkspaceNavigation( {
 						onShowSettings={ openSettings }
 					/>
 				</aside>
-				<div className={ styles.mainContent }>
+				<div className={ styles.mainContent } ref={ mainContentRef } tabIndex={ -1 }>
+					<UpdateToast contentInset={ styles.contentInset } fallbackFocus={ mainContentRef } />
 					{ screen === "view" && heading && (
 						<div className={ `${ styles.contentInset } ${ styles.headingInset }` }>{ heading }</div>
 					) }

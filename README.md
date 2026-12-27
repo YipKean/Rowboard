@@ -345,6 +345,35 @@ To restore, stop the dashboard first, then run the same command with `--restore`
 
 Backups contain password hashes, so keep them private.
 
+## Upgrade Rowboard
+
+Builds with the update reminder show the newest stable [upstream tag](https://github.com/YipKean/Rowboard/tags)
+when it is newer than the loaded build. A tag can appear before its [release notes](https://github.com/YipKean/Rowboard/releases).
+The check uses public GitHub metadata. Dismissing a version saves that choice in the current browser.
+An open tab reports the build it loaded. Install a build with this feature to start seeing reminders.
+
+Back up first. Follow [Back up and restore](#back-up-and-restore) for file storage, or take a database
+snapshot for hosted storage.
+
+- **Deploying the original Rowboard main branch with auto-deploy enabled**. Confirm that your host
+  deployed the release commit, then reload any open Rowboard tabs.
+- **Deploying a fork**. Review the upstream changes. Sync your fork or merge the release, resolve any
+  conflicts, and confirm the new deployment succeeded.
+- **Self-hosting**. Check out the release tag, rebuild and restart Rowboard with the same persistent
+  data volume or database configuration.
+
+Verify your data in the updated dashboard and reload open clients.
+
+### Publish a release
+
+Keep the last upstream version on untagged changes, and label fork changes separately. To prepare
+an upstream release, run `npm version <version> --no-git-tag-version` to update the package and
+lockfile together. Merge the release change and check out the exact commit to be released. Build
+it, then run `node scripts/checkReleaseVersion.mjs v<version>` with the intended tag. Confirm the
+dashboard build carries that version before tagging that commit and publishing the release notes.
+CI repeats the stamp check on stable tag pushes, so the local check catches a mismatch before
+the tag is published.
+
 ## How it is built
 
 ```text

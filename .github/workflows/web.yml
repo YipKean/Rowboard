@@ -1,6 +1,8 @@
 name: Web dashboard
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
     paths: ['src/**', 'public/**', 'tests/**', 'scripts/**', 'package*.json', '*.config.*', '.prettierrc.json', 'tsconfig.json', 'Dockerfile', '.dockerignore', 'compose.yaml', '.github/workflows/web.yml']
   pull_request:
     paths: ['src/**', 'public/**', 'tests/**', 'scripts/**', 'package*.json', '*.config.*', '.prettierrc.json', 'tsconfig.json', 'Dockerfile', '.dockerignore', 'compose.yaml', '.github/workflows/web.yml']
@@ -23,6 +25,15 @@ jobs:
           node-version: '24.13.0'
           cache: npm
           cache-dependency-path: package-lock.json
+      - name: Check release stamp
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          node scripts/checkReleaseVersion.mjs
+          if [[ "$REF_TYPE" == tag && "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            node scripts/checkReleaseVersion.mjs "$REF_NAME"
+          fi
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
