@@ -35,6 +35,7 @@ test( "backupData.mjs copies the data folder with writes still in the -wal file"
 	assert.ok( ( await stat( path.join( dataDir, `${ DATABASE_FILE }-wal` ) ) ).size > 0 );
 	await writeFile( path.join( dataDir, "review.json" ), '{"version":1}' );
 	await writeFile( path.join( dataDir, "views.json" ), '{"views":[]}' );
+	await writeFile( path.join( dataDir, "message-formats.json" ), '{"version":1,"groups":[]}' );
 	await writeFile( path.join( dataDir, "review.json.tmp" ), '{"half' );
 
 	const target = path.join( root, "backups", "first" );
@@ -43,6 +44,7 @@ test( "backupData.mjs copies the data folder with writes still in the -wal file"
 	assert.deepEqual( ( await readdir( target ) ).sort(), [
 		"backup.json",
 		DATABASE_FILE,
+		"message-formats.json",
 		"review.json",
 		"views.json",
 	] );

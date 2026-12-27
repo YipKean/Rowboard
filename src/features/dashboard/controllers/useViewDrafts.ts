@@ -16,7 +16,7 @@ import {
 	type DashboardViewItem,
 } from "@/lib/dashboard/contracts";
 import type { DashboardReview } from "../useDashboardReview";
-import { newId } from "../newId";
+import { newId } from "@/lib/newId";
 import { reconcileViewFields } from "../model/reconcileView";
 import { chartItems, tableItems, withNewItemIds, withUpdatedTable } from "../model/viewItems";
 import {

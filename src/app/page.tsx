@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSignOut, type KeptImports } from "@/components/account/useSignOut";
 import SignedOutPanel from "@/components/account/SignedOutPanel";
 import { offlineViewDraftIds } from "@/features/dashboard/persistence/offlineViewDrafts";
@@ -12,7 +12,12 @@ import { useLiveSources } from "@/features/sources/useLiveSources";
 import { useImportedSnapshots } from "@/features/imports/useImportedSnapshots";
 import ImportDatasetWizard from "@/features/imports/ImportDatasetWizard";
 import Dashboard from "@/features/dashboard/Dashboard";
-import type { DatasetAdapter } from "@/lib/datasets/contracts";
+import MessageFormatsScreen from "@/features/messageFormats/MessageFormatsScreen";
+import { useMessageFormats } from "@/features/messageFormats/useMessageFormats";
+import type { DatasetAdapter, DatasetBinding } from "@/lib/datasets/contracts";
+import { sourceKeyLabel } from "@/lib/datasets/fieldDiscovery";
+import { createFormatDesk, type FormatDesk } from "@/lib/messageFormats/recentMessages";
+import { customFieldId, customFieldKey, type FieldKind } from "@/lib/messageFormats/wording";
 import { clearAccountWorkspace } from "./accountWorkspace";
 import { dashboardAdapters } from "./sourceCatalogue";
 import ServiceWorkerRegistration from "./ServiceWorkerRegistration";
@@ -21,7 +26,11 @@ import { useWorkspaceScopeReady } from "./useWorkspaceScopeReady";
 export default function Page() {
 	const scopeReady      = useWorkspaceScopeReady();
 	const liveSources     = useLiveSources( scopeReady.ready );
-	const sourceAdapters  = useMemo( () => liveSources && dashboardAdapters( liveSources ), [ liveSources ] );
+	const [ formatDesk ]  = useState( createFormatDesk );
+	const sourceAdapters  = useMemo(
+		() => liveSources && dashboardAdapters( liveSources, formatDesk ),
+		[ liveSources, formatDesk ]
+	);
 	const pendingEditsRef = useRef( false );
 	const keptImportsRef  = useRef<KeptImports>( { account: 0, device: 0 } );
 	const signOut         = useSignOut( {
@@ -44,6 +53,7 @@ export default function Page() {
 			{ scopeReady.ready && sourceAdapters && !signOut.hidesWorkspace && (
 				<Workspace
 					sourceAdapters ={ sourceAdapters }
+					formatDesk     ={ formatDesk }
 					pendingEditsRef={ pendingEditsRef }
 					keptImportsRef ={ keptImportsRef }
 					signOut        ={ signOut }
@@ -60,15 +70,45 @@ export default function Page() {
 	);
 }
 
+const rereadBindings = new WeakMap<object, WeakMap<DatasetBinding, DatasetBinding>>();
+
+/**
+ * The live bindings as new ones for each set of formats, so tables and charts read their records again
+ * when a format changes. The same formats and binding give the same result, so nothing else reloads.
+ */
+function reread( bindings: ReadonlyMap<string, DatasetBinding>, formats: object ) {
+	const known = rereadBindings.get( formats ) ?? new WeakMap<DatasetBinding, DatasetBinding>();
+	rereadBindings.set( formats, known );
+	return [ ...bindings ].map( ( [ id, binding ] ) => {
+		const next = binding.authentication === "none" ? binding : ( known.get( binding ) ?? { ...binding } );
+		known.set( binding, next );
+		return [ id, next ] as const;
+	} );
+}
+
+/** The types of the columns that custom fields already have, by field key. */
+function customFieldTypes( adapters: readonly DatasetAdapter[] ) {
+	const types: Record<string, FieldKind> = {};
+	for ( const field of adapters.flatMap( ( adapter ) => adapter.dataset.fields ) ) {
+		const key = customFieldKey( field.id );
+		if ( key && ( field.type === "text" || field.type === "number" ) ) {
+			types[ key ] = field.type;
+		}
+	}
+	return types;
+}
+
 // Mounted once the scope and the live sources are known: every hook here reads this browser's cached
 // workspace, and connections start from one fixed list of sources.
 function Workspace( {
 	sourceAdapters,
+	formatDesk,
 	pendingEditsRef,
 	keptImportsRef,
 	signOut,
 }: {
 	sourceAdapters: DatasetAdapter[];
+	formatDesk: FormatDesk;
 	pendingEditsRef: { current: boolean };
 	keptImportsRef: { current: KeptImports };
 	signOut: ReturnType<typeof useSignOut>;
@@ -77,6 +117,7 @@ function Workspace( {
 	const savedRecords    = useSavedLiveRecords();
 	const liveConnections = useSourceConnections( sourceAdapters, discovery.observer, savedRecords );
 	const imports         = useImportedSnapshots();
+	const formats         = useMessageFormats( formatDesk );
 	useLayoutEffect( () => {
 		keptImportsRef.current = imports.keptHere;
 	}, [ imports.keptHere, keptImportsRef ] );
@@ -88,12 +129,25 @@ function Workspace( {
 		() => ( {
 			...liveConnections,
 			bindings: new Map( [
-				...liveConnections.bindings,
+				...reread( liveConnections.bindings, formats.document ),
 				...imports.bindings.map( ( binding ) => [ binding.dataset.id, binding ] as const ),
 			] ),
 		} ),
-		[ liveConnections, imports.bindings ]
+		[ liveConnections, imports.bindings, formats.document ]
 	);
+	const { observer }    = discovery;
+	const newFields       = useCallback(
+		( types: Record<string, FieldKind> ) => {
+			const sample = Object.fromEntries(
+				Object.entries( types ).map( ( [ key, type ] ) => [ customFieldId( key ), type === "number" ? 0 : "" ] )
+			);
+			for ( const adapter of sourceAdapters.filter( ( item ) => item.discoversFields ) ) {
+				observer.observe( adapter.dataset.id, [ sample ] );
+			}
+		},
+		[ observer, sourceAdapters ]
+	);
+	const knownTypes      = useMemo( () => customFieldTypes( discovery.adapters ), [ discovery.adapters ] );
 	return (
 		<Dashboard
 			adapters          ={ adapters }
@@ -105,6 +159,25 @@ function Workspace( {
 			fieldLimitReached ={ discovery.limitReached }
 			savedRecordHours  ={ savedRecords.hours }
 			onSavedRecordHours={ savedRecords.setHours }
+			onOpenFormats     ={ formats.refresh }
+			renderFormats     ={ ( { onShowFields, ...props } ) => (
+				<MessageFormatsScreen
+					{ ...props }
+					formats     ={ formats }
+					desk        ={ formatDesk }
+					knownTypes  ={ knownTypes }
+					onNewFields ={ newFields }
+					onShowFields={ ( types ) =>
+						onShowFields(
+							Object.entries( types ).map( ( [ key, type ] ) => ( {
+								id: customFieldId( key ),
+								label: sourceKeyLabel( key ),
+								type,
+							} ) )
+						)
+					}
+				/>
+			) }
 			renderImport      ={ ( props ) => (
 				<ImportDatasetWizard
 					{ ...props }

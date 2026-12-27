@@ -8,6 +8,8 @@ import type {
 import { checkDatasetRequest, DatasetReadError } from "@/lib/datasets/contracts";
 import { discoveredFieldId, flattenLeaves } from "@/lib/datasets/fieldDiscovery";
 import { FIRST_SOURCE_ID } from "@/lib/datasets/liveSources";
+import { applyFormats, EXTRAS_KEY, itemText, type ItemExtras } from "@/lib/messageFormats/apply";
+import { createFormatDesk, type FormatDesk, type RecentMessage } from "@/lib/messageFormats/recentMessages";
 import {
 	isAppPage,
 	isReceiptItem,
@@ -106,9 +108,26 @@ function filterValue( filters: DatasetFilter[], fieldId: string ) {
 	return filters.find( ( filter ) => filter.fieldId === fieldId && filter.operator === "equals" )?.value;
 }
 
-function page( value: ReceiptPage, apps: AppSource[] ): DatasetPage {
+function _recent( sourceId: string, item: ReceiptItem ): RecentMessage {
+	const text = ( value: unknown ) => ( typeof value === "string" ? value : "" );
 	return {
-		records: value.items.map( toRecord ),
+		...itemText( item ),
+		id: item.receiptId,
+		sourceId,
+		packageName: text( item.packageName ) || null,
+		appName: text( item.appName ),
+		receivedAt: text( item.receivedAt ),
+		rule: text( ( _object( item[ EXTRAS_KEY ] ) as ItemExtras ).rule ) || null,
+	};
+}
+
+function page(
+	value: ReceiptPage,
+	apps: AppSource[],
+	read: ( item: ReceiptItem ) => DatasetRecord
+): DatasetPage {
+	return {
+		records: value.items.map( read ),
 		nextCursor: value.nextCursor,
 		options: {
 			packageName: apps.map( ( app ) => ( {
@@ -142,8 +161,9 @@ function sourceError( failure: unknown, signal: AbortSignal ): never {
 }
 
 // The source and the token come from the same connection, so a token only goes to its own source.
-function session( sourceId: string, credential: string ): DatasetSession {
-	const url = ( path: string, params = new URLSearchParams() ) => {
+function session( sourceId: string, credential: string, desk: FormatDesk ): DatasetSession {
+	const read = ( item: ReceiptItem ) => toRecord( applyFormats( item, desk.active() ) as ReceiptItem );
+	const url  = ( path: string, params = new URLSearchParams() ) => {
 		if ( sourceId !== FIRST_SOURCE_ID ) {
 			params.set( "source", sourceId );
 		}
@@ -181,7 +201,12 @@ function session( sourceId: string, credential: string ): DatasetSession {
 						isAppPage
 					),
 				] );
-				return page( value, apps.items );
+				signal.throwIfAborted();
+				desk.add(
+					value.items.map( ( item ) => _recent( sourceId, item ) ),
+					apps.items
+				);
+				return page( value, apps.items, read );
 			} catch ( failure ) {
 				return sourceError( failure, parentSignal );
 			} finally {
@@ -194,7 +219,7 @@ function session( sourceId: string, credential: string ): DatasetSession {
 				throw new DatasetReadError( "authentication-required", "Connect this source to load records." );
 			}
 			try {
-				return toRecord(
+				return read(
 					await notificationRead<ReceiptItem>(
 						url( `/api/notifications/${ encodeURIComponent( recordId ) }` ),
 						credential,
@@ -209,13 +234,16 @@ function session( sourceId: string, credential: string ): DatasetSession {
 	};
 }
 
-export const notificationProvider = {
-	authentication: "read-token",
-	datasets: {
-		receipts: {
-			definition: notificationSchema,
-			discoversFields: true,
-			createSession: ( { sourceId, credential } ) => session( sourceId, credential ),
+/** Live notifications, read with the formats on `desk`. */
+export function createNotificationProvider( desk: FormatDesk = createFormatDesk() ) {
+	return {
+		authentication: "read-token",
+		datasets: {
+			receipts: {
+				definition: notificationSchema,
+				discoversFields: true,
+				createSession: ( { sourceId, credential } ) => session( sourceId, credential, desk ),
+			},
 		},
-	},
-} satisfies SourceProvider;
+	} satisfies SourceProvider;
+}

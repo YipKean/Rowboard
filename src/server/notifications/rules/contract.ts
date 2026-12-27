@@ -5,6 +5,8 @@ import "server-only";
  * index.ts and run `npm test`, which checks every example against every pack.
  */
 export type RulePack = {
+	/** The name on the Message formats screen, such as "MAE by Maybank". */
+	name: string;
 	/** The three-letter code the amount is shown with, such as "MYR". */
 	currency: string;
 	/** How the messages write that currency, such as "RM". */
@@ -23,14 +25,22 @@ export type Rule = {
 	 *   {merchant}  the shop or person
 	 *   {text}      any other text
 	 *   {'}         a straight or curly apostrophe
+	 *   {points}    a custom field that `fields` lists, under the name given there
 	 */
 	pattern: string;
 	/** Money out, money in, or a known message with nothing to record. */
 	direction: "debit" | "credit" | "none";
 	/** The merchant to show when the message names none. */
 	merchant?: string;
+	/** Custom fields, and whether each is text or a number. Each becomes a column people can show. */
+	fields?: Record<string, "text" | "number">;
 	/** Real wording with made-up names and numbers, and what must be read from it. */
 	examples: [Example, ...Example[]];
 };
 
-export type Example = { message: string; amount?: string; merchant?: string };
+export type Example = {
+	message: string;
+	amount?: string;
+	merchant?: string;
+	fields?: Record<string, string | number>;
+};
