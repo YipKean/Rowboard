@@ -170,7 +170,7 @@ test( "the built-in sets are listed as a person would type them", () => {
 		[ "MAE by Maybank", "Ryt Bank", "Touch 'n Go eWallet" ]
 	);
 	const tng  = sets.find( ( { id } ) => id === "tng" )!;
-	assert.equal( tng.formats[ 0 ].wording, "You have paid {amount} to {merchant}" );
+	assert.equal( tng.formats[ 0 ].wording, "You have paid RM{amount} to {merchant}" );
 	for ( const { formats } of sets ) {
 		for ( const { wording, direction } of formats ) {
 			assert.equal( wordingFields( wording ).includes( "amount" ), direction !== "none", wording );

@@ -1,26 +1,28 @@
+import { compileWording } from "@/lib/messageFormats/match";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button/Button";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
 import type { MessageFormat } from "@/lib/messageFormats/document";
-import { MAX_FIELDS, MAX_WORDING, wordingFields, wordingProblem } from "@/lib/messageFormats/wording";
+import { MAX_FIELDS, MAX_WORDING, wordingFields } from "@/lib/messageFormats/wording";
 import styles from "./messageFormats.module.css";
 import WordingText from "./WordingText";
 
 export type CardActions = {
-	onEdit: ( format: MessageFormat ) => void;
+	onEdit: ( format: MessageFormat, opener: HTMLElement ) => void;
 	onRemove: ( format: MessageFormat, opener: HTMLElement ) => void;
 	onExport: ( format: MessageFormat, opener: HTMLElement ) => void;
 };
 
 function useFacts( format: MessageFormat, reads: number | null, appName: string | null ) {
 	const t       = useTranslations( "messageFormats" );
-	const problem = wordingProblem( format.wording );
+	const problem = compileWording( format.wording, {}, format.currency ).problem;
 	if ( problem ) {
 		const max = problem === "tooLong" ? MAX_WORDING : MAX_FIELDS;
 		return [ t( "card.broken", { problem: t( `wording.${ problem }`, { max } ) } ) ];
 	}
 	const fields  = wordingFields( format.wording );
 	return [
+		fields.includes( "amount" ) && t( format.currency ? "card.bare" : "card.printed" ),
 		fields.includes( "amount" ) && t( `direction.${ format.direction ?? "debit" }` ),
 		format.merchant && !fields.includes( "merchant" ) && t( "card.merchant", { merchant: format.merchant } ),
 		appName && t( "card.onlyApp", { app: appName } ),
@@ -47,14 +49,22 @@ export default function FormatCard( {
 	const { wording } = format;
 	const facts       = useFacts( format, reads, appName );
 	return (
-		<article className={ styles.card } data-broken={ wordingProblem( wording ) !== null }>
+		<article
+			className  ={ styles.card }
+			data-broken={ compileWording( wording, {}, format.currency ).problem !== null }
+		>
 			<div className={ styles.cardTop }>
 				<p className={ styles.wording }>
 					<WordingText wording={ wording } />
 				</p>
 				{ canEdit && (
 					<div className={ styles.cardActions }>
-						<Button iconOnly aria-label={ t( "edit", { wording } ) } onClick={ () => onEdit( format ) }>
+						<Button
+							iconOnly
+							aria-label        ={ t( "edit", { wording } ) }
+							data-format-opener={ `format:${ format.id }` }
+							onClick           ={ ( event ) => onEdit( format, event.currentTarget ) }
+						>
 							<ActionIcon action="edit" />
 						</Button>
 						<Button
@@ -73,7 +83,7 @@ export default function FormatCard( {
 				<Button
 					variant   ="quiet"
 					aria-label={ t( "exportNamed", { wording } ) }
-					disabled  ={ wordingProblem( wording ) !== null }
+					disabled  ={ compileWording( wording, {}, format.currency ).problem !== null }
 					onClick   ={ ( event ) => onExport( format, event.currentTarget ) }
 				>
 					{ t( "export" ) }

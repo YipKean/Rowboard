@@ -109,7 +109,11 @@ function _saveInBrowser( change: Change ): SaveResult {
 		return { ok: false, problem: next };
 	}
 	try {
-		workspaceStorage.set( LOCAL_KEY, JSON.stringify( next ) );
+		const serialized = JSON.stringify( next );
+		if ( !parseFormatDocument( JSON.parse( serialized ) ) ) {
+			return { ok: false, problem: "failed" };
+		}
+		workspaceStorage.set( LOCAL_KEY, serialized );
 	} catch {
 		return { ok: false, problem: "storage" };
 	}

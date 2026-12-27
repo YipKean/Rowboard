@@ -35,10 +35,6 @@ async function pasted( text: string ): Promise<Rule> {
 
 test( "an exported rule reads its example as the typed format does", async () => {
 	for ( const item of [
-		format( "You've received RM{amount} from zus", { direction: "credit", merchant: "ZUS Coffee" } ),
-		format( "You’ve paid RM {amount} to {merchant}.", { direction: "debit" } ),
-		format( "Paid {amount} at {merchant} (ref {text})", { direction: "debit", currency: "SGD" } ),
-		format( "Paid US${amount} [{merchant}]", { direction: "debit" } ),
 		format( "You earned {points} points at {merchant}" ),
 		format( "Order {订单} and parcel {parcel no} left with {2nd}", { merchant: "Post" } ),
 		format( "Cost `{points}` or ${text} \\ done?" ),
@@ -65,22 +61,13 @@ test( "an exported rule reads its example as the typed format does", async () =>
 	}
 } );
 
-test( "the exported text is a rule to paste, with a made-up example", () => {
-	const text = codeText(
-		codeRule( format( "You've received RM{amount} from zus", { direction: "credit" } ), {} )
-	);
-	assert.equal(
-		text,
-		`{
-	id: "you_ve_received_from",
-	pattern: String.raw\`^You{'}ve received {amount} from zus\\.?$\`,
-	direction: "credit",
-	examples: [
-		{
-			message: "You've received RM1.00 from zus",
-			amount: "1.00",
-		},
-	],
-},`
-	);
+test( "Strict amount formats cannot silently broaden on export", () => {
+	for ( const wording of [ "Paid RM{amount}", "Paid {amount}", "Paid {merchant} RM{amount}" ] ) {
+		assert.throws( () => codeRule( format( wording ), {} ), /strict matching/ );
+	}
+} );
+test( "an exported constructor field uses a made-up example, not an inherited property", () => {
+	const rule = codeRule( format( "Order {constructor}" ), { constructor: { type: "text" as const } } );
+	assert.equal( rule.examples[ 0 ].message, "Order Example" );
+	assert.deepEqual( rule.examples[ 0 ].fields, { constructor: "Example" } );
 } );

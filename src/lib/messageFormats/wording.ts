@@ -159,6 +159,13 @@ function _startsWord( text: string, at: number ) {
 	return at === 0 || !/\p{L}/u.test( text[ at - 1 ] ) || !/\p{L}/u.test( text[ at ] );
 }
 
+/** A known currency ending attached to a letter is ambiguous, even if "$" alone would match. */
+export function hasGluedCurrencyEnding( text: string ) {
+	const upper   = text.trimEnd().toUpperCase();
+	const longest = SYMBOLS.find( ( [ symbol ] ) => upper.endsWith( symbol ) );
+	return !!longest && !_startsWord( upper, upper.length - longest[ 0 ].length );
+}
+
 /** The symbol or code at the end of `text`, and the currency it stands for. */
 export function symbolAtEnd( text: string ) {
 	const upper = text.trimEnd().toUpperCase();
@@ -179,7 +186,9 @@ export function typedSymbol( wording: string ) {
 	const parts  = wordingParts( wording );
 	const index  = parts.findIndex( ( part ) => "field" in part && part.field === "amount" );
 	const before = index > 0 ? parts[ index - 1 ] : null;
-	return before && "text" in before ? symbolAtEnd( before.text ) : null;
+	return before && "text" in before && !hasGluedCurrencyEnding( before.text )
+		? symbolAtEnd( before.text )
+		: null;
 }
 
 export function typedCurrency( wording: string ) {

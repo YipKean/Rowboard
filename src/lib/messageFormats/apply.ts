@@ -1,6 +1,6 @@
 import { allFormats, type FormatDocument, type MessageFormat } from "./document";
 import { compileWording, matchLine, type CompiledWording, type Matched } from "./match";
-import { FIELDS_KEY, typedCurrency, wordingProblem } from "./wording";
+import { FIELDS_KEY } from "./wording";
 
 // Fills in a notification from the formats people typed. It runs in the browser as records arrive, so
 // it covers every live source, wherever the formats are kept.
@@ -39,8 +39,11 @@ export const NO_FORMATS: ActiveFormats = { formats: [], setsOff: new Set() };
 export function activateFormats( document: FormatDocument ): ActiveFormats {
 	return {
 		formats: allFormats( document )
-			.filter( ( { wording } ) => wordingProblem( wording ) === null )
-			.map( ( format ) => ( { format, compiled: compileWording( format.wording, document.fields ) } ) ),
+			.map( ( format ) => ( {
+				format,
+				compiled: compileWording( format.wording, document.fields, format.currency ),
+			} ) )
+			.filter( ( { compiled } ) => !compiled.problem ),
 		setsOff: new Set( document.builtInOff ),
 	};
 }
@@ -54,7 +57,7 @@ export function formatResult( format: MessageFormat, matched: Matched ): FormatR
 	const { amount, merchant, values } = matched;
 	return {
 		amount,
-		currency: amount === null ? null : ( typedCurrency( format.wording ) ?? format.currency ),
+		currency: matched.currency,
 		direction: amount === null ? null : ( format.direction ?? "debit" ),
 		merchant: merchant ?? format.merchant,
 		values,

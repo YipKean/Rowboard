@@ -1,37 +1,35 @@
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button/Button";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
 import { MAX_GROUP_NAME, type FormatGroup, type MessageFormat } from "@/lib/messageFormats/document";
 import FormatCard, { type CardActions } from "./FormatCard";
 import styles from "./messageFormats.module.css";
+import { useFormSave } from "./useFormSave";
 
 /** A one-line form for a group's name, new or changed. */
 export function GroupNameForm( {
 	initial = "",
 	submitLabel,
+	inputRef,
 	onSubmit,
 	onClose,
 }: {
 	initial?: string;
 	submitLabel: string;
+	inputRef?: Ref<HTMLInputElement>;
 	/** Saves the name and returns what went wrong, in words, or null. */
 	onSubmit: ( name: string ) => Promise<string | null>;
 	onClose: () => void;
 } ) {
-	const t                   = useTranslations( "messageFormats.groups" );
-	const id                  = useId();
-	const [ name, setName ]   = useState( initial );
-	const [ error, setError ] = useState( "" );
+	const t                       = useTranslations( "messageFormats.groups" );
+	const id                      = useId();
+	const [ name, setName ]       = useState( initial );
+	const { saving, error, save } = useFormSave();
 
-	async function submit( event: FormEvent ) {
+	function submit( event: FormEvent ) {
 		event.preventDefault();
-		const problem = await onSubmit( name );
-		if ( problem ) {
-			setError( problem );
-		} else {
-			onClose();
-		}
+		void save( () => onSubmit( name ), onClose );
 	}
 
 	return (
@@ -42,14 +40,16 @@ export function GroupNameForm( {
 			<div className={ styles.formActions }>
 				<input
 					autoFocus
+					ref         ={ inputRef }
 					id          ={ id }
 					value       ={ name }
+					readOnly    ={ saving }
 					maxLength   ={ MAX_GROUP_NAME }
 					autoComplete="off"
 					placeholder ={ t( "example" ) }
 					onChange    ={ ( event ) => setName( event.target.value ) }
 				/>
-				<Button variant="primary" type="submit" disabled={ !name.trim() }>
+				<Button variant="primary" type="submit" disabled={ !name.trim() } aria-busy={ saving }>
 					{ submitLabel }
 				</Button>
 				<Button onClick={ onClose }>{ t( "cancel" ) }</Button>
@@ -64,8 +64,8 @@ export function GroupNameForm( {
 }
 
 export type GroupActions = {
-	onAdd: ( groupId: string ) => void;
-	onRename: ( groupId: string, name: string ) => Promise<string | null>;
+	onAdd: ( groupId: string, opener: HTMLElement ) => void;
+	onRename: ( groupId: string, expectedName: string, name: string ) => Promise<string | null>;
 	onRemoveGroup: ( group: FormatGroup, opener: HTMLElement ) => void;
 };
 
@@ -92,10 +92,20 @@ export default function FormatGroupSection( {
 	} ) {
 	const t                         = useTranslations( "messageFormats" );
 	const id                        = useId();
-	const [ renaming, setRenaming ] = useState( false );
+	const nameRef                   = useRef<HTMLInputElement>( null );
+	// The name the rename started from, so saving it can tell when someone else renamed the group since.
+	const [ renaming, setRenaming ] = useState<string | null>( null );
 	const editsHere                 = group.formats.some( ( format ) => format.id === editingId );
 	const nameOf                    = ( { from: { packageName } }: MessageFormat ) =>
 		packageName && ( appNames.get( packageName ) ?? packageName );
+
+	function rename() {
+		if ( renaming === null ) {
+			setRenaming( group.name );
+		} else {
+			nameRef.current?.focus();
+		}
+	}
 
 	return (
 		<section className={ styles.group } aria-labelledby={ id }>
@@ -104,8 +114,9 @@ export default function FormatGroupSection( {
 				{ canEdit && (
 					<div className={ styles.cardActions }>
 						<Button
-							aria-label={ t( "card.addTo", { group: group.name } ) }
-							onClick   ={ () => onAdd( group.id ) }
+							aria-label        ={ t( "card.addTo", { group: group.name } ) }
+							data-format-opener={ `group:${ group.id }` }
+							onClick           ={ ( event ) => onAdd( group.id, event.currentTarget ) }
 						>
 							<ActionIcon action="add" />
 							{ t( "card.add" ) }
@@ -114,7 +125,7 @@ export default function FormatGroupSection( {
 							iconOnly
 							variant   ="quiet"
 							aria-label={ t( "groups.rename", { group: group.name } ) }
-							onClick   ={ () => setRenaming( true ) }
+							onClick   ={ rename }
 						>
 							<ActionIcon action="edit" />
 						</Button>
@@ -129,12 +140,13 @@ export default function FormatGroupSection( {
 					</div>
 				) }
 			</header>
-			{ renaming && (
+			{ renaming !== null && (
 				<GroupNameForm
-					initial    ={ group.name }
+					inputRef   ={ nameRef }
+					initial    ={ renaming }
 					submitLabel={ t( "groups.saveName" ) }
-					onSubmit   ={ ( name ) => onRename( group.id, name ) }
-					onClose    ={ () => setRenaming( false ) }
+					onSubmit   ={ ( name ) => onRename( group.id, renaming, name ) }
+					onClose    ={ () => setRenaming( null ) }
 				/>
 			) }
 			{ !editsHere && editor }

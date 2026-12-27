@@ -1087,6 +1087,18 @@ export const messages = {
 		},
 	},
 	messageFormats: {
+		comparison: {
+			title: "Compare recent messages and back up formats",
+			note: "Compare the previous release with the current matcher on recent messages. Review before editing. This is a snapshot of current saved formats, not a pre-upgrade backup. Other messages may differ.",
+			skipped: "Formats skipped by the current matcher (Needs review):",
+			backup: "Download current formats",
+			empty: "No recent messages to compare.",
+			same: "Unchanged",
+			changed: "Changed",
+			old: "Previous",
+			current: "Current",
+			none: "No format matched. Existing source values may remain.",
+		},
 		title: "Message formats",
 		intro: "Tell Rowboard how a notification is worded, and it fills in your table. No code needed.",
 		loading: "Loading message formats…",
@@ -1111,6 +1123,10 @@ export const messages = {
 				"This format was deleted on another device. Cancel, then add it again if you still need it.",
 			fieldInUse: "A format still uses this field.",
 			fieldExists: "That name is already used.",
+			changedElsewhere:
+				"This item changed on another device. Cancel and reopen it to check the latest version before trying again.",
+			fieldTypeChanged:
+				"Another device saved this field with a different type. Check the latest field type before saving again.",
 		},
 		builtIn: {
 			title: "Built in",
@@ -1153,7 +1169,9 @@ export const messages = {
 			merchant: "Merchant: {merchant}",
 			reads: "Reads {count, plural, one {# recent message} other {# recent messages}}",
 			readsNone: "No recent message fits",
-			broken: "Not used: {problem}",
+			broken: "Needs review. {problem} Skipped for now. Another format or a built-in may read this message.",
+			bare: "Digits only. Printed currency no longer overrides your choice.",
+			printed: "Exact currency spelling and one clear amount required.",
 		},
 		editor: {
 			newTitle: "New format",
@@ -1168,8 +1186,8 @@ export const messages = {
 			anyApp: "Any app",
 			fromHint: "Connect a live source to choose one app.",
 			money: "Is the amount money in or out?",
-			currency: "Currency",
-			currencyTyped: "Currency: {currency}, from the symbol you typed.",
+			currency: "Digits only · Choose currency",
+			currencyTyped: "{symbol} fixes the currency to {currency}.",
 			merchant: "Merchant to show (optional)",
 			merchantHint: "Used because the wording has no {field} field.",
 			newField: "{field} is new",
@@ -1177,6 +1195,9 @@ export const messages = {
 			newFieldHint: "Saving adds it as a field called “{label}”.",
 			knownType:
 				"{type, select, number {It was a number column before, so it stays a number.} other {It was a text column before, so it stays text.}}",
+			typeConflict:
+				"You selected {chosen} for {field}, but another edit established {stored}. Confirm the saved type before continuing.",
+			useStoredType: "Use {type} for {field}",
 			kind: "Kind of value for {field}",
 			text: "Text",
 			number: "Number",
@@ -1193,6 +1214,10 @@ export const messages = {
 				wordsEnd: "The format goes on with “{expected}”, but the message ends there.",
 				wordsAfter: "The message has no “{expected}” after {field}.",
 				number: "{field} needs a number, but the message says “{found}”.",
+				boundary:
+					"This message doesn’t fit. Keep the exact words around Amount. Repeated labels, competing prices or ambiguous fields are unsupported.",
+				amountHint:
+					"The entire amount must look like 1,234.56. Use one positive amount with up to two decimal places. If there are several prices, include the exact words before the one you want.",
 				numberEnd: "{field} needs a number, but the message ends there.",
 				rest: "The message goes on with “{found}”. Add {field} at the end if that part doesn't matter.",
 				other: "This message doesn't fit.",
@@ -1216,6 +1241,10 @@ export const messages = {
 			tooManyFields: "Use up to {max, number} fields.",
 			repeatedField: "Use each field once.",
 			touchingFields: "Put a word or a symbol between two fields.",
+			amountCurrency: "Choose a currency for digits only, or keep the printed currency in the wording.",
+			amountLeft:
+				"Separate Amount with the printed currency or a distinct label from the message. A space alone between fields is unsupported.",
+			amountRight: "Keep the words between Amount and the next field. A space alone is unsupported.",
 			fewWords: "Keep a few fixed words, so other messages don't match.",
 		},
 		panel: {
@@ -1244,6 +1273,8 @@ export const messages = {
 			intro: "Paste this rule into a file in src/server/notifications/rules whose currency is {currency} and symbol is {symbol}. In the code, it works for everyone who installs it.",
 			app: "A rule in code can't be limited to one app, so this one reads messages from any app.",
 			example: "The example is made up. Run npm test to check the rule.",
+			strict: "Code rules cannot enforce these amount boundaries. Copy the wording for another typed format.",
+			copyWording: "Copy wording",
 			copy: "Copy code",
 			copied: "Copied",
 			copyFailed: "Select the code to copy it",
@@ -1400,7 +1431,8 @@ export const messages = {
 			reload: "Reload {title}",
 			partial: "First {count, number} records",
 			saved: "Saved records, last {time}",
-			savedHint: "Charted from records saved on this device. Connect for live records.",
+			savedHint:
+				"Charted from saved records using the formats at the time they were loaded. Reconnect to apply current formats.",
 			loading: "Loading records…",
 			connectHint: "Connect this source to chart its records.",
 			connect: "Connect live source",
@@ -1532,7 +1564,7 @@ export const messages = {
 			undo: "Undo last data edit",
 			connectHint: "Connect this source to view records.",
 			savedSnapshot:
-				"Saved on this device, last {time}. Only records loaded before are here. Connect for live records.",
+				"Saved on this device, last {time}. These records use the formats from when they were saved. Reconnect to apply current formats.",
 			connect: "Connect live source",
 			recordRegion: "{title} records",
 			details: "Details",

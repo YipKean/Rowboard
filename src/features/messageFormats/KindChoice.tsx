@@ -6,11 +6,13 @@ export default function KindChoice<Value extends string>( {
 	label,
 	value,
 	options,
+	disabled,
 	onChange,
 }: {
 	label: string;
 	value: Value;
 	options: readonly { value: Value; label: ReactNode }[];
+	disabled?: boolean;
 	onChange: ( value: Value ) => void;
 } ) {
 	return (
@@ -19,6 +21,7 @@ export default function KindChoice<Value extends string>( {
 				<button
 					key         ={ option.value }
 					type        ="button"
+					disabled    ={ disabled }
 					aria-pressed={ option.value === value }
 					onClick     ={ () => onChange( option.value ) }
 				>

@@ -13,6 +13,7 @@ import {
 } from "@/lib/messageFormats/wording";
 import KindChoice from "./KindChoice";
 import styles from "./messageFormats.module.css";
+import { useFormSave } from "./useFormSave";
 
 /** Keeps the keyboard open and the text selected while a field button is pressed. */
 export function keepFocus( event: { preventDefault: () => void } ) {
@@ -36,31 +37,28 @@ export function FieldButton( { name, onPick }: { name: string; onPick: ( name: s
 type AddProps = {
 	knownTypes: Readonly<Record<string, FieldKind>>;
 	onAdd: ( key: string, type: FieldKind ) => Promise<string | null>;
+	prepareAdded: ( key: string ) => () => void;
 	onClose: () => void;
 };
 
-function NewFieldForm( { knownTypes, onAdd, onClose }: AddProps ) {
-	const t                   = useTranslations( "messageFormats.panel" );
-	const editorT             = useTranslations( "messageFormats.editor" );
-	const id                  = useId();
-	const [ name, setName ]   = useState( "" );
-	const [ kind, setKind ]   = useState<FieldKind>( "text" );
-	const [ error, setError ] = useState( "" );
-	const key                 = fieldKey( name );
-	const known               = Object.hasOwn( knownTypes, key ) ? knownTypes[ key ] : null;
+function NewFieldForm( { knownTypes, onAdd, prepareAdded, onClose }: AddProps ) {
+	const t                                 = useTranslations( "messageFormats.panel" );
+	const editorT                           = useTranslations( "messageFormats.editor" );
+	const id                                = useId();
+	const [ name, setName ]                 = useState( "" );
+	const [ kind, setKind ]                 = useState<FieldKind>( "text" );
+	const { saving, error, setError, save } = useFormSave();
+	const key                               = fieldKey( name );
+	const known                             = Object.hasOwn( knownTypes, key ) ? knownTypes[ key ] : null;
 
-	async function submit( event: FormEvent ) {
+	function submit( event: FormEvent ) {
 		event.preventDefault();
 		if ( !isUsableFieldKey( key ) ) {
 			setError( t( "badName" ) );
 			return;
 		}
-		const problem = await onAdd( key, known ?? kind );
-		if ( problem ) {
-			setError( problem );
-		} else {
-			onClose();
-		}
+		const added = prepareAdded( key );
+		void save( () => onAdd( key, known ?? kind ), added );
 	}
 
 	return (
@@ -72,6 +70,7 @@ function NewFieldForm( { knownTypes, onAdd, onClose }: AddProps ) {
 					id          ={ `${ id }-name` }
 					value       ={ name }
 					maxLength   ={ 40 }
+					readOnly    ={ saving }
 					autoComplete="off"
 					placeholder ={ t( "example" ) }
 					onChange    ={ ( event ) => {
@@ -90,6 +89,7 @@ function NewFieldForm( { knownTypes, onAdd, onClose }: AddProps ) {
 						{ value: "text", label: editorT( "text" ) },
 						{ value: "number", label: editorT( "number" ) },
 					] }
+					disabled={ saving }
 					onChange={ setKind }
 				/>
 			) }
@@ -99,7 +99,7 @@ function NewFieldForm( { knownTypes, onAdd, onClose }: AddProps ) {
 				</p>
 			) }
 			<div className={ styles.formActions }>
-				<Button variant="primary" type="submit">
+				<Button variant="primary" type="submit" aria-busy={ saving }>
 					{ t( "create" ) }
 				</Button>
 				<Button onClick={ onClose }>{ t( "cancel" ) }</Button>
@@ -113,14 +113,14 @@ export default function FieldPanel( {
 	canEdit,
 	editing,
 	knownTypes,
-	onPick,
+	preparePick,
 	onChange,
 }: {
 	document: FormatDocument;
 	canEdit: boolean;
 	editing: boolean;
 	knownTypes: Readonly<Record<string, FieldKind>>;
-	onPick: ( name: string ) => void;
+	preparePick: ( name: string ) => () => void;
 	/** Saves a change and returns what went wrong, in words, or null. */
 	onChange: ( change: Change, added?: Record<string, FieldKind> ) => Promise<string | null>;
 } ) {
@@ -130,7 +130,7 @@ export default function FieldPanel( {
 	const own                   = Object.entries( document.fields );
 	const field                 = ( name: string ) =>
 		canEdit ? (
-			<FieldButton name={ name } onPick={ onPick } />
+			<FieldButton name={ name } onPick={ ( key ) => preparePick( key )() } />
 		) : (
 			<code data-own={ !isBuiltInField( name ) }>{ `{${ name }}` }</code>
 		);
@@ -188,15 +188,16 @@ export default function FieldPanel( {
 			</section>
 			{ canEdit && adding && (
 				<NewFieldForm
-					knownTypes={ knownTypes }
-					onAdd     ={ async ( key, type ) => {
-						const problem = await onChange( addField( key, type ), { [ key ]: type } );
-						if ( !problem ) {
-							onPick( key );
-						}
-						return problem;
+					knownTypes  ={ knownTypes }
+					onAdd       ={ ( key, type ) => onChange( addField( key, type ), { [ key ]: type } ) }
+					prepareAdded={ ( key ) => {
+						const pick = preparePick( key );
+						return () => {
+							pick();
+							setAdding( false );
+						};
 					} }
-					onClose   ={ () => setAdding( false ) }
+					onClose     ={ () => setAdding( false ) }
 				/>
 			) }
 			{ canEdit && !adding && (

@@ -1,6 +1,6 @@
 import type { MessageFormat } from "./document";
 import { plainLine } from "./match";
-import { symbolAtEnd, typedSymbol, wordingParts, type CustomFields, type FieldKind } from "./wording";
+import { typedSymbol, wordingParts, type CustomFields, type FieldKind } from "./wording";
 
 // Turns a typed format into a rule for src/server/notifications/rules, where it works for everyone who
 // runs this dashboard. The example is made up, so no real message ends up in the code.
@@ -35,22 +35,17 @@ function _ruleId( samples: string[] ) {
 	return words.join( "_" ) || "my_format";
 }
 
-function _withoutSymbol( text: string ) {
-	const found = symbolAtEnd( text );
-	return found ? text.trimEnd().slice( 0, -found.symbol.length ) : text;
-}
-
 type Piece = { pattern: string; sample: string };
 
-function _fieldPiece( field: string, symbol: string, type: FieldKind ): Piece {
-	const samples: Record<string, string> = {
-		amount: `${ symbol }1.00`,
-		merchant: SAMPLE_MERCHANT,
-		text: "something",
-	};
+function _fieldPiece( field: string, type: FieldKind ): Piece {
+	const samples: Record<string, string> = { merchant: SAMPLE_MERCHANT, text: "something" };
 	return {
 		pattern: `{${ field }}`,
-		sample: samples[ field ] ?? ( type === "number" ? String( SAMPLE_NUMBER ) : "Example" ),
+		sample: Object.hasOwn( samples, field )
+			? samples[ field ]
+			: type === "number"
+				? String( SAMPLE_NUMBER )
+				: "Example",
 	};
 }
 
@@ -62,33 +57,30 @@ export function codePack( format: MessageFormat ) {
 }
 
 export function codeRule( format: MessageFormat, fields: CustomFields ): CodeRule {
-	const parts      = wordingParts( plainLine( format.wording ) );
-	const { symbol } = codePack( format );
-	const type       = ( field: string ) => ( Object.hasOwn( fields, field ) ? fields[ field ].type : "text" );
-	const pieces     = parts.map( ( part, index ): Piece => {
+	const parts  = wordingParts( plainLine( format.wording ) );
+	if ( parts.some( ( part ) => "field" in part && part.field === "amount" ) ) {
+		throw new Error( "Amount requires strict matching" );
+	}
+	const type   = ( field: string ) => ( Object.hasOwn( fields, field ) ? fields[ field ].type : "text" );
+	const pieces = parts.map( ( part ): Piece => {
 		if ( "field" in part ) {
-			return _fieldPiece( part.field, symbol, type( part.field ) );
+			return _fieldPiece( part.field, type( part.field ) );
 		}
-		const next = parts[ index + 1 ];
-		// {amount} holds the symbol in a rule, unlike in a typed format.
-		const text =
-			next && "field" in next && next.field === "amount" ? _withoutSymbol( part.text ) : part.text;
-		return { pattern: _escaped( text ), sample: text };
+		return { pattern: _escaped( part.text ), sample: part.text };
 	} );
-	const named      = parts.flatMap( ( part ) => ( "field" in part ? [ part.field ] : [] ) );
-	const custom     = named.filter( ( field ) => ![ "amount", "merchant", "text" ].includes( field ) );
-	const hasAmount  = named.includes( "amount" );
-	const merchant   = named.includes( "merchant" ) ? SAMPLE_MERCHANT : format.merchant;
+	const named  = parts.flatMap( ( part ) => ( "field" in part ? [ part.field ] : [] ) );
+	const custom = named.filter( ( field ) => ![ "amount", "merchant", "text" ].includes( field ) );
+
+	const merchant = named.includes( "merchant" ) ? SAMPLE_MERCHANT : format.merchant;
 	return {
 		id: _ruleId( pieces.flatMap( ( piece, index ) => ( "text" in parts[ index ] ? [ piece.sample ] : [] ) ) ),
 		pattern: `^${ pieces.map( ( piece ) => piece.pattern ).join( "" ) }\\.?$`,
-		direction: hasAmount ? ( format.direction ?? "debit" ) : "none",
+		direction: "none",
 		...( format.merchant && !named.includes( "merchant" ) ? { merchant: format.merchant } : {} ),
 		...( custom.length ? { fields: Object.fromEntries( custom.map( ( field ) => [ field, type( field ) ] ) ) } : {} ),
 		examples: [
 			{
 				message: pieces.map( ( piece ) => piece.sample ).join( "" ),
-				...( hasAmount ? { amount: "1.00" } : {} ),
 				...( merchant ? { merchant } : {} ),
 				...( custom.length
 					? {

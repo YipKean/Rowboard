@@ -260,13 +260,15 @@ Paid RM{amount} at {merchant}. You earned {points} points
 - A format covers one whole line of the message, in any letter case. Everything outside the brackets has to match.
 - Formats are read from top to bottom, and yours come before the built-in ones. Groups are only for order: name them after shops, bills or anything else.
 - A format can be kept to one app, which helps when two apps word things alike.
-- Changes also apply to notifications that are already in the table. Nothing in the source is changed.
+- Changes also apply to notifications in connected live tables. Records saved on this device while disconnected are snapshots of the previous format results; reconnect to apply current formats. Nothing in the source is changed.
 - When a new field gets a column, choose **Save view** to keep it.
 - You can switch off a built-in set you don't need. `NOTIFICATION_RULES` does the same for the whole server.
 
 Formats are stored with your views: in PostgreSQL with `DATA_DIR=database`, in the data folder with accounts on, or in this browser with `DATA_DIR=off`. Owners and editors can change them, and viewers can read them. They work with every live source, not only the built-in receiver.
 
-If you're comfortable with code, choose **Export as code** on a format and add it to a set below. It then works for everyone who installs Rowboard, and `npm test` keeps checking it.
+Keep the exact printed prefix, for example `You have paid {merchant} RM{amount}`. RM fixes MYR and $ fixes USD. Choose currency only for bare digits. Prices must be positive, with optional comma triplets and at most two decimal places. Write a final period explicitly when Amount ends the line. Use exact labels such as ` total RM` or ` at ` between changing values. A space alone between Amount and another field is unsupported. A bare comma delimiter works only with a single comma. Ambiguous assignments or repeated selectors fail for that line. Other lines, formats or built-ins may still apply.
+
+Before editing, compare recent messages and download a backup. Needs review entries stay saved in order and are skipped until repaired. Reload all clients together after an upgrade. Offline snapshots refresh on reconnect. **Export as code** works for formats without Amount. For money, copy the wording instead because the rule language cannot enforce these boundaries.
 
 ## Bank rules
 

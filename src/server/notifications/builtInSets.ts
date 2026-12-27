@@ -14,7 +14,7 @@ function _wording( { examples: [ example ], direction }: Rule, symbol: string ) 
 	const { message, amount, merchant, fields = {} } = example;
 	let wording                                      = message;
 	if ( direction !== "none" && amount ) {
-		wording = wording.replace( new RegExp( _escaped( symbol ) + ANY_AMOUNT, "i" ), "{amount}" );
+		wording = wording.replace( new RegExp( _escaped( symbol ) + ANY_AMOUNT, "i" ), symbol + "{amount}" );
 	}
 	const values                                     = [ ...( merchant ? [ [ "merchant", merchant ] as const ] : [] ), ...Object.entries( fields ) ];
 	for ( const [ name, value ] of values ) {

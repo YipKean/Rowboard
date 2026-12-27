@@ -61,10 +61,38 @@ test( "this browser's formats open while the dashboard is offline", async ( cont
 test( "a full browser and formats from a newer Rowboard are left as they are", async ( context ) => {
 	const { values } = fakeBrowser( context, async () => Response.json( { enabled: false } ) );
 	const loaded     = await loadFormats();
-	const tooMuch    = await saveFormats( loaded, addGroup( "a", "x".repeat( 6_000 ) ) );
+	const tooMuch    = await saveFormats( loaded, ( current ) => ( {
+		...current,
+		groups: [
+			{
+				id: "g1",
+				name: "Shops",
+				formats: Array.from( { length: 20 }, ( _, n ) => ( {
+					id: `f${ n }`,
+					wording: "x".repeat( 300 ) + " {amount}",
+					from: { sourceId: null, packageName: null },
+					direction: "debit",
+					currency: "MYR",
+					merchant: null,
+				} ) ),
+			},
+		],
+	} ) );
 	assert.deepEqual( tooMuch, { ok: false, problem: "storage" } );
 	values.set( localKey, JSON.stringify( { version: 2, wonders: true } ) );
 	assert.equal( ( await loadFormats() ).readOnly, "update" );
 	assert.deepEqual( await saveFormats( loaded, addGroup( "a", "Shops" ) ), { ok: false, problem: "update" } );
 	assert.equal( values.get( localKey ), JSON.stringify( { version: 2, wonders: true } ) );
+} );
+
+test( "an invalid serialized update preserves the previous browser copy", async ( context ) => {
+	const { values } = fakeBrowser( context, async () => Response.json( { enabled: false } ) );
+	const loaded     = await loadFormats();
+	assert.ok( ( await saveFormats( loaded, addGroup( "a", "Shops" ) ) ).ok );
+	const before     = values.get( localKey );
+	assert.deepEqual( await saveFormats( loaded, addGroup( "b", "x".repeat( 6000 ) ) ), {
+		ok: false,
+		problem: "failed",
+	} );
+	assert.equal( values.get( localKey ), before );
 } );

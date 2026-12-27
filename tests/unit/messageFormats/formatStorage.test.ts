@@ -75,7 +75,7 @@ test( "a change that meets a newer copy is made again on that copy", async ( con
 } );
 
 test( "a change the newer copy no longer allows is not sent", async ( context ) => {
-	const newer   = removeGroup( "shops" )( shops ) as FormatDocument;
+	const newer   = removeGroup( shops.groups[ 0 ] )( shops ) as FormatDocument;
 	const browser = fakeBrowser( context, [
 		() => Response.json( { revision: "r2", formats: newer }, { status: 409 } ),
 	] );
@@ -125,4 +125,34 @@ test( "only this browser's own formats count as a change from another tab", () =
 	assert.ok( isFormatsEvent( event( "general-data-dashboard.message-formats.v1" ) ) );
 	assert.ok( !isFormatsEvent( event( "general-data-dashboard.message-formats-server.v1" ) ) );
 	assert.ok( !isFormatsEvent( event( null ) ) );
+} );
+
+test( "a stale deletion never retries against an enlarged group", async ( context ) => {
+	const newer   = {
+		...shops,
+		groups: [
+			{
+				...shops.groups[ 0 ],
+				formats: [
+					{
+						id: "f1",
+						wording: "Paid RM{amount}",
+						from: { sourceId: null, packageName: null },
+						direction: "debit" as const,
+						currency: null,
+						merchant: null,
+					},
+				],
+			},
+		],
+	};
+	const browser = fakeBrowser( context, [
+		() => Response.json( { revision: "r2", formats: newer }, { status: 409 } ),
+	] );
+	const loaded  = { place: "server", document: shops, revision: "r1", readOnly: null } as const;
+	assert.deepEqual( await saveFormats( loaded, removeGroup( shops.groups[ 0 ] ) ), {
+		ok: false,
+		problem: "changedElsewhere",
+	} );
+	assert.equal( browser.sent.length, 1 );
 } );

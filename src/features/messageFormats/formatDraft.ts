@@ -17,6 +17,7 @@ import {
 export type FormatDraft = {
 	id: string;
 	isNew: boolean;
+	original?: { format: MessageFormat; groupId: string };
 	groupId: string;
 	wording: string;
 	packageName: string;
@@ -54,6 +55,7 @@ export function customFieldsOf( wording: string ) {
 export function draftOf( format: MessageFormat, groupId: string, test: string ): FormatDraft {
 	return newDraft( format.id, groupId, {
 		isNew: false,
+		original: { format, groupId },
 		wording: format.wording,
 		packageName: format.from.packageName ?? "",
 		direction: format.direction ?? "debit",
@@ -72,7 +74,10 @@ export function draftFormat( draft: FormatDraft ): MessageFormat {
 	return {
 		id: draft.id,
 		wording,
-		from: { sourceId: null, packageName: draft.packageName || null },
+		from: {
+			sourceId: draft.original?.format.from.sourceId ?? null,
+			packageName: draft.packageName || null,
+		},
 		direction: hasAmount ? draft.direction : null,
 		currency: hasAmount && !typedCurrency( wording ) ? draft.currency : null,
 		merchant: fields.includes( "merchant" ) ? null : draft.merchant.trim() || null,
@@ -89,17 +94,41 @@ export function draftTypes(
 		newFields( draft.wording, fields ).map( ( key ) => [
 			key,
 			( Object.hasOwn( knownTypes, key ) && knownTypes[ key ] ) ||
-				( draft.types[ key ] ?? guessKind( draft, key ) ),
+				( Object.hasOwn( draft.types, key ) ? draft.types[ key ] : guessKind( draft, key ) ),
 		] )
 	);
 }
 
+/** Explicit choices remain pending if another device establishes a different type. */
+export function draftTypeConflicts(
+	draft: FormatDraft,
+	fields: CustomFields,
+	knownTypes: Readonly<Record<string, FieldKind>>
+) {
+	return customFieldsOf( draft.wording ).flatMap( ( key ) => {
+		if ( !Object.hasOwn( draft.types, key ) ) {
+			return [];
+		}
+		const stored = Object.hasOwn( fields, key )
+			? fields[ key ].type
+			: Object.hasOwn( knownTypes, key )
+				? knownTypes[ key ]
+				: null;
+		const chosen = draft.types[ key ];
+		return stored && stored !== chosen ? [ { key, chosen, stored } ] : [];
+	} );
+}
+
 /** Number when the test message has a plain number there, such as "19 points". */
-export function guessKind( { wording, test }: FormatDraft, key: string ): FieldKind {
+export function guessKind( { wording, test, currency }: FormatDraft, key: string ): FieldKind {
 	if ( wordingProblem( wording ) ) {
 		return "text";
 	}
-	const compiled = compileWording( wording, { [ key ]: { type: "number" } } );
+	const compiled = compileWording(
+		wording,
+		{ [ key ]: { type: "number" } },
+		typedCurrency( wording ) ? null : currency
+	);
 	return test.split( /\r?\n/ ).some( ( line ) => matchLine( compiled, line ) ) ? "number" : "text";
 }
 
@@ -110,7 +139,7 @@ export function tryDraft( draft: FormatDraft, fields: CustomFields ): Trial | nu
 	if ( !draft.test.trim() || wordingProblem( draft.wording ) ) {
 		return null;
 	}
-	const compiled = compileWording( draft.wording, fields );
+	const compiled = compileWording( draft.wording, fields, draftFormat( draft ).currency );
 	const lines    = messageLines( { title: "", text: draft.test, bigText: null } ).filter( ( line ) => line.trim() );
 	for ( const line of lines ) {
 		const matched = matchLine( compiled, line );

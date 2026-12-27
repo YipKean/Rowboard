@@ -1,4 +1,5 @@
 "use client";
+import FormatComparison from "./FormatComparison";
 
 import { useTranslations } from "next-intl";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -33,9 +34,12 @@ import FormatEditor, { type EditorHandle } from "./FormatEditor";
 import FormatGroupSection, { GroupNameForm } from "./FormatGroups";
 import type { SaveProblem } from "./formatStorage";
 import styles from "./messageFormats.module.css";
+import { useFormSave } from "./useFormSave";
 import type { MessageFormats } from "./useMessageFormats";
 
-type Removal = { opener: HTMLElement } & ( { format: MessageFormat } | { group: FormatGroup } );
+type Removal = { opener: HTMLElement } & (
+	{ format: MessageFormat; groupId: string } | { group: FormatGroup }
+);
 
 export type MessageFormatsScreenProps = {
 	formats: MessageFormats;
@@ -99,9 +103,9 @@ function RemoveDialog( {
 	onConfirm: () => Promise<string | null>;
 	onClose: () => void;
 } ) {
-	const t                   = useTranslations( "messageFormats" );
-	const [ error, setError ] = useState( "" );
-	const title               = t( "format" in removal ? "card.removeTitle" : "groups.removeTitle" );
+	const t                       = useTranslations( "messageFormats" );
+	const { saving, error, save } = useFormSave();
+	const title                   = t( "format" in removal ? "card.removeTitle" : "groups.removeTitle" );
 	return (
 		<Modal
 			title  ={ title }
@@ -113,15 +117,9 @@ function RemoveDialog( {
 						{ t( "groups.cancel" ) }
 					</Button>
 					<Button
-						variant="dangerConfirm"
-						onClick={ async () => {
-							const problem = await onConfirm();
-							if ( problem ) {
-								setError( problem );
-							} else {
-								onClose();
-							}
-						} }
+						variant  ="dangerConfirm"
+						aria-busy={ saving }
+						onClick  ={ () => void save( onConfirm, onClose ) }
 					>
 						{ title }
 					</Button>
@@ -161,6 +159,9 @@ export default function MessageFormatsScreen( {
 	const { document, change, readOnly }  = formats;
 	const reading                         = useReading( document, recent );
 	const editorRef                       = useRef<EditorHandle>( null );
+	const draftOpener                     = useRef<HTMLElement | null>( null );
+	const draftRevision                   = useRef( 0 );
+	const screenRef                       = useRef<HTMLElement>( null );
 	const headingRef                      = useRef<HTMLHeadingElement>( null );
 	const [ draft, setDraft ]             = useState<FormatDraft | null>( null );
 	const [ addingGroup, setAddingGroup ] = useState( false );
@@ -182,22 +183,44 @@ export default function MessageFormatsScreen( {
 		return problemText( await change( make ) );
 	}
 
-	function open( next: FormatDraft ) {
+	function open( next: FormatDraft, opener?: HTMLElement ) {
+		if ( draft ) {
+			editorRef.current?.focus();
+			return;
+		}
+		draftRevision.current++;
+		draftOpener.current =
+			opener ??
+			( window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null );
 		setNotice( null );
 		setDraft( next );
 	}
 
-	function startFormat( groupId = lastGroup?.id ?? newId( "group" ), wording = "" ) {
-		open( newDraft( newId( "format" ), groupId, { wording } ) );
+	function startFormat( groupId = lastGroup?.id ?? newId( "group" ), wording = "", opener?: HTMLElement ) {
+		open( newDraft( newId( "format" ), groupId, { wording } ), opener );
 	}
 
-	function edit( format: MessageFormat ) {
+	function edit( format: MessageFormat, opener: HTMLElement ) {
 		const group = document.groups.find( ( item ) => item.formats.some( ( entry ) => entry.id === format.id ) );
-		open( draftOf( format, group?.id ?? "", reading.tests.get( format.id ) ?? "" ) );
+		open( draftOf( format, group?.id ?? "", reading.tests.get( format.id ) ?? "" ), opener );
 	}
 
-	async function saveDraft( current: FormatDraft, types: Record<string, FieldKind> ) {
-		const problem = await save(
+	async function saveDraft(
+		current: FormatDraft,
+		types: Record<string, FieldKind>,
+		submittedRevision: number
+	) {
+		const selectedTypes = Object.fromEntries(
+			customFieldsOf( current.wording ).map( ( key ) => [
+				key,
+				Object.hasOwn( current.types, key )
+					? current.types[ key ]
+					: Object.hasOwn( types, key )
+						? types[ key ]
+						: document.fields[ key ].type,
+			] )
+		);
+		const problem       = await save(
 			saveFormat( {
 				format: draftFormat( current ),
 				group: {
@@ -207,23 +230,27 @@ export default function MessageFormatsScreen( {
 						document.groups.find( ( group ) => group.id === current.groupId )?.name ??
 						t( "groups.defaultName" ),
 				},
-				types,
+				types: selectedTypes,
 				isNew: current.isNew,
+				original: current.original,
 			} )
 		);
 		if ( problem ) {
 			return problem;
 		}
-		const shown   = customFieldsOf( current.wording )
+		const shown         = customFieldsOf( current.wording )
 			.filter( ( key ) => without( key ) > 0 && !current.hidden.includes( key ) )
-			.map( ( key ) => [ key, types[ key ] ?? document.fields[ key ].type ] as const );
+			.map( ( key ) => [ key, selectedTypes[ key ] ] as const );
 		onNewFields( types );
 		if ( shown.length ) {
 			onShowFields( Object.fromEntries( shown ) );
 		}
-		setDraft( null );
-		setNotice( shown.length ? "savedColumn" : "saved" );
-		headingRef.current?.focus();
+		if ( draftRevision.current === submittedRevision ) {
+			draftRevision.current++;
+			setDraft( null );
+			setNotice( shown.length ? "savedColumn" : "saved" );
+			headingRef.current?.focus();
+		}
 		return null;
 	}
 
@@ -237,9 +264,30 @@ export default function MessageFormatsScreen( {
 			knownTypes ={ knownTypes }
 			without    ={ without }
 			suggestions={ suggestions( recent.messages, ( message ) => reading.isRead( message.id ) ) }
-			onChange   ={ ( changes ) => setDraft( ( current ) => current && { ...current, ...changes } ) }
-			onSave     ={ ( types ) => saveDraft( draft, types ) }
-			onCancel   ={ () => setDraft( null ) }
+			onChange   ={ ( changes ) => {
+				draftRevision.current++;
+				setDraft( ( current ) => current && { ...current, ...changes } );
+			} }
+			onSave     ={ ( types ) => saveDraft( draft, types, draftRevision.current ) }
+			onCancel   ={ () => {
+				const revision = ++draftRevision.current;
+				const opener   = draftOpener.current;
+				const id       = opener?.dataset.formatOpener;
+				setDraft( null );
+				requestAnimationFrame( () => {
+					if ( draftRevision.current !== revision ) {
+						return;
+					}
+					const restored = id
+						? Array.from(
+								screenRef.current?.querySelectorAll<HTMLElement>(
+									"button[data-format-opener]"
+								) ?? []
+							).find( ( item ) => item.dataset.formatOpener === id )
+						: null;
+					( opener?.isConnected ? opener : ( restored ?? headingRef.current ) )?.focus();
+				} );
+			} }
 		/>
 	);
 	const editingId   = draft && !draft.isNew ? draft.id : null;
@@ -249,7 +297,7 @@ export default function MessageFormatsScreen( {
 	)?.id;
 
 	return (
-		<section className={ styles.screen } aria-labelledby="message-formats-title">
+		<section ref={ screenRef } className={ styles.screen } aria-labelledby="message-formats-title">
 			<header className={ styles.intro }>
 				<h2 id="message-formats-title">{ t( "title" ) }</h2>
 				<p>{ t( "intro" ) }</p>
@@ -303,6 +351,7 @@ export default function MessageFormatsScreen( {
 							/>
 						) }
 						{ draft && !editorGroup && editor }
+						{ canEdit && <FormatComparison document={ document } messages={ recent.messages } /> }
 						{ document.groups.map( ( group ) => (
 							<FormatGroupSection
 								key          ={ group.id }
@@ -312,11 +361,15 @@ export default function MessageFormatsScreen( {
 								appNames     ={ appNames }
 								editor       ={ group.id === editorGroup ? editor : null }
 								editingId    ={ editingId }
-								onAdd        ={ startFormat }
-								onRename     ={ ( id, name ) => save( renameGroup( id, name ) ) }
+								onAdd        ={ ( id, opener ) => startFormat( id, "", opener ) }
+								onRename     ={ ( id, expectedName, name ) =>
+									save( renameGroup( id, expectedName, name ) )
+								}
 								onRemoveGroup={ ( item, opener ) => setRemoval( { group: item, opener } ) }
 								onEdit       ={ edit }
-								onRemove     ={ ( format, opener ) => setRemoval( { format, opener } ) }
+								onRemove     ={ ( format, opener ) =>
+									setRemoval( { format, groupId: group.id, opener } )
+								}
 								onExport     ={ ( format, opener ) => setExporting( { format, opener } ) }
 							/>
 						) ) }
@@ -324,7 +377,12 @@ export default function MessageFormatsScreen( {
 							<div className={ styles.empty }>
 								<p>{ t( "groups.empty" ) }</p>
 								{ canEdit && (
-									<Button variant="primary" onClick={ () => startFormat() }>
+									<Button
+										variant           ="primary"
+										aria-label        ={ t( "card.add" ) }
+										data-format-opener="empty"
+										onClick           ={ ( event ) => startFormat( undefined, "", event.currentTarget ) }
+									>
 										{ t( "card.add" ) }
 									</Button>
 								) }
@@ -333,18 +391,24 @@ export default function MessageFormatsScreen( {
 					</section>
 				</div>
 				<FieldPanel
-					document  ={ document }
-					canEdit   ={ canEdit }
-					editing   ={ draft !== null }
-					knownTypes={ knownTypes }
-					onPick    ={ ( name ) => {
-						if ( draft ) {
-							editorRef.current?.insert( name );
-						} else {
-							startFormat( undefined, `{${ name }}` );
-						}
+					document   ={ document }
+					canEdit    ={ canEdit }
+					editing    ={ draft !== null }
+					knownTypes ={ knownTypes }
+					preparePick={ ( name ) => {
+						const revision = draftRevision.current;
+						return () => {
+							if ( draftRevision.current !== revision ) {
+								return;
+							}
+							if ( draft ) {
+								editorRef.current?.insert( name );
+							} else {
+								startFormat( undefined, `{${ name }}` );
+							}
+						};
 					} }
-					onChange  ={ async ( make, added ) => {
+					onChange   ={ async ( make, added ) => {
 						const problem = await save( make );
 						if ( !problem && added ) {
 							onNewFields( added );
@@ -360,8 +424,8 @@ export default function MessageFormatsScreen( {
 						onConfirm={ () =>
 							save(
 								"format" in removal
-									? removeFormat( removal.format.id )
-									: removeGroup( removal.group.id )
+									? removeFormat( removal.format, removal.groupId )
+									: removeGroup( removal.group )
 							)
 						}
 						onClose  ={ () => setRemoval( null ) }

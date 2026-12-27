@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/dialog/Modal";
 import type { MessageFormat } from "@/lib/messageFormats/document";
 import { codePack, codeRule, codeText } from "@/lib/messageFormats/exportCode";
-import type { CustomFields } from "@/lib/messageFormats/wording";
+import { wordingFields, type CustomFields } from "@/lib/messageFormats/wording";
 import styles from "./messageFormats.module.css";
 
 export default function ExportCodeDialog( {
@@ -20,7 +20,8 @@ export default function ExportCodeDialog( {
 } ) {
 	const t                     = useTranslations( "messageFormats.export" );
 	const [ copied, setCopied ] = useState<"copy" | "copied" | "copyFailed">( "copy" );
-	const code                  = codeText( codeRule( format, fields ) );
+	const money                 = wordingFields( format.wording ).includes( "amount" );
+	const code                  = money ? format.wording : codeText( codeRule( format, fields ) );
 
 	async function copy() {
 		try {
@@ -41,16 +42,16 @@ export default function ExportCodeDialog( {
 				<>
 					<Button onClick={ onClose }>{ t( "close" ) }</Button>
 					<Button variant="primary" data-modal-focus onClick={ copy }>
-						{ t( copied ) }
+						{ t( money && copied === "copy" ? "copyWording" : copied ) }
 					</Button>
 				</>
 			}
 		>
 			<div className={ styles.export }>
-				<p>{ t( "intro", codePack( format ) ) }</p>
+				<p>{ money ? t( "strict" ) : t( "intro", codePack( format ) ) }</p>
 				{ format.from.packageName && <p>{ t( "app" ) }</p> }
 				<pre tabIndex={ 0 }>{ code }</pre>
-				<p>{ t( "example" ) }</p>
+				{ !money && <p>{ t( "example" ) }</p> }
 			</div>
 		</Modal>
 	);

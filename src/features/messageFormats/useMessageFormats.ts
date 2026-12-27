@@ -73,6 +73,9 @@ export function useMessageFormats( desk: FormatDesk ) {
 			inTurn( async () => {
 				const result = await saveFormats( latest.current, make );
 				if ( !result.ok ) {
+					if ( result.problem === "changedElsewhere" || result.problem === "fieldTypeChanged" ) {
+						adopt( await loadFormats() );
+					}
 					return result.problem;
 				}
 				adopt( result.loaded );
