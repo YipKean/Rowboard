@@ -1,5 +1,5 @@
 import "server-only";
-import { SCOPE_HEADER } from "@/lib/session/workspaceScope";
+import { WORKSPACE_SCOPE_HEADER } from "@/lib/session/workspaceScope";
 import { authorize, sessionToken } from "./accounts/authorize";
 import { tokenSource } from "./receiverClient";
 import { currentWorkspace } from "./workspace";
@@ -24,7 +24,7 @@ export async function readCredential(
 
 async function _remembered( request: Request, sourceId: string | null ) {
 	const workspace  = currentWorkspace();
-	const scope      = request.headers.get( SCOPE_HEADER );
+	const scope      = request.headers.get( WORKSPACE_SCOPE_HEADER );
 	if ( !workspace || !scope ) {
 		return null;
 	}

@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { MIN_TARGET } from "../support/targetSize";
 
 const VIEW_KEY = "general-data-dashboard.view-config.v1";
 const TITLE    = "Count of records by Status";
@@ -154,7 +155,7 @@ test( "chart controls stay inside a 375px screen", async ( { page } ) => {
 	expect( overflow ).toBeLessThanOrEqual( 0 );
 	for ( const name of [ `Expand ${ TITLE }`, "Edit chart" ] ) {
 		const box = await chartPanel( page ).getByRole( "button", { name, exact: true } ).boundingBox();
-		expect( box!.width ).toBeGreaterThanOrEqual( 44 );
-		expect( box!.height ).toBeGreaterThanOrEqual( 44 );
+		expect( box!.width ).toBeGreaterThanOrEqual( MIN_TARGET );
+		expect( box!.height ).toBeGreaterThanOrEqual( MIN_TARGET );
 	}
 } );

@@ -19,7 +19,7 @@ const SCOPE_PATTERN           = /^[0-9a-f]{16}$/;
 const DEVICE: WorkspaceScope  = { kind: "device" };
 
 /** Names the account a page belongs to, so the server can refuse it once the cookie is another account's. */
-export const SCOPE_HEADER = "X-Workspace-Scope";
+export const WORKSPACE_SCOPE_HEADER = "X-Workspace-Scope";
 
 export class WorkspaceScopeChangedError extends Error {
 	constructor() {
@@ -105,7 +105,7 @@ export function scopeIsCurrent() {
 /** The header that names this page's account; empty without one. */
 export function scopeHeader(): Record<string, string> {
 	const scope = pageWorkspaceScope();
-	return scope.kind === "account" ? { [ SCOPE_HEADER ]: scope.scope } : {};
+	return scope.kind === "account" ? { [ WORKSPACE_SCOPE_HEADER ]: scope.scope } : {};
 }
 
 export function assertScopeCurrent() {

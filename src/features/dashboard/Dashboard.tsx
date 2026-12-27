@@ -23,6 +23,7 @@ import {
 } from "react";
 import type {
 	DatasetAdapter,
+	DatasetField,
 	ImportedDatasetSnapshot,
 	SnapshotReplaceResult,
 	SourceConnections,
@@ -56,8 +57,8 @@ import ConnectionDialog, { type SourceFieldList } from "./ConnectionDialog";
 import { discoveredPath } from "@/lib/datasets/fieldDiscovery";
 import DashboardTable from "./DashboardTable";
 import TableSettings from "./TableSettings";
-import { newId } from "./newId";
-import WorkspaceNavigation from "./WorkspaceNavigation";
+import { newId } from "@/lib/newId";
+import WorkspaceNavigation, { type WorkspaceScreen } from "./WorkspaceNavigation";
 import { MAX_LOOKUP_VALUES, MAX_USER_LOOKUPS, useDashboardReview } from "./useDashboardReview";
 import styles from "./dashboard.module.css";
 
@@ -77,14 +78,28 @@ type DashboardProps = {
 		ready: boolean;
 		loadFailed: boolean;
 		snapshots: ImportedDatasetSnapshot[];
-		add: ( snapshot: ImportedDatasetSnapshot ) => Promise<void>;
+		add: ( snapshot: ImportedDatasetSnapshot, uploadApproved: boolean ) => Promise<void>;
 		replace: (
 			expected: ImportedDatasetSnapshot,
 			snapshot: ImportedDatasetSnapshot
 		) => Promise<"replaced" | "replacedWorkspace" | "replacedWorkspaceCacheFailed">;
 	};
+	/** The Message formats screen. Without it, the sidebar does not offer one. */
+	renderFormats?: ( props: {
+		mayEdit: boolean;
+		/** The ids of the fields shown in each live table of the open view. */
+		liveTables: readonly ReadonlySet<string>[];
+		/** Shows discovered fields in those tables. The view then has a change to save. */
+		onShowFields: ( fields: DatasetField[] ) => void;
+		onOpenView: () => void;
+	} ) => ReactNode;
+	onOpenFormats?: () => void;
 	renderImport?: ( props: {
-		onImport: ( snapshot: ImportedDatasetSnapshot, visibleFieldIds: string[] ) => Promise<void>;
+		onImport: (
+			snapshot: ImportedDatasetSnapshot,
+			visibleFieldIds: string[],
+			uploadApproved: boolean
+		) => Promise<void>;
 		replacementSnapshot: ImportedDatasetSnapshot | null;
 		replacementReferences: Record<string, string[]>;
 		replacementItems: string[];
@@ -138,6 +153,8 @@ export default function Dashboard( {
 	connections,
 	imports,
 	renderImport,
+	renderFormats,
+	onOpenFormats,
 	fieldsReady = true,
 	fieldLimitReached,
 	savedRecordHours,
@@ -164,7 +181,9 @@ export default function Dashboard( {
 		() => _sourceFieldLists( adapters, fieldLimitReached ),
 		[ adapters, fieldLimitReached ]
 	);
-	const [ showingLookups, setShowingLookups ]       = useState( false );
+	const [ screen, setScreen ]                       = useState<WorkspaceScreen>( "view" );
+	const [ formatsOpened, setFormatsOpened ]         = useState( false );
+	const showingLookups                              = screen === "lookups";
 	const [ replacementLock, setReplacementLock ]     = useState( false );
 	const [ utility, setUtility ]                     = useState<{
 		kind: "workspace" | "connection" | "add-table";
@@ -262,12 +281,35 @@ export default function Dashboard( {
 
 	function selectView( id: string ) {
 		selectDraft( id );
-		setShowingLookups( false );
+		setScreen( "view" );
 	}
 
 	function addView() {
 		addDraft();
-		setShowingLookups( false );
+		setScreen( "view" );
+	}
+
+	function openFormats() {
+		setFormatsOpened( true );
+		setScreen( "formats" );
+		onOpenFormats?.();
+	}
+
+	const liveDatasets = new Set(
+		adapters.filter( ( adapter ) => adapter.discoversFields ).map( ( adapter ) => adapter.dataset.id )
+	);
+	const liveTables   = ( activeView?.items ?? [] ).flatMap( ( item ) =>
+		item.kind !== "chart" && liveDatasets.has( item.datasetId ) ? [ item ] : []
+	);
+
+	function showInLiveTables( fields: DatasetField[] ) {
+		for ( const { id } of liveTables ) {
+			updateTable( id, ( table ) => {
+				const shown = new Set( table.fields.map( ( field ) => field.fieldId ) );
+				const added = fields.filter( ( field ) => !shown.has( field.id ) );
+				return { ...table, fields: [ ...table.fields, ...added.map( defaultTableField ) ] };
+			} );
+		}
 	}
 
 	async function deleteActiveView() {
@@ -275,7 +317,7 @@ export default function Dashboard( {
 		const deleted   = await deleteView();
 		if ( deleted ) {
 			setPinnedIds( ( ids ) => ids.filter( ( id ) => id !== deletedId ) );
-			setShowingLookups( false );
+			setScreen( "view" );
 		}
 		return deleted;
 	}
@@ -291,11 +333,15 @@ export default function Dashboard( {
 		setUtility( null );
 	}
 
-	async function addImportedTable( snapshot: ImportedDatasetSnapshot, visibleFieldIds: string[] ) {
+	async function addImportedTable(
+		snapshot: ImportedDatasetSnapshot,
+		visibleFieldIds: string[],
+		uploadApproved: boolean
+	) {
 		if ( !imports?.ready || !activeView ) {
 			throw new Error( "The import catalogue is unavailable." );
 		}
-		await imports.add( snapshot );
+		await imports.add( snapshot, uploadApproved );
 		const visible = new Set( visibleFieldIds );
 		const table   = defaultTableForDataset( snapshot.dataset, newId( "table" ), "half" );
 		table.fields  = snapshot.dataset.fields
@@ -369,10 +415,11 @@ export default function Dashboard( {
 				recentIds        ={ recentIds }
 				pinnedIds        ={ pinnedIds }
 				onPinnedIdsChange={ setPinnedIds }
-				showingLookups   ={ showingLookups }
+				screen           ={ screen }
 				showAccounts     ={ session.status === "signedIn" && session.role === "owner" }
 				onSelectView     ={ selectView }
-				onShowLookups    ={ () => setShowingLookups( true ) }
+				onShowLookups    ={ () => setScreen( "lookups" ) }
+				onShowFormats    ={ renderFormats && openFormats }
 				onShowSettings   ={ ( opener ) => setUtility( { kind: "workspace", opener } ) }
 				viewAction       ={
 					<div className={ styles.viewActions }>
@@ -449,6 +496,17 @@ export default function Dashboard( {
 							} }
 						/>
 					</>
+				}
+				formats          ={
+					formatsOpened &&
+					renderFormats?.( {
+						mayEdit: !viewerReadOnly,
+						liveTables: liveTables.map(
+							( table ) => new Set( table.fields.map( ( field ) => field.fieldId ) )
+						),
+						onShowFields: showInLiveTables,
+						onOpenView: () => setScreen( "view" ),
+					} )
 				}
 			>
 				{ connections.sources
@@ -536,7 +594,7 @@ export default function Dashboard( {
 									}
 									review          ={ review }
 									isShowingLookups={ showingLookups }
-									onManageLookups ={ () => setShowingLookups( true ) }
+									onManageLookups ={ () => setScreen( "lookups" ) }
 									handle          ={ handle }
 									onUpdate        ={ ( patch ) =>
 										updateTable( table.id, ( current ) => ( { ...current, ...patch } ) )
@@ -619,7 +677,7 @@ export default function Dashboard( {
 						onNewView         ={ addView }
 						onDuplicateView   ={ () => {
 							duplicateView();
-							setShowingLookups( false );
+							setScreen( "view" );
 						} }
 						onSaveView        ={ saveView }
 						onDiscardChanges  ={ discardViewChanges }

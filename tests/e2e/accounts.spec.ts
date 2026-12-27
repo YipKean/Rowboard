@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { testAccounts, type TestRole } from "../support/accounts";
 import { resetServerData, serverOrigin as origin, serverViewsDir, signInAs } from "../support/serverViews";
+import { MIN_TARGET } from "../support/targetSize";
 
 async function openAs( browser: Browser, role?: TestRole ) {
 	const context = await browser.newContext( { baseURL: origin } );
@@ -107,7 +108,7 @@ test( "/login fits a phone and keeps its fields labelled", async ( { browser } )
 	await expect( page.getByText( "node scripts/createOwner.mjs" ) ).toBeVisible();
 	expect( await page.evaluate( () => document.documentElement.scrollWidth ) ).toBeLessThanOrEqual( 390 );
 	const button   = await page.getByRole( "button", { name: "Sign in", exact: true } ).boundingBox();
-	expect( button?.height ).toBeGreaterThanOrEqual( 44 );
+	expect( button?.height ).toBeGreaterThanOrEqual( MIN_TARGET );
 } );
 
 test( "a signed-out browser keeps its cached views and review edits, and uploads them after sign-in", async ( {

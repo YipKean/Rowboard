@@ -3,10 +3,12 @@ import { test, type TestContext } from "node:test";
 import { emptyState, serializeState } from "@/features/dashboard/review/model/reviewState";
 import {
 	discardReviewEdits,
+	readReviewRaw,
 	hasPendingReview,
 	pushReview,
 	refusedReviewBytes,
 	restoreSetAsideReview,
+	reviewRefusedKey,
 	reviewStorageKey,
 	syncReview,
 	writeReview,
@@ -38,7 +40,7 @@ function _replace( context: TestContext, key: string, value: unknown ) {
 
 function fakeBrowser(
 	context: TestContext,
-	responses: Array<Response | Error>,
+	responses: Array<Response | Error | ( () => Response )>,
 	values = new Map<string, string>(),
 	quota = Infinity
 ) {
@@ -67,7 +69,7 @@ function fakeBrowser(
 		if ( !next || next instanceof Error ) {
 			throw next ?? new Error( "No response left." );
 		}
-		return next;
+		return typeof next === "function" ? next() : next;
 	} );
 	return { values, requests };
 }
@@ -351,7 +353,7 @@ test( "without room for a copy, refused edits stay and the newer server copy wai
 	assert.ok( hasPendingReview() );
 	assert.deepEqual( listSetAsideReviews(), [] );
 
-	assert.equal( await discardReviewEdits(), "pulled" );
+	assert.equal( await discardReviewEdits( readReviewRaw() ), "pulled" );
 	assert.deepEqual( JSON.parse( values.get( reviewStorageKey )! ), review( 5 ) );
 	assert.equal( values.get( revisionKey ), "r2" );
 	assert.equal( hasPendingReview(), false );
@@ -389,12 +391,33 @@ test( "discarding needs the server's copy, and an empty server leaves nothing", 
 	values.set( revisionKey, "r1" );
 	const raw        = writeReview( largeReview( 2 ) );
 	assert.equal( await syncReview(), "tooLarge" );
-	assert.equal( await discardReviewEdits(), "offline" );
-	assert.equal( await discardReviewEdits(), "signedOut" );
+	assert.equal( await discardReviewEdits( readReviewRaw() ), "offline" );
+	assert.equal( await discardReviewEdits( readReviewRaw() ), "signedOut" );
 	assert.equal( values.get( reviewStorageKey ), raw );
 	assert.ok( hasPendingReview() );
-	assert.equal( await discardReviewEdits(), "pulled" );
+	assert.equal( await discardReviewEdits( readReviewRaw() ), "pulled" );
 	assert.deepEqual( [ ...values.keys() ], [ "general-data-dashboard.workspace-scope.v1" ] );
+} );
+
+test( "discard preserves a newer working copy even if the server has no review", async ( context ) => {
+	const release    = Promise.withResolvers<void>();
+	const started    = Promise.withResolvers<void>();
+	const { values } = fakeBrowser( context, [] );
+	context.mock.method( globalThis, "fetch", async () => {
+		started.resolve();
+		await release.promise;
+		return json( { enabled: true, revision: "", review: null } );
+	} );
+	const expected   = writeReview( review( 2 ) );
+	const discard    = discardReviewEdits( expected );
+	await started.promise;
+	const newer      = writeReview( review( 3 ) );
+	release.resolve();
+	assert.equal( await discard, "changed" );
+	assert.equal( values.get( reviewStorageKey ), newer );
+	assert.ok( hasPendingReview() );
+	assert.equal( await discardReviewEdits( expected ), "changed" );
+	assert.equal( await discardReviewEdits( newer ), "pulled" );
 } );
 
 test( "a copy is not restored over other waiting edits, or when it is damaged or has no room", async ( context ) => {
@@ -438,6 +461,69 @@ test( "edits the server calls invalid are set aside too; edits it never judged s
 	writeReview( review( 8 ) );
 	assert.equal( await syncReview(), "replaced" );
 	assert.equal( setAsideReviewIds().length, 1 );
+} );
+
+test( "full storage before upload protects edits across a newer revision", async ( context ) => {
+	const values       = new Map( [ [ revisionKey, "r1" ] ] );
+	const { requests } = fakeBrowser( context, [ answer( "r2", review( 5 ) ) ], values, 2000 );
+	const raw          = writeReview( review( 2 ) );
+	const used         = [ ...values ].reduce( ( n, [ key, value ] ) => n + key.length + value.length, 0 );
+	localStorage.setItem( "x", "x".repeat( 1999 - used ) );
+	assert.equal( await pushReview(), "noSpace" );
+	assert.equal( requests.length, 0 );
+	assert.ok( refusedReviewBytes() );
+	localStorage.removeItem( "x" );
+	assert.equal( await syncReview(), "setAside" );
+	assert.equal( readSetAsideReview( setAsideReviewIds()[ 0 ] ), raw );
+} );
+
+test( "a retry refused with full storage keeps the edit until a recovery copy can be verified", async ( context ) => {
+	const values       = new Map( [ [ revisionKey, "r1" ] ] );
+	const quota        = 4096;
+	const { requests } = fakeBrowser(
+		context,
+		[
+			new TypeError( "offline" ),
+			answer( "r1", review( 1 ) ),
+			() => {
+				const used    = [ ...values ].reduce(
+					( total, [ key, value ] ) => total + key.length + value.length,
+					0
+				);
+				localStorage.setItem( "filler", "x".repeat( quota - used - "filler".length ) );
+				const setItem = localStorage.setItem.bind( localStorage );
+				context.mock.method( localStorage, "setItem", ( key: string, value: string ) => {
+					if ( key === reviewRefusedKey ) {
+						throw new DOMException( "Storage is full.", "QuotaExceededError" );
+					}
+					setItem( key, value );
+				} );
+				return json( { error: "Review data: the data is not valid." }, 400 );
+			},
+		],
+		values,
+		quota
+	);
+	const raw          = writeReview( review( 2 ) );
+	assert.equal( await pushReview(), "offline" );
+	const fingerprint  = values.get( attemptsKey );
+	assert.ok( fingerprint );
+	assert.equal( await pushReview(), "failed" );
+	assert.equal( requests[ 0 ].body, requests[ 2 ].body );
+	assert.equal( values.get( attemptsKey ), fingerprint );
+	assert.equal( values.get( reviewRefusedKey ), "0" );
+	assert.equal( values.get( reviewStorageKey ), raw );
+
+	fakeBrowser( context, [ answer( "r2", review( 5 ) ), answer( "r2", review( 5 ) ) ], values, quota );
+	assert.equal( await syncReview(), "kept" );
+	assert.equal( values.get( reviewStorageKey ), raw );
+	assert.ok( hasPendingReview() );
+	assert.deepEqual( setAsideReviewIds(), [] );
+	localStorage.removeItem( "filler" );
+	assert.equal( await syncReview(), "setAside" );
+	assert.equal( readSetAsideReview( setAsideReviewIds()[ 0 ] ), raw );
+	assert.equal( values.get( revisionKey ), "r2" );
+	assert.equal( hasPendingReview(), false );
 } );
 
 test( "a lost acknowledgement is still recognised while later edits are too large", async ( context ) => {

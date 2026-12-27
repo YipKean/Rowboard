@@ -27,6 +27,7 @@ export type ReviewMessage =
 	| "remoteSynced"
 	| "syncReplaced"
 	| "syncSetAside"
+	| "syncNoSpace"
 	| "syncKept"
 	| "uploadTooLarge"
 	| "syncOffline"
@@ -47,6 +48,7 @@ const WAITING: Partial<Record<ReviewSync, ReviewMessage>> = {
 	offline: "syncOffline",
 	failed: "uploadFailed",
 	tooLarge: "uploadTooLarge",
+	noSpace: "syncNoSpace",
 	kept: "syncKept",
 };
 // Messages that no longer hold once a sync succeeds.

@@ -14,6 +14,7 @@ import {
 	MIN_PAGE_SIZE,
 	tableItems,
 } from "../../src/app/prototypes/transaction-review/tableLayouts";
+import { MIN_TARGET } from "../support/targetSize";
 
 const SEEDED = TRANSACTIONS.length;
 
@@ -370,8 +371,8 @@ test( "page numbers fill the space between Previous and Next and use ellipses on
 
 	for ( const button of await nav.getByRole( "button" ).all() ) {
 		const box = await button.boundingBox();
-		expect( box?.width ).toBeGreaterThanOrEqual( 44 );
-		expect( box?.height ).toBeGreaterThanOrEqual( 44 );
+		expect( box?.width ).toBeGreaterThanOrEqual( MIN_TARGET );
+		expect( box?.height ).toBeGreaterThanOrEqual( MIN_TARGET );
 	}
 	await expect( page.locator( "html" ) ).toHaveJSProperty( "scrollWidth", 1280 );
 } );
@@ -730,9 +731,6 @@ test( "each table keeps its own page and saved page size", async ( { page } ) =>
 	expect( await savedPageSizes( page ) ).toEqual( [ 20, 30 ] );
 } );
 
-// Layout can measure a 44px button as 43.99998px; the target is still 44px.
-const SUBPIXEL = 0.01;
-
 for ( const width of [ 390, 320 ] ) {
 	test( `the pager does not overflow the page at ${ width }px`, async ( { page } ) => {
 		test.setTimeout( 90_000 );
@@ -755,8 +753,8 @@ for ( const width of [ 390, 320 ] ) {
 				const box = await button.boundingBox();
 				expect( box?.x ).toBeGreaterThanOrEqual( 0 );
 				expect( ( box?.x ?? 0 ) + ( box?.width ?? 0 ) ).toBeLessThanOrEqual( width );
-				expect( box?.width ).toBeGreaterThanOrEqual( 44 - SUBPIXEL );
-				expect( box?.height ).toBeGreaterThanOrEqual( 44 - SUBPIXEL );
+				expect( box?.width ).toBeGreaterThanOrEqual( MIN_TARGET );
+				expect( box?.height ).toBeGreaterThanOrEqual( MIN_TARGET );
 			}
 		}
 	} );
@@ -1070,7 +1068,7 @@ test( "on mobile the pager shows only the editable current page and the count, a
 		expect( boxes[ index - 1 ].x + boxes[ index - 1 ].width ).toBeLessThan( boxes[ index ].x );
 	}
 	for ( const box of [ boxes[ 0 ], boxes[ 1 ], boxes[ 3 ] ] ) {
-		expect( box.height ).toBeGreaterThanOrEqual( 44 );
+		expect( box.height ).toBeGreaterThanOrEqual( MIN_TARGET );
 	}
 } );
 

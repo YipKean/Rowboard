@@ -1,7 +1,13 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { restoreAccounts, type TestRole } from "../support/accounts";
 import { stockSnapshot } from "../support/importedSnapshots";
-import { resetServerData, serverOrigin as origin, serverViewsDir, signInAs } from "../support/serverViews";
+import {
+	datasetHeaders,
+	resetServerData,
+	serverOrigin as origin,
+	serverViewsDir,
+	signInAs,
+} from "../support/serverViews";
 
 // Several accounts taking turns in one browser. An import belongs to the account that made it. One made
 // without an account belongs to the browser: everyone there sees it, and nobody's sign-in uploads it.
@@ -95,7 +101,11 @@ function _readImports( page: Page ) {
 }
 
 async function sharedDatasets( page: Page ) {
-	return ( await ( await page.request.get( `${ origin }/api/datasets` ) ).json() ).datasets;
+	return (
+		await (
+			await page.request.get( `${ origin }/api/datasets`, { headers: await datasetHeaders( page.request ) } )
+		).json()
+	).datasets;
 }
 
 async function savedViewCount( page: Page ) {
@@ -154,12 +164,12 @@ test( "an import opens only for its account, and saving the view elsewhere keeps
 	expect( await storedImports( back ) ).toEqual( before );
 	await back
 		.getByRole( "navigation", { name: "Saved views" } )
-		.getByRole( "button", { name: /^Overview \d+ tables$/ } )
+		.getByRole( "button", { name: /^Overview \d+ tables$/, expanded: false } )
+		.and( back.locator( "button[aria-controls]" ) )
 		.click();
 	await back
 		.getByRole( "dialog", { name: "Choose a view" } )
-		.getByRole( "button", { name: /^Overview 4 tables/ } )
-		.first()
+		.getByRole( "button", { name: "Overview 4 tables", exact: true } )
 		.click();
 	await expect( marker( back ) ).toBeVisible();
 	await shared.close();

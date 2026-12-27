@@ -3,6 +3,8 @@ import { after, before, test } from "node:test";
 import type pg from "pg";
 import { needsRacePostgres, raceSchema } from "../../support/racePostgres";
 import { sessionOf } from "../../support/serverSession";
+import * as formatRoute from "@/app/api/message-formats/route";
+import { EMPTY_FORMATS } from "@/lib/messageFormats/document";
 import * as reviewRoute from "@/app/api/review/route";
 import * as sourceFieldsRoute from "@/app/api/source-fields/route";
 import * as viewsRoute from "@/app/api/views/route";
@@ -37,6 +39,12 @@ function _review( name: string ) {
 const DOCUMENTS = [
 	{ name: "views", key: "config", route: viewsRoute, value: _views },
 	{ name: "review", key: "review", route: reviewRoute, value: _review },
+	{
+		name: "message-formats",
+		key: "formats",
+		route: formatRoute,
+		value: ( name: string ) => ( { ...EMPTY_FORMATS, groups: [ { id: "group1", name, formats: [] } ] } ),
+	},
 ];
 type Document   = ( typeof DOCUMENTS )[number];
 type Member     = { username: string; createdAt: string; token: string };

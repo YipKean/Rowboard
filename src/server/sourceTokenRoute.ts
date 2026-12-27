@@ -1,6 +1,6 @@
 import "server-only";
 import { FIRST_SOURCE_ID, isLiveSourceId } from "@/lib/datasets/liveSources";
-import { SCOPE_HEADER } from "@/lib/session/workspaceScope";
+import { WORKSPACE_SCOPE_HEADER } from "@/lib/session/workspaceScope";
 import { authorize, sessionToken } from "./accounts/authorize";
 import { jsonResponse, readJsonBody } from "./http";
 import { tokenSource, tokenSources } from "./receiverClient";
@@ -23,7 +23,7 @@ async function _member( workspace: Workspace, request: Request ) {
 		return authorized;
 	}
 	const session    = sessionToken( request );
-	if ( !session || request.headers.get( SCOPE_HEADER ) !== authorized.user.scope ) {
+	if ( !session || request.headers.get( WORKSPACE_SCOPE_HEADER ) !== authorized.user.scope ) {
 		return { response: jsonResponse( { error: "Workspace account changed." }, 403 ) };
 	}
 	return { session };
