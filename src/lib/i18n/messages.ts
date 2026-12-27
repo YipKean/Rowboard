@@ -621,6 +621,7 @@ export const messages = {
 			statusScope: "This status applies to the whole record.",
 			advanced: "Advanced actions",
 			advancedHint: "Clear, dismiss, or reset",
+			createRuleFromRecord: "Create rule from this record",
 			saveRuleFromRecord: "Save a rule from this record",
 			saveRuleFromRecordHint: "After you pick a value, you'll check the rule before it saves.",
 			saveRuleNoSourceText:
