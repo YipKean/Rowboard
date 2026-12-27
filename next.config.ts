@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
+import { version } from "./package.json";
+
 const config: NextConfig = {
+	env: { NEXT_PUBLIC_APP_VERSION: version },
 	// For the Docker image. Vercel packages the app its own way and sets VERCEL while building.
 	output: process.env.VERCEL ? undefined : "standalone",
 	poweredByHeader: false,

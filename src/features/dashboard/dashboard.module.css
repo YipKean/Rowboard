@@ -90,6 +90,31 @@
 .workspaceSettings {
 	--modal-desktop-width: min(560px, calc(100vw - 32px));
 }
+.workspaceVersion {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 12px;
+	margin-inline-end: auto;
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.workspaceVersion a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	text-decoration: underline;
+}
+
+.workspaceFooterActions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-inline-start: auto;
+}
+
 .workspaceForm,
 .workspaceViewEditor {
 	display: grid;
