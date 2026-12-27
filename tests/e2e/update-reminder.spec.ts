@@ -2,10 +2,13 @@ import { test, expect, type Page } from "@playwright/test";
 
 import { version as installedVersion } from "../../package.json";
 
-const ENDPOINT = "**/api/latest-release";
-const REMINDER = "[data-update-reminder]";
-const UPSTREAM = "https://github.com/YipKean/Rowboard";
-const HOUR     = 60 * 60 * 1000;
+const ENDPOINT                = "**/api/latest-release";
+const REMINDER                = "[data-update-reminder]";
+const UPSTREAM                = "https://github.com/YipKean/Rowboard";
+const HOUR                    = 60 * 60 * 1000;
+const [ major, minor, patch ] = installedVersion.split( "." ).map( Number );
+const nextVersion             = [ major, minor, patch + 1 ].join( "." );
+const laterVersion            = [ major, minor, patch + 2 ].join( "." );
 
 async function mockRelease( page: Page, getVersion: () => unknown ) {
 	await page.route( ENDPOINT, ( route ) => route.fulfill( { json: { version: getVersion() } } ) );
@@ -21,12 +24,14 @@ test( "dashboard shows one responsive notice with working destinations and brows
 	page,
 	browser,
 } ) => {
-	await mockRelease( page, () => "1.2.0" );
+	await mockRelease( page, () => nextVersion );
 	await page.goto( "/" );
 	const notice  = page.locator( REMINDER );
 	await expect( notice ).toHaveCount( 1 );
-	await expect( notice ).toContainText( "Rowboard v1.2.0 is available. You’re running v1.1.0." );
-	await expect( page.getByRole( "status" ).filter( { hasText: "Rowboard v1.2.0" } ) ).toHaveCount( 1 );
+	await expect( notice ).toContainText(
+		`Rowboard v${ nextVersion } is available. You’re running v${ installedVersion }.`
+	);
+	await expect( page.getByRole( "status" ).filter( { hasText: `Rowboard v${ nextVersion }` } ) ).toHaveCount( 1 );
 	for ( const [ label, suffix ] of [
 		[ "View tags", "/tags" ],
 		[ "Release notes", "/releases" ],
@@ -49,7 +54,9 @@ test( "dashboard shows one responsive notice with working destinations and brows
 	await page.reload();
 	await response;
 	await expect( notice ).toHaveCount( 0 );
-	expect( await page.evaluate( () => localStorage.getItem( "rowboard.dismissed-release.1.2.0" ) ) ).toBe( "1" );
+	expect(
+		await page.evaluate( ( key ) => localStorage.getItem( key ), `rowboard.dismissed-release.${ nextVersion }` )
+	).toBe( "1" );
 
 	const mobile = await browser.newPage( {
 		viewport: { width: 390, height: 844 },
@@ -57,7 +64,7 @@ test( "dashboard shows one responsive notice with working destinations and brows
 		hasTouch: true,
 	} );
 	try {
-		await mockRelease( mobile, () => "1.2.0" );
+		await mockRelease( mobile, () => nextVersion );
 		await mobile.goto( page.url() );
 		const mobileNotice = mobile.locator( REMINDER );
 		await expect( mobileNotice ).toHaveCount( 1 );
@@ -93,23 +100,23 @@ test( "blocked storage keeps dismissal in memory and a later version can appear"
 			return set.call( this, key, value );
 		};
 	} );
-	let version  = "1.2.0";
+	let version  = nextVersion;
 	await mockRelease( page, () => version );
 	await page.goto( "/" );
 	const notice = page.locator( REMINDER );
 	await notice.getByRole( "button", { name: "Dismiss update reminder" } ).click();
 	await advanceCheck( page );
 	await expect( notice ).toHaveCount( 0 );
-	version      = "1.3.0";
+	version      = laterVersion;
 	await advanceCheck( page );
-	await expect( notice ).toContainText( "Rowboard v1.3.0 is available" );
+	await expect( notice ).toContainText( `Rowboard v${ laterVersion } is available` );
 } );
 
 test( "the installed tag stays quiet and invalid, failed or equal checks clear an earlier notice", async ( {
 	page,
 } ) => {
 	await page.clock.install();
-	let version    = "1.1.0";
+	let version    = installedVersion;
 	let fail       = false;
 	await page.route( ENDPOINT, ( route ) =>
 		fail ? route.fulfill( { status: 503 } ) : route.fulfill( { json: { version } } )
@@ -119,8 +126,8 @@ test( "the installed tag stays quiet and invalid, failed or equal checks clear a
 	await response;
 	const notice   = page.locator( REMINDER );
 	await expect( notice ).toHaveCount( 0 );
-	for ( const next of [ "1.3.0-beta", "1.1.0", "error" ] ) {
-		version = "1.3.0";
+	for ( const next of [ `${ laterVersion }-beta`, installedVersion, "error" ] ) {
+		version = laterVersion;
 		await advanceCheck( page );
 		await expect( notice ).toBeVisible();
 		version = next;
