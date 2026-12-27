@@ -63,14 +63,24 @@ export default function AccountControl( {
 								<Button type="button" onClick={ signOut.cancel } data-modal-focus>
 									{ t( "signOut.cancel" ) }
 								</Button>
-								<Button variant="dangerConfirm" type="button" onClick={ signOut.confirm }>
-									{ t( "signOut.discard" ) }
+								<Button
+									variant={ signOut.asked.discards ? "dangerConfirm" : "primary" }
+									type   ="button"
+									onClick={ signOut.confirm }
+								>
+									{ t( signOut.asked.discards ? "signOut.discard" : "control.signOut" ) }
 								</Button>
 							</>
 						}
 					>
 						{ signOut.changed && <p>{ t( "signOut.changed" ) }</p> }
-						<p>{ t( "signOut.unsynced" ) }</p>
+						{ signOut.asked.discards && <p>{ t( "signOut.unsynced" ) }</p> }
+						{ signOut.asked.imports.account > 0 && (
+							<p>{ t( "signOut.accountImports", { count: signOut.asked.imports.account } ) }</p>
+						) }
+						{ signOut.asked.imports.device > 0 && (
+							<p>{ t( "signOut.deviceImports", { count: signOut.asked.imports.device } ) }</p>
+						) }
 					</Modal>
 				) }
 			</ModalPresence>

@@ -43,11 +43,14 @@ test( "every table has a uuid primary key", async () => {
 	);
 	assert.deepEqual(
 		rows,
-		[ "login_attempts", "sessions", "users", "workspace_documents" ].map( ( table ) => ( {
-			table_name: table,
-			column_name: "id",
-			data_type: "uuid",
-		} ) )
+		[
+			"login_attempts",
+			"login_reservations",
+			"sessions",
+			"users",
+			"workspace_documents",
+			"workspace_schema",
+		].map( ( table ) => ( { table_name: table, column_name: "id", data_type: "uuid" } ) )
 	);
 } );
 

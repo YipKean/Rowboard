@@ -2,6 +2,7 @@
 
 import { useLookupRule } from "./review/controllers/useLookupRule";
 export type { LookupRuleDraft } from "./review/controllers/useLookupRule";
+import { useRefusedEdits } from "./review/controllers/useRefusedEdits";
 import { useReviewSync, type ReviewMessage } from "./review/controllers/useReviewSync";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -111,12 +112,23 @@ export function useDashboardReview(
 		}
 	}, [] );
 
-	const { ready, storage, refused, blockedRef, runSync } = useReviewSync( {
+	const { ready, storage, refused, syncs, blockedRef, runSync } = useReviewSync( {
 		restoreReady,
 		adoptStored,
 		datasetsRef,
 		canPersistRef,
 		setError,
+	} );
+	const refusedEdits                                            = useRefusedEdits( {
+		ready,
+		syncs,
+		datasetsRef,
+		displayedRawRef: lastRawRef,
+		onReplaced: () => adoptStored( null ),
+		onRestored: () => {
+			adoptStored( null );
+			runSync( "push" );
+		},
 	} );
 
 	// On a new device review data can arrive before its imported dataset. Reveal its
@@ -607,6 +619,8 @@ export function useDashboardReview(
 		storage,
 		// The server refused this session or role on the last sync.
 		refused,
+		// Edits the server refused for what they are, such as their size.
+		refusedEdits,
 		error: error ? t( error ) : "",
 		lookups: state.lookups,
 		fields: state.fields,

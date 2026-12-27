@@ -7,7 +7,8 @@ import { approvedCleanupEdits, finishCleanup, pendingCleanups } from "@/lib/sess
 
 /**
  * Removes what this browser cached for one account: views, review data, source fields, saved live
- * records and workspace dataset copies. Imports kept only on this device and the device's settings stay.
+ * records and workspace dataset copies. The device's settings and imports kept only in this browser stay;
+ * the account's own imports are hidden until it signs in here again.
  * The cleanup stays recorded until every part succeeds, so a later page load can finish it. Each cleanup spares
  * keys the user did not agree to discard, such as a draft another tab stored during the sign-out.
  */

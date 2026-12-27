@@ -26,6 +26,10 @@ export type ReviewMessage =
 	| "writeFailed"
 	| "remoteSynced"
 	| "syncReplaced"
+	| "syncSetAside"
+	| "syncNoSpace"
+	| "syncKept"
+	| "uploadTooLarge"
 	| "syncOffline"
 	| "syncSignedOut"
 	| "syncForbidden"
@@ -39,6 +43,22 @@ function _blockedMessage( outcome: ReviewSync ): ReviewMessage | null {
 	return outcome === "forbidden" ? "syncForbidden" : null;
 }
 
+// Edits the server has not taken, and why. They stay in this browser.
+const WAITING: Partial<Record<ReviewSync, ReviewMessage>> = {
+	offline: "syncOffline",
+	failed: "uploadFailed",
+	tooLarge: "uploadTooLarge",
+	noSpace: "syncNoSpace",
+	kept: "syncKept",
+};
+// Messages that no longer hold once a sync succeeds.
+const SETTLED                                             = new Set<ReviewMessage | null>( [
+	...Object.values( WAITING ),
+	"invalidRemote",
+	"syncSignedOut",
+	"syncForbidden",
+] );
+
 type SyncIntent = "push" | "refresh";
 type Props      = {
 	restoreReady: boolean;
@@ -51,6 +71,7 @@ export function useReviewSync( { restoreReady, adoptStored, datasetsRef, canPers
 	const [ ready, setReady ]     = useState( false );
 	const [ storage, setStorage ] = useState<"server" | "local">( "local" );
 	const [ refused, setRefused ] = useState( false );
+	const [ syncs, setSyncs ]     = useState( 0 );
 	const serverOffRef            = useRef( false );
 	// Set while the server refuses this session. Edits stay pending and stop being pushed; an explicit
 	// refresh (back on the tab, back online) asks again, which picks up a sign-in made in another tab.
@@ -63,6 +84,7 @@ export function useReviewSync( { restoreReady, adoptStored, datasetsRef, canPers
 			serverOffRef.current = outcome === "off";
 			blockedRef.current   = _blockedMessage( outcome );
 			setRefused( blockedRef.current !== null );
+			setSyncs( ( count ) => count + 1 );
 			if ( outcome === "off" ) {
 				setStorage( "local" );
 				return;
@@ -76,6 +98,8 @@ export function useReviewSync( { restoreReady, adoptStored, datasetsRef, canPers
 			}
 			if ( outcome === "replaced" ) {
 				adoptStored( "syncReplaced" );
+			} else if ( outcome === "setAside" ) {
+				adoptStored( "syncSetAside" );
 			} else if ( outcome === "pulled" ) {
 				adoptStored( initial ? null : "remoteSynced" );
 			}
@@ -83,22 +107,15 @@ export function useReviewSync( { restoreReady, adoptStored, datasetsRef, canPers
 				setError( "invalidRemote" );
 				return;
 			}
-			if ( outcome === "offline" || outcome === "failed" ) {
+			const waiting        = WAITING[ outcome ];
+			if ( waiting ) {
 				if ( canPersistRef.current && hasPendingReview() ) {
-					setError( outcome === "offline" ? "syncOffline" : "uploadFailed" );
+					setError( waiting );
 				}
 				return;
 			}
 			setStorage( "server" );
-			setError( ( current ) =>
-				current === "syncOffline" ||
-				current === "uploadFailed" ||
-				current === "invalidRemote" ||
-				current === "syncSignedOut" ||
-				current === "syncForbidden"
-					? null
-					: current
-			);
+			setError( ( current ) => ( SETTLED.has( current ) ? null : current ) );
 		},
 		[ adoptStored, canPersistRef, setError ]
 	);
@@ -189,5 +206,5 @@ export function useReviewSync( { restoreReady, adoptStored, datasetsRef, canPers
 		};
 	}, [ ready, runSync ] );
 
-	return { ready, storage, refused, blockedRef, runSync };
+	return { ready, storage, refused, syncs, blockedRef, runSync };
 }

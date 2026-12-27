@@ -84,6 +84,10 @@ export const messages = {
 			title: "Sign out?",
 			unsynced:
 				"This browser has workspace edits the server does not have yet. Signing out removes these edits and any unpublished view drafts from this browser.",
+			accountImports:
+				"{count, plural, one {# file you imported stays} other {# files you imported stay}} in this browser, hidden from other accounts. {count, plural, one {It opens} other {They open}} again when you sign in here.",
+			deviceImports:
+				"{count, plural, one {# imported file belongs} other {# imported files belong}} to this browser, not to an account. Anyone who uses this browser can open {count, plural, one {it} other {them}}.",
 			changed:
 				"New workspace edits were saved after you chose to sign out, so you are still signed in.",
 			cancel: "Cancel",
@@ -176,6 +180,41 @@ export const messages = {
 		},
 	},
 	review: {
+		refused: {
+			title: "Review changes the server did not take",
+			current: "Changes in use here ({size, number} MB)",
+			currentDetail:
+				"They are saved in this browser only. A newer copy from another device sets them aside.",
+			copy: "Changes set aside ({size, number} MB)",
+			copyDetail:
+				"They are saved in this browser only. A newer copy from another device took their place.",
+			savedAt: "Set aside {time}",
+			download: "Download",
+			restore: "Restore",
+			discard: "Discard",
+			cancel: "Cancel",
+			restoreTitle: "Restore these changes?",
+			restoreText:
+				"They replace the review data shown here. Once they are small enough to upload, they also replace the workspace’s copy, including what others changed since.",
+			restoreConfirm: "Restore changes",
+			discardTitle: "Discard these changes?",
+			discardText:
+				"They are removed from this browser and cannot be brought back. Download them first if you may need them.",
+			discardConfirm: "Discard changes",
+			results: {
+				restored: "The changes are back in use here.",
+				discarded: "The changes were discarded.",
+				pending:
+					"Other review changes here are not uploaded yet, and restoring would replace them. Wait until they are uploaded, or discard them first.",
+				restoreFailed:
+					"The changes could not be restored. They cannot be read, or this browser has no room left. Nothing was replaced.",
+				discardChanged:
+					"The review changes have changed. Nothing was discarded. Review them and confirm again.",
+				discardFailed:
+					"The workspace copy could not be loaded, so nothing was discarded. Try again when online.",
+				downloadFailed: "The changes could not be read.",
+			},
+		},
 		validation: {
 			syncSignedOut:
 				"Sign in to save review changes to the workspace. They stay in this browser until you do.",
@@ -196,6 +235,14 @@ export const messages = {
 				"The review data on the dashboard server could not be read. Your browser copy was kept.",
 			uploadFailed:
 				"The dashboard server did not accept the review changes. They are saved on this device only.",
+			uploadTooLarge:
+				"The review changes are too large to upload. They are saved in this browser only. Shorten or remove some text, and they upload by themselves.",
+			syncSetAside:
+				"Review data changed on another device, and that copy is loaded. The changes made here were too large or not accepted, so they are set aside below.",
+			syncNoSpace:
+				"This browser has no room to prepare the upload. Your changes are saved here. Download them below or free space and retry.",
+			syncKept:
+				"Review data changed on another device, but this browser has no room to set your refused changes aside. They stay loaded, and the newer copy is not. Download your changes, then discard them to load it.",
 			loading: "Review data is still loading.",
 			protected: "Saved review data is protected.",
 			lookupName: "Enter a lookup name.",
@@ -1205,8 +1252,14 @@ export const messages = {
 			title: "Import a snapshot",
 			description:
 				"Import JSON or a SQLite file. Each snapshot can contain up to 1,000 records and stays in this browser.",
+			accountDescription:
+				"Import JSON or a SQLite file. Each snapshot can contain up to 1,000 records. It stays in this browser, also after you sign out, and opens only with your account.",
+			uploadUnavailableDescription:
+				"Workspace upload availability could not be checked. A file imported now stays in this browser and opens only with your account. Up to 1,000 records.",
+			sharedBrowserDescription:
+				"Import JSON or a SQLite file. Each snapshot can contain up to 1,000 records. It stays in this browser, and anyone who uses this browser can open it. Sign in first to keep it to your account.",
 			workspaceDescription:
-				"Import JSON or a SQLite file. Each snapshot can contain up to 1,000 records and is saved to the workspace, so it opens on your other devices.",
+				"Import JSON or a SQLite file. Each snapshot can contain up to 1,000 records and is saved to the workspace, so it opens on your other devices. Everyone in this workspace can open it.",
 			chooseFile: "Choose JSON or SQLite file",
 			loadingSnapshots: "Checking saved local snapshots…",
 			reading: "Reading file…",

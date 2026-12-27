@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import { serverViewsDir } from "./tests/support/serverViews";
+import { postgresReviewOrigin, postgresReviewUrl } from "./tests/support/postgresReview";
 export default defineConfig( {
 	testDir: "./tests/e2e",
 	globalSetup: "./tests/support/globalSetup.ts",
@@ -32,6 +33,20 @@ export default defineConfig( {
 			env: { RECEIVER_URL: "http://127.0.0.1:3100", DATA_DIR: serverViewsDir },
 			reuseExistingServer: false,
 		},
+		...( postgresReviewUrl
+			? [
+					{
+						command: "npx next start -p 3105 -H 127.0.0.1",
+						url: `${ postgresReviewOrigin }/api/health`,
+						env: {
+							RECEIVER_URL: "http://127.0.0.1:3100",
+							DATA_DIR: "database",
+							DATABASE_URL: postgresReviewUrl,
+						},
+						reuseExistingServer: false,
+					},
+				]
+			: [] ),
 		// Only live-sources.spec.ts uses these two: a second receiver, and a dashboard that lists it.
 		{
 			command: "node tests/receiverFixture.cjs",

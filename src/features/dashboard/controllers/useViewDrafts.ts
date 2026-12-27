@@ -76,6 +76,33 @@ function _ids( config: DashboardConfig | null ): ReadonlySet<string> {
 	return new Set( config?.views.map( ( view ) => view.id ) );
 }
 
+/**
+ * The drafts once `viewId` was saved as `saved`. Edits made while it was saving stay, under the saved id.
+ * `replaced` are unedited stand-ins that a saved view makes unnecessary.
+ */
+function _afterSave(
+	drafts: Record<string, DashboardViewConfig>,
+	viewId: string,
+	draftAtSave: DashboardViewConfig | undefined,
+	saved: DashboardViewConfig,
+	replaced: DashboardViewConfig[]
+) {
+	const current = drafts[ viewId ];
+	if ( current !== draftAtSave && !current ) {
+		return drafts;
+	}
+	const next    = { ...drafts, [ saved.id ]: current === draftAtSave ? saved : { ...current, id: saved.id } };
+	if ( saved.id !== viewId ) {
+		delete next[ viewId ];
+	}
+	for ( const view of replaced ) {
+		if ( next[ view.id ] === view ) {
+			delete next[ view.id ];
+		}
+	}
+	return next;
+}
+
 export function useViewDrafts(
 	datasets: DatasetDefinition[],
 	definitions: ReadonlyMap<string, DatasetDefinition>,
@@ -361,12 +388,18 @@ export function useViewDrafts(
 			setSaveError( "viewNameRequired" );
 			return;
 		}
-		const namedView   = { ...activeView, name };
-		const views       = savedView
-			? savedConfig.views.map( ( view ) => ( view.id === activeView.id ? namedView : view ) )
-			: [ ...savedConfig.views, namedView ];
+		// While every saved view is hidden, the stand-in shown can share a hidden view's id. It is saved
+		// under an id of its own, so the hidden view stays as it is.
+		const hiddenIds   = new Set( store.hiddenViews.map( ( view ) => view.id ) );
+		const standIns    = savedConfig.views.filter( ( view ) => hiddenIds.has( view.id ) );
+		const savedViews  = savedConfig.views.filter( ( view ) => !hiddenIds.has( view.id ) );
+		const savedId     = ( hiddenIds.has( viewId ) && fallbackCopyId ) || viewId;
+		const namedView   = { ...activeView, id: savedId, name };
+		const views       = savedViews.some( ( view ) => view.id === savedId )
+			? savedViews.map( ( view ) => ( view.id === savedId ? namedView : view ) )
+			: [ ...savedViews, namedView ];
 		const next        = parseDashboardConfig(
-			{ ...savedConfig, activeViewId: activeView.id, views: views.map( reconcileView ) },
+			{ ...savedConfig, activeViewId: savedId, views: views.map( reconcileView ) },
 			datasets
 		);
 		if ( !next ) {
@@ -381,13 +414,15 @@ export function useViewDrafts(
 			}
 			const savedStore = await saveViewConfig( next, target );
 			// The draft becomes the saved form, so a view that was just saved never compares as unsaved.
-			const savedDraft = next.views.find( ( view ) => view.id === viewId ) ?? namedView;
+			const savedDraft = next.views.find( ( view ) => view.id === savedId ) ?? namedView;
 			setStore( savedStore );
 			setSavedConfig( next );
 			setPersistedIds( _ids( next ) );
-			setDraftViews( ( previous ) =>
-				previous[ viewId ] === draftAtSave ? { ...previous, [ viewId ]: savedDraft } : previous
-			);
+			setDraftViews( ( previous ) => _afterSave( previous, viewId, draftAtSave, savedDraft, standIns ) );
+			if ( savedId !== viewId ) {
+				setActiveViewId( ( current ) => ( current === viewId ? savedId : current ) );
+				setRecentIds( ( current ) => current.map( ( id ) => ( id === viewId ? savedId : id ) ) );
+			}
 			setOffline( false );
 			setSignedOut( false );
 			if ( actionVersion.current === version ) {
