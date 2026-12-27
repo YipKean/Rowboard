@@ -1,8 +1,23 @@
 import "server-only";
 import { receiverRead } from "@/server/receiverClient";
+import { readCredential } from "@/server/sourceCredential";
 import { isAppPage, isReceiptItem, isReceiptPage } from "../contracts";
 function failure( status: number, code: string, message: string ) {
 	return Response.json( { code, message }, { status, headers: { "Cache-Control": "no-store" } } );
+}
+const REFUSED = "Dashboard token was rejected.";
+async function _credential( request: Request, source: string | null ) {
+	try {
+		const credential = await readCredential( request, source );
+		if ( credential === "refused" ) {
+			return failure( 401, "receiver_401", REFUSED );
+		}
+		// The browser reads "unauthorized" as no token, and keeps what it saved from this source.
+		return credential ?? failure( 401, "unauthorized", "Enter your dashboard token." );
+	} catch ( error ) {
+		console.error( "The remembered source token could not be read.", error );
+		return failure( 503, "unavailable", "The remembered token could not be read." );
+	}
 }
 function _receiverPath( kind: "list" | "apps" | "detail", params: URLSearchParams, receiptId?: string ) {
 	if ( kind === "apps" ) {
@@ -24,11 +39,13 @@ export async function readNotifications(
 	kind: "list" | "apps" | "detail",
 	receiptId?: string
 ) {
-	const token  = request.headers.get( "authorization" ) || "";
-	if ( !/^Bearer \S.{0,4095}$/.test( token ) ) {
-		return failure( 401, "unauthorized", "Enter your dashboard token." );
+	const params     = new URL( request.url ).searchParams;
+	// The browser names a source; only the server knows its address.
+	const source     = params.get( "source" );
+	const credential = await _credential( request, source );
+	if ( credential instanceof Response ) {
+		return credential;
 	}
-	const params = new URL( request.url ).searchParams;
 	if (
 		[ ...params.keys() ].some(
 			( key ) =>
@@ -50,22 +67,24 @@ export async function readNotifications(
 	if ( kind === "detail" && !/^[a-f0-9-]{36}$/.test( receiptId || "" ) ) {
 		return failure( 400, "invalid_receipt", "Invalid receipt." );
 	}
-	// The browser names a source; only the server knows its address.
-	const source = params.get( "source" );
 	params.delete( "source" );
-	const path   = _receiverPath( kind, params, receiptId );
+	const path       = _receiverPath( kind, params, receiptId );
 	try {
-		const response      = await receiverRead( source, path, token, request.signal );
+		const response      = await receiverRead( source, path, credential.authorization, request.signal );
 		if ( !response ) {
 			return failure( 400, "unknown_source", "This source is not set up on the server." );
 		}
 		if ( !response.ok ) {
-			const status = [ 400, 401, 403, 404, 503 ].includes( response.status ) ? response.status : 502;
+			const status  = [ 400, 401, 403, 404, 503 ].includes( response.status ) ? response.status : 502;
+			const refused = status === 401 || status === 403;
+			if ( refused ) {
+				await credential.refused();
+			}
 			return failure(
 				status,
 				`receiver_${ status }`,
-				status === 401 || status === 403
-					? "Dashboard token was rejected."
+				refused
+					? REFUSED
 					: status === 404
 						? "Notification not found."
 						: "Receiver unavailable or request rejected."

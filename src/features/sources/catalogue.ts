@@ -2,6 +2,7 @@ import {
 	isDatasetDefinition,
 	type DatasetAdapter,
 	type SourceConnection,
+	type SourceCredential,
 	type SourceProvider,
 } from "@/lib/datasets/contracts";
 
@@ -41,7 +42,7 @@ export function createSourceCatalogue(
 				dataset,
 				authentication,
 				...( discoversFields ? { discoversFields } : {} ),
-				createSession: ( credential: string ) =>
+				createSession: ( credential: SourceCredential ) =>
 					createSession( {
 						sourceId,
 						credential: authentication === "read-token" ? credential : "",

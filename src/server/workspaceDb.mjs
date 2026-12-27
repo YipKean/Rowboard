@@ -28,6 +28,14 @@ const MIGRATIONS = [
 		snapshot   TEXT NOT NULL,
 		updated_at TEXT NOT NULL
 	);`,
+	// Read tokens a sign-in chose to remember, sealed by sourceTokenStore.ts. They go with their session.
+	// NULL once the source refused the token.
+	`CREATE TABLE source_tokens (
+		session_hash TEXT NOT NULL REFERENCES sessions ( token_hash ) ON DELETE CASCADE,
+		source_id    TEXT NOT NULL,
+		sealed_token BLOB,
+		PRIMARY KEY ( session_hash, source_id )
+	);`,
 ];
 
 // BEGIN IMMEDIATE takes the write lock first, so whatever `work` reads stays true until it commits.

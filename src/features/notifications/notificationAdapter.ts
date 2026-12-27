@@ -3,6 +3,7 @@ import type {
 	DatasetPage,
 	DatasetRecord,
 	DatasetSession,
+	SourceCredential,
 	SourceProvider,
 } from "@/lib/datasets/contracts";
 import { checkDatasetRequest, DatasetReadError } from "@/lib/datasets/contracts";
@@ -146,6 +147,9 @@ function sourceError( failure: unknown, signal: AbortSignal ): never {
 	if ( signal.aborted ) {
 		throw failure;
 	}
+	if ( failure instanceof ReadError && failure.noToken ) {
+		throw new DatasetReadError( "authentication-required", "Connect this source to load records." );
+	}
 	if ( failure instanceof ReadError ) {
 		const code =
 			failure.status === 401 || failure.status === 403
@@ -161,9 +165,10 @@ function sourceError( failure: unknown, signal: AbortSignal ): never {
 }
 
 // The source and the token come from the same connection, so a token only goes to its own source.
-function session( sourceId: string, credential: string, desk: FormatDesk ): DatasetSession {
-	const read = ( item: ReceiptItem ) => toRecord( applyFormats( item, desk.active() ) as ReceiptItem );
-	const url  = ( path: string, params = new URLSearchParams() ) => {
+function session( sourceId: string, credential: SourceCredential, desk: FormatDesk ): DatasetSession {
+	const read    = ( item: ReceiptItem ) => toRecord( applyFormats( item, desk.active() ) as ReceiptItem );
+	const missing = typeof credential === "string" && !credential.trim();
+	const url     = ( path: string, params = new URLSearchParams() ) => {
 		if ( sourceId !== FIRST_SOURCE_ID ) {
 			params.set( "source", sourceId );
 		}
@@ -172,7 +177,7 @@ function session( sourceId: string, credential: string, desk: FormatDesk ): Data
 	return {
 		async read( request, parentSignal ) {
 			parentSignal.throwIfAborted();
-			if ( !credential.trim() ) {
+			if ( missing ) {
 				throw new DatasetReadError( "authentication-required", "Connect this source to load records." );
 			}
 			checkDatasetRequest( request, notificationSchema.capabilities );
@@ -215,7 +220,7 @@ function session( sourceId: string, credential: string, desk: FormatDesk ): Data
 		},
 		async readDetail( recordId, signal ) {
 			signal.throwIfAborted();
-			if ( !credential.trim() ) {
+			if ( missing ) {
 				throw new DatasetReadError( "authentication-required", "Connect this source to load records." );
 			}
 			try {

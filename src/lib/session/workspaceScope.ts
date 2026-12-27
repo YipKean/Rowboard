@@ -18,6 +18,9 @@ const ACCOUNT_PREFIX          = "account:";
 const SCOPE_PATTERN           = /^[0-9a-f]{16}$/;
 const DEVICE: WorkspaceScope  = { kind: "device" };
 
+/** Names the account a page belongs to, so the server can refuse it once the cookie is another account's. */
+export const WORKSPACE_SCOPE_HEADER = "X-Workspace-Scope";
+
 export class WorkspaceScopeChangedError extends Error {
 	constructor() {
 		super( "This page's account changed; its workspace data is no longer written." );
@@ -86,8 +89,6 @@ export function storeScope( scope: WorkspaceScope ) {
 	}
 }
 
-export const WORKSPACE_SCOPE_HEADER = "X-Workspace-Scope";
-
 let pageScope: WorkspaceScope | null = null;
 
 /** The scope this page reads and writes for its whole life, fixed at its first storage use. */
@@ -99,6 +100,12 @@ export function pageWorkspaceScope(): WorkspaceScope {
 /** True while no other tab has moved this browser to another scope. */
 export function scopeIsCurrent() {
 	return sameScope( pageWorkspaceScope(), storedScope() );
+}
+
+/** The header that names this page's account; empty without one. */
+export function scopeHeader(): Record<string, string> {
+	const scope = pageWorkspaceScope();
+	return scope.kind === "account" ? { [ WORKSPACE_SCOPE_HEADER ]: scope.scope } : {};
 }
 
 export function assertScopeCurrent() {

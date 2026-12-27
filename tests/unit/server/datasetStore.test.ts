@@ -87,17 +87,18 @@ test( "dataset IDs are import IDs only", () => {
 	}
 } );
 
-test( "a version 1 database gains the datasets table and keeps its accounts", async ( context ) => {
+test( "a version 1 database gains the later tables and keeps its accounts", async ( context ) => {
 	const { dir, db } = await database( context );
 	db.prepare(
 		"INSERT INTO users ( username, password_hash, role, created_at, password_changed_at ) VALUES ( 'owner1', 'x', 'owner', 'a', 'a' )"
 	).run();
-	db.exec( "DROP TABLE datasets; PRAGMA user_version = 1;" );
+	db.exec( "DROP TABLE source_tokens; DROP TABLE datasets; PRAGMA user_version = 1;" );
 	const reopened    = openWorkspaceDb( dir );
 	try {
-		assert.equal( reopened.prepare( "PRAGMA user_version" ).get()?.user_version, 2 );
+		assert.equal( reopened.prepare( "PRAGMA user_version" ).get()?.user_version, 3 );
 		assert.equal( reopened.prepare( "SELECT username FROM users" ).get()?.username, "owner1" );
 		assert.deepEqual( listDatasets( reopened ), [] );
+		assert.equal( reopened.prepare( "SELECT count(*) AS total FROM source_tokens" ).get()?.total, 0 );
 	} finally {
 		reopened.close();
 	}

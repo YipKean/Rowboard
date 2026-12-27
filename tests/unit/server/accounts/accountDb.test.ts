@@ -159,7 +159,7 @@ test( "the schema migrates once and rejects an unknown role", async ( context ) 
 		db.close();
 		await rm( dir, { recursive: true, force: true } );
 	} );
-	assert.equal( db.prepare( "PRAGMA user_version" ).get()?.user_version, 2 );
+	assert.equal( db.prepare( "PRAGMA user_version" ).get()?.user_version, 3 );
 	assert.throws( () =>
 		db
 			.prepare(

@@ -104,6 +104,15 @@ const INCOMPATIBLE: Record<string, [string, RegExp]> = {
 		ALTER TABLE sessions ADD FOREIGN KEY ( user_id ) REFERENCES users ( id )`,
 		/"sessions".*ON DELETE CASCADE/,
 	],
+	"repeated remembered tokens": [
+		`CREATE TABLE source_tokens (
+			id uuid PRIMARY KEY,
+			session_id uuid NOT NULL UNIQUE REFERENCES sessions ( id ) ON DELETE CASCADE,
+			source_id text NOT NULL,
+			sealed_token bytea
+		)`,
+		/"source_tokens".*lacks: UNIQUE \(session_id, source_id\)\./,
+	],
 	"text ids": [ "ALTER TABLE workspace_documents ALTER id TYPE text", /"workspace_documents".*id uuid/ ],
 	"no primary key": [
 		"ALTER TABLE login_attempts DROP CONSTRAINT login_attempts_pkey",

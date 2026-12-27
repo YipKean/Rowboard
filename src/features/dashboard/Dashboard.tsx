@@ -682,6 +682,7 @@ export default function Dashboard( {
 						onSaveView        ={ saveView }
 						onDiscardChanges  ={ discardViewChanges }
 						onDeleteView      ={ deleteActiveView }
+						connections       ={ connections }
 						savedRecordHours  ={ savedRecordHours }
 						onSavedRecordHours={ onSavedRecordHours }
 						onClose           ={ () => setUtility( null ) }

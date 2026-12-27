@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DatasetBinding, DatasetRecord } from "@/lib/datasets/contracts";
 import { snapshotSession } from "@/lib/datasets/snapshotSession";
 import { nextExpiry, retentionHours, unexpiredRecords, type SavedDataset } from "./liveRecordCache";
@@ -31,16 +31,21 @@ export function useSavedLiveRecords(): SavedLiveRecords {
 	const [ hours, setHoursState ] = useState<number | null>( null );
 	const [ saved, setSaved ]      = useState<ReadonlyMap<string, SavedDataset>>( new Map() );
 	const [ loadCount, setLoads ]  = useState( 0 );
+	const rejected                 = useRef( new Map<string, number>() );
 
 	useEffect( () => {
 		let active    = true;
 		// Stored hours first: another tab may have changed them since this one read them.
 		const current = savedRetentionHours() ?? hours ?? retentionHours( undefined );
+		const before  = new Map( rejected.current );
 		readSavedDatasets( current )
 			.then( ( datasets ) => {
 				if ( active ) {
 					setHoursState( current );
-					setSaved( new Map( datasets.map( ( entry ) => [ entry.datasetId, entry ] ) ) );
+					const kept = datasets.filter(
+						( { sourceId } ) => before.get( sourceId ) === rejected.current.get( sourceId )
+					);
+					setSaved( new Map( kept.map( ( entry ) => [ entry.datasetId, entry ] ) ) );
 				}
 			} )
 			.catch( () => {
@@ -83,6 +88,7 @@ export function useSavedLiveRecords(): SavedLiveRecords {
 	);
 
 	const forget = useCallback( ( sourceId: string ) => {
+		rejected.current.set( sourceId, ( rejected.current.get( sourceId ) ?? 0 ) + 1 );
 		setSaved( ( previous ) => {
 			const next = new Map( [ ...previous ].filter( ( [ , entry ] ) => entry.sourceId !== sourceId ) );
 			return next.size === previous.size ? previous : next;

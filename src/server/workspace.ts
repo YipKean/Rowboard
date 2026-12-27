@@ -16,6 +16,8 @@ import type { DocumentStorage } from "./documentStore";
 import { dataDir, fileDocuments } from "./fileStore";
 import type { Postgres } from "./postgres.mjs";
 import { postgresDatabase } from "./postgresDatabase";
+import { postgresSourceTokens } from "./sourceTokenPg";
+import { sourceTokens, sqliteSourceTokens } from "./sourceTokenStore";
 import { workspaceDatabase } from "./workspaceDatabase";
 import { workspacePg } from "./workspacePg.mjs";
 
@@ -75,6 +77,7 @@ export function fileWorkspace( dir: string ) {
 		logout: async ( token: string | undefined ) => logout( dir, token ),
 		accounts: _accounts( sqliteAccounts, () => workspaceDatabase( dir ) ),
 		documents: fileDocuments( dir ),
+		sourceTokens: sourceTokens( sqliteSourceTokens( dir ) ),
 		save,
 		/** The largest request the host lets through. */
 		maxRequestBytes: Infinity,
@@ -106,6 +109,7 @@ export function postgresWorkspace( connection: Postgres ) {
 		logout: ( token: string | undefined ) => postgresLogout( db, token ),
 		accounts: _accounts( postgresAccounts, () => db ),
 		documents: postgresDocuments( db ),
+		sourceTokens: sourceTokens( postgresSourceTokens( db ) ),
 		save,
 		maxRequestBytes: HOSTED_MAX_BYTES,
 		importsDir: null,
