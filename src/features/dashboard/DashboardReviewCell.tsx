@@ -318,6 +318,13 @@ function SmartLookupPicker( {
 	const selectedReviewStatus      = explicitStatus ?? ( pendingReview ? "needs-review" : "" );
 	const ruleSources               = review.lookupRuleSources( field, recordId, record );
 	const hasRuleSourceText         = ruleSources.some( ( source ) => source.text.trim() );
+	const isAssigned                = resolution.status === "manual" || resolution.status === "confirmed";
+	const currentRuleValue          =
+		isAssigned && typeof value === "string" && value.trim()
+			? options.find( ( option ) => option.label === value )?.label
+			: undefined;
+	const saveRuleOnPick            = !currentRuleValue && saveRule;
+	const canSaveRule               = review.canSaveLookupRule && hasRuleSourceText;
 	const canOfferSaveRule          = ( field.settings?.sourceFieldIds.length ?? 0 ) > 0;
 	const canReset                  =
 		resolution.status === "manual" ||
@@ -337,7 +344,7 @@ function SmartLookupPicker( {
 			setError( message );
 			return;
 		}
-		if ( saveRule && opener ) {
+		if ( saveRuleOnPick && opener ) {
 			review.openLookupRule( field, recordId, trimmedSearch, record, opener );
 		}
 		onClose();
@@ -345,11 +352,33 @@ function SmartLookupPicker( {
 
 	const chooseOption = ( optionLabel: string ) => {
 		const assigned = review.assign( field, recordId, optionLabel );
-		if ( assigned && saveRule && opener ) {
+		if ( assigned && saveRuleOnPick && opener ) {
 			review.openLookupRule( field, recordId, optionLabel, record, opener );
 		}
 		onClose();
 	};
+
+	function createRuleFromRecord() {
+		if ( !canSaveRule || !currentRuleValue || !opener ) {
+			return;
+		}
+		review.openLookupRule( field, recordId, currentRuleValue, record, opener );
+		onClose();
+	}
+
+	function ruleHint() {
+		if ( !review.canSaveLookupRule ) {
+			return t( "saveRuleRestricted" );
+		}
+		if ( !hasRuleSourceText ) {
+			return t( "saveRuleNoSourceText", {
+				sources: ruleSources.map( ( source ) => source.label ).join( ", " ),
+			} );
+		}
+		return currentRuleValue ? "" : t( "saveRuleFromRecordHint" );
+	}
+
+	const saveRuleHint = ruleHint();
 
 	return (
 		<Modal
@@ -498,24 +527,27 @@ function SmartLookupPicker( {
 					) }
 					{ canOfferSaveRule && (
 						<div className={ styles.saveRuleChoice }>
-							<label>
-								<input
-									type    ="checkbox"
-									checked ={ saveRule }
-									disabled={ !review.canSaveLookupRule || !hasRuleSourceText }
-									onChange={ ( event ) => setSaveRule( event.target.checked ) }
-								/>
-								<span>{ t( "saveRuleFromRecord" ) }</span>
-							</label>
-							<p>
-								{ !review.canSaveLookupRule
-									? t( "saveRuleRestricted" )
-									: hasRuleSourceText
-										? t( "saveRuleFromRecordHint" )
-										: t( "saveRuleNoSourceText", {
-												sources: ruleSources.map( ( source ) => source.label ).join( ", " ),
-											} ) }
-							</p>
+							{ currentRuleValue ? (
+								<button
+									type         ="button"
+									disabled     ={ !canSaveRule }
+									aria-haspopup="dialog"
+									onClick      ={ createRuleFromRecord }
+								>
+									{ t( "createRuleFromRecord" ) }
+								</button>
+							) : (
+								<label>
+									<input
+										type    ="checkbox"
+										checked ={ saveRule }
+										disabled={ !canSaveRule }
+										onChange={ ( event ) => setSaveRule( event.target.checked ) }
+									/>
+									<span>{ t( "saveRuleFromRecord" ) }</span>
+								</label>
+							) }
+							{ saveRuleHint && <p>{ saveRuleHint }</p> }
 						</div>
 					) }
 				</div>

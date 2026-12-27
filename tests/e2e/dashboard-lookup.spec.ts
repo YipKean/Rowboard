@@ -382,6 +382,56 @@ test( "a picked value can save a shared Smart Lookup rule, move a keyword, and u
 	await expect( lookupButton( restored, "A-004" ) ).not.toContainText( "Coffee" );
 } );
 
+test( "confirmed and manual values can create a rule directly without changing their status", async ( {
+	page,
+} ) => {
+	const table   = await importRuleFixture( page );
+	const picker  = page.getByRole( "dialog", { name: "Choose Drink", exact: true } );
+	const rule    = page.getByRole( "dialog", { name: "Save rule", exact: true } );
+	const keyword = rule.getByLabel( "Keyword", { exact: true } );
+
+	const confirmed    = lookupButton( table, "A-001" );
+	await confirmed.click();
+	await picker.getByRole( "button", { name: "Confirm suggestion", exact: true } ).click();
+	const confirmedRow = table.getByRole( "row" ).filter( { hasText: "A-001" } );
+	await expect( confirmedRow.getByText( "Confirmed", { exact: true } ) ).toBeVisible();
+
+	await confirmed.click();
+	await picker.getByText( "Advanced actions", { exact: true } ).click();
+	await expect( picker.getByRole( "checkbox", { name: "Save a rule from this record" } ) ).toHaveCount( 0 );
+	await picker.getByRole( "button", { name: "Create rule from this record" } ).press( "Enter" );
+	await expect( keyword ).toBeFocused();
+	await expect( keyword ).toHaveValue( "A-001" );
+	await expect( rule.getByText( "Coffee", { exact: true } ) ).toBeVisible();
+	await rule.getByRole( "radio", { name: "merchant", exact: true } ).check();
+	await expect( keyword ).toHaveValue( "TEALIVE SS2 #4411" );
+	await page.keyboard.press( "Escape" );
+	await expect( confirmed ).toBeFocused();
+	await expect( confirmedRow.getByText( "Confirmed", { exact: true } ) ).toBeVisible();
+
+	await lookupButton( table, "A-003" ).click();
+	await picker.getByRole( "button", { name: "Tea", exact: true } ).click();
+	await expect( picker ).toBeHidden();
+	await page.setViewportSize( { width: 390, height: 850 } );
+	const card      = table.getByRole( "listitem" ).filter( { hasText: "A-003" } );
+	const manual    = card.getByRole( "button", { name: /^Change Drink for A-003/ } );
+	await expect( manual.locator( ".." ).getByText( "Manual", { exact: true } ) ).toBeVisible();
+	await manual.click();
+	await picker.getByText( "Advanced actions", { exact: true } ).click();
+	await picker.getByRole( "button", { name: "Create rule from this record" } ).click();
+	await expect( keyword ).toHaveValue( "A-003" );
+	await expect( rule.getByText( "Tea", { exact: true } ) ).toBeVisible();
+	await keyword.fill( "cafe" );
+	await rule.getByRole( "button", { name: "Save rule", exact: true } ).click();
+	await expect( rule ).toBeHidden();
+	await expect( manual ).toHaveText( "Tea" );
+	await expect( manual.locator( ".." ).getByText( "Manual", { exact: true } ) ).toBeVisible();
+	const suggested = table.getByRole( "listitem" ).filter( { hasText: "A-004" } );
+	const next      = suggested.getByRole( "button", { name: /^Change Drink for A-004/ } );
+	await expect( next ).toHaveText( "Tea" );
+	await expect( next.locator( ".." ).getByText( "Needs review", { exact: true } ) ).toBeVisible();
+} );
+
 test( "Not now keeps the picked value without adding a rule", async ( { page } ) => {
 	const table  = await importRuleFixture( page );
 	await lookupButton( table, "A-003" ).click();
