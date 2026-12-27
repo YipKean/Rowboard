@@ -111,10 +111,19 @@ export function pushReview( datasets: DatasetCatalogue = () => [] ) {
 	} );
 }
 
-/** Drops the edits made here and loads the server's copy. Without an answer from the server nothing is dropped. */
-export function discardReviewEdits( datasets: DatasetCatalogue = () => [] ) {
-	return _locked( async () => {
+/** Drops only the working copy the user confirmed, and only after a successful server read. */
+export function discardReviewEdits( expected: string | null, datasets: DatasetCatalogue = () => [] ) {
+	function stillConfirmed() {
+		return expected !== null && readReviewRaw() === expected && hasPendingReview();
+	}
+	return _locked( async (): Promise<ReviewSync | "changed"> => {
+		if ( !stillConfirmed() ) {
+			return "changed";
+		}
 		const server = await _readServer();
+		if ( !stillConfirmed() ) {
+			return "changed";
+		}
 		if ( typeof server === "string" ) {
 			return server;
 		}

@@ -1,4 +1,5 @@
 import "server-only";
+import { WORKSPACE_SCOPE_HEADER } from "@/lib/session/workspaceScope";
 import type { AccountRole } from "./accountDb.mjs";
 import { SESSION_COOKIE } from "./sessionCookie";
 import type { DocumentStorage } from "../documentStore";
@@ -64,6 +65,19 @@ export async function authorize(
 	return response ? { response } : { user: user! };
 }
 
+/** Dataset requests must identify the same account as the session cookie. */
+export async function authorizeScoped(
+	workspace: Workspace,
+	request: Request,
+	minimumRole: AccountRole
+): Promise<Authorization> {
+	const authorized = await authorize( workspace, request, minimumRole );
+	if ( "user" in authorized && request.headers.get( WORKSPACE_SCOPE_HEADER ) !== authorized.user.scope ) {
+		return { response: _denied( 403, "Workspace account changed." ) };
+	}
+	return authorized;
+}
+
 /**
  * Runs `work` on the workspace's documents and keeps what it wrote only while the session still reaches
  * `minimumRole` when it is stored. A save can wait for another one, and the session or role can end meanwhile.
@@ -75,7 +89,7 @@ export async function saveAuthorized<Result>(
 	work: ( documents: DocumentStorage ) => Promise<Result>
 ): Promise<{ result: Result } | { response: Response }> {
 	// A second tab may switch accounts between a draft check and this request.
-	const expectedScope = request.headers.get( "X-Workspace-Scope" );
+	const expectedScope = request.headers.get( WORKSPACE_SCOPE_HEADER );
 	function check( user: SessionUser | null ) {
 		const refusal = _refusal( user, minimumRole );
 		if ( refusal ) {

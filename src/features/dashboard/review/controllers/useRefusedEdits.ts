@@ -16,7 +16,7 @@ import {
 	removeSetAsideReview,
 } from "../persistence/setAsideReviews";
 
-const PROBLEMS                 = [ "pending", "restoreFailed", "discardFailed", "downloadFailed" ] as const;
+const PROBLEMS                 = [ "pending", "restoreFailed", "discardFailed", "discardChanged", "downloadFailed" ] as const;
 type Problem                   = ( typeof PROBLEMS )[number];
 /** How the last action ended. */
 export type RefusedEditsResult = Problem | "restored" | "discarded";
@@ -31,6 +31,7 @@ type Props = {
 	/** Counts finished syncs, each of which can refuse edits or set them aside. */
 	syncs: number;
 	datasetsRef: RefObject<DatasetDefinition[]>;
+	displayedRawRef: RefObject<string | null>;
 	onReplaced: () => void;
 	onRestored: () => void;
 };
@@ -46,7 +47,14 @@ function _downloadText( text: string, name: string ) {
 }
 
 /** The review edits the server refused: the ones still in use here, and copies set aside for newer data. */
-export function useRefusedEdits( { ready, syncs, datasetsRef, onReplaced, onRestored }: Props ) {
+export function useRefusedEdits( {
+	ready,
+	syncs,
+	datasetsRef,
+	displayedRawRef,
+	onReplaced,
+	onRestored,
+}: Props ) {
 	const [ changes, setChanges ] = useState( 0 );
 	const [ busy, setBusy ]       = useState( false );
 	const [ result, setResult ]   = useState<RefusedEditsResult | null>( null );
@@ -91,13 +99,17 @@ export function useRefusedEdits( { ready, syncs, datasetsRef, onReplaced, onRest
 	}
 
 	/** Discards one copy, or without an id the edits still in use here. */
-	function discard( id: string | null ) {
+	function discard( id: string | null, expected: string | null ) {
 		return _run( async () => {
 			if ( id !== null ) {
 				removeSetAsideReview( id );
 				return "discarded";
 			}
-			if ( ( await discardReviewEdits( () => datasetsRef.current ) ) !== "pulled" ) {
+			const outcome = await discardReviewEdits( expected, () => datasetsRef.current );
+			if ( outcome === "changed" ) {
+				return "discardChanged";
+			}
+			if ( outcome !== "pulled" ) {
 				return "discardFailed";
 			}
 			onReplaced();
@@ -121,6 +133,7 @@ export function useRefusedEdits( { ready, syncs, datasetsRef, onReplaced, onRest
 		result,
 		restore,
 		discard,
+		readDisplayedCopy: () => displayedRawRef.current,
 		download,
 	};
 }

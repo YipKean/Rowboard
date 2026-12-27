@@ -1,6 +1,6 @@
 import "server-only";
 import { MAX_IMPORT_SNAPSHOT_BYTES } from "@/lib/datasets/importedSnapshot";
-import { authorize } from "./accounts/authorize";
+import { authorizeScoped } from "./accounts/authorize";
 import { workspaceDatabase } from "./workspaceDatabase";
 import { isDatasetId, listDatasets, readDataset, writeDataset } from "./datasetStore";
 import { jsonResponse, readJsonBody } from "./http";
@@ -22,7 +22,7 @@ export async function listDatasetsGET( request: Request ) {
 	if ( !workspace?.importsDir ) {
 		return jsonResponse( { enabled: false } );
 	}
-	const authorized = await authorize( workspace, request, "viewer" );
+	const authorized = await authorizeScoped( workspace, request, "viewer" );
 	if ( "response" in authorized ) {
 		return authorized.response;
 	}
@@ -43,7 +43,7 @@ export async function datasetGET( request: Request, { params }: DatasetContext )
 	if ( !workspace?.importsDir ) {
 		return jsonResponse( { error: "Server storage is off." }, 404 );
 	}
-	const authorized    = await authorize( workspace, request, "viewer" );
+	const authorized    = await authorizeScoped( workspace, request, "viewer" );
 	if ( "response" in authorized ) {
 		return authorized.response;
 	}
@@ -74,7 +74,7 @@ export async function datasetPUT( request: Request, { params }: DatasetContext )
 	if ( !workspace?.importsDir ) {
 		return jsonResponse( { error: "Server storage is off." }, 404 );
 	}
-	const authorized    = await authorize( workspace, request, "owner" );
+	const authorized    = await authorizeScoped( workspace, request, "owner" );
 	if ( "response" in authorized ) {
 		return authorized.response;
 	}
@@ -90,7 +90,7 @@ export async function datasetPUT( request: Request, { params }: DatasetContext )
 		return jsonResponse( { error: "Missing baseRevision." }, 400 );
 	}
 	// A slow upload can outlast the session, so check again before writing.
-	const stillAllowed  = await authorize( workspace, request, "owner" );
+	const stillAllowed  = await authorizeScoped( workspace, request, "owner" );
 	if ( "response" in stillAllowed ) {
 		return stillAllowed.response;
 	}
