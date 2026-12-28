@@ -11,7 +11,7 @@ export function SortHandleIcon() {
 export default function ActionIcon( {
 	action,
 }: {
-	action: "edit" | "close" | "delete" | "back" | "add" | "undo";
+	action: "edit" | "close" | "delete" | "back" | "add" | "undo" | "disclose";
 } ) {
 	const paths = {
 		close: "m6 6 12 12 M18 6 6 18",
@@ -20,6 +20,7 @@ export default function ActionIcon( {
 		back: "m12 5-7 7 7 7 M5 12h15",
 		add: "M12 5v14 M5 12h14",
 		undo: "M8 4 3 9l5 5 M3 9h10a7 7 0 0 1 0 14",
+		disclose: "m6 9 6 6 6-6",
 	};
 	return (
 		<svg

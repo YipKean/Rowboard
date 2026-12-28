@@ -1,6 +1,13 @@
 "use client";
 
-import { useId, useState, type ComponentPropsWithoutRef, type MouseEvent } from "react";
+import {
+	useId,
+	useState,
+	type ComponentPropsWithoutRef,
+	type MouseEvent,
+	type ReactNode,
+	type SyntheticEvent,
+} from "react";
 import DisclosurePanel from "./DisclosurePanel";
 import styles from "./disclosure.module.css";
 
@@ -11,11 +18,14 @@ export default function SettingsDisclosure( {
 	defaultOpen = false,
 	className,
 	children,
+	onOpenChange,
 	...detailsProps
-}: Omit<ComponentPropsWithoutRef<"details">, "open" | "onToggle"> & {
-	title: string;
+}: Omit<ComponentPropsWithoutRef<"details">, "open" | "onToggle" | "title"> & {
+	title: ReactNode;
 	hint?: string;
 	defaultOpen?: boolean;
+	/** For content that is only worked out once someone looks. */
+	onOpenChange?: ( open: boolean ) => void;
 } ) {
 	const generatedId       = useId();
 	const baseId            = id ?? generatedId;
@@ -28,13 +38,18 @@ export default function SettingsDisclosure( {
 		setOpen( ( current ) => !current );
 	}
 
+	function follow( event: SyntheticEvent<HTMLDetailsElement> ) {
+		setOpen( event.currentTarget.open );
+		onOpenChange?.( event.currentTarget.open );
+	}
+
 	return (
 		<details
 			{ ...detailsProps }
 			className={ className ? `${ styles.disclosure } ${ className }` : styles.disclosure }
 			open     ={ open }
 			data-open={ open }
-			onToggle ={ ( event ) => setOpen( event.currentTarget.open ) }
+			onToggle ={ follow }
 		>
 			<summary
 				className    ={ styles.trigger }

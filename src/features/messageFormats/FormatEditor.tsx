@@ -1,17 +1,9 @@
 import { compileWording } from "@/lib/messageFormats/match";
 import { useTranslations } from "next-intl";
-import {
-	useEffect,
-	useId,
-	useImperativeHandle,
-	useRef,
-	useState,
-	type FormEvent,
-	type ReactNode,
-	type Ref,
-} from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
 import SingleChoiceDropdown from "@/components/dropdown/SingleChoiceDropdown";
 import { Button } from "@/components/ui/button/Button";
+import { afterMotion } from "@/components/ui/motion/afterMotion";
 import { sourceKeyLabel } from "@/lib/datasets/fieldDiscovery";
 import { MAX_MERCHANT, type FormatDocument } from "@/lib/messageFormats/document";
 import type { SeenApp } from "@/lib/messageFormats/recentMessages";
@@ -40,7 +32,7 @@ import {
 } from "./formatDraft";
 import KindChoice from "./KindChoice";
 import styles from "./messageFormats.module.css";
-import { useFieldLabel } from "./WordingText";
+import { ResultFacts, useResultFacts } from "./ResultFacts";
 
 export type EditorHandle = { insert: ( name: string ) => void; focus: () => void };
 
@@ -213,36 +205,17 @@ function useMismatchText() {
 }
 
 function TrialResult( { trial }: { trial: Trial } ) {
-	const t                            = useTranslations( "messageFormats.editor" );
-	const direction                    = useTranslations( "messageFormats.direction" );
-	const label                        = useFieldLabel();
-	const explain                      = useMismatchText();
+	const t       = useTranslations( "messageFormats.editor" );
+	const explain = useMismatchText();
+	const factsOf = useResultFacts();
 	if ( !trial.fits ) {
 		return <p className={ styles.misfit }>{ explain( trial.mismatch ) }</p>;
 	}
-	const { result }                   = trial;
-	const facts: [string, ReactNode][] = [];
-	if ( result.amount !== null ) {
-		facts.push( [ t( "amount" ), `${ result.currency } ${ result.amount }` ] );
-		facts.push( [ t( "direction" ), direction( result.direction ?? "none" ) ] );
-	}
-	if ( result.merchant ) {
-		facts.push( [ t( "merchantValue" ), result.merchant ] );
-	}
-	facts.push(
-		...Object.entries( result.values ).map( ( [ key, value ] ) => [ label( key ), value ] as [string, ReactNode] )
-	);
+	const facts   = factsOf( trial.result );
 	return (
 		<div className={ styles.fit }>
 			<p>{ facts.length ? t( "fits" ) : t( "fitsNothing" ) }</p>
-			<dl>
-				{ facts.map( ( [ name, value ] ) => (
-					<div key={ name }>
-						<dt>{ name }</dt>
-						<dd>{ value }</dd>
-					</div>
-				) ) }
-			</dl>
+			<ResultFacts facts={ facts } />
 		</div>
 	);
 }
@@ -308,7 +281,10 @@ export default function FormatEditor( {
 		const box = wordingRef.current;
 		box?.focus( { preventScroll: true } );
 		box?.setSelectionRange( box.value.length, box.value.length );
-		box?.scrollIntoView?.( { block: "center" } );
+		// A folded group is still opening around the editor, so centre it once that settles.
+		return afterMotion( box?.closest( "[data-open]" ) ?? null, () =>
+			box?.scrollIntoView?.( { block: "center" } )
+		);
 	}, [] );
 
 	function insert( name: string ) {

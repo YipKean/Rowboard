@@ -6,6 +6,7 @@ import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/dialog/Modal";
 import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
+import ActionIcon from "@/components/ui/icons/ActionIcon";
 import { newId } from "@/lib/newId";
 import { activateFormats, readMessage } from "@/lib/messageFormats/apply";
 import {
@@ -330,7 +331,10 @@ export default function MessageFormatsScreen( {
 								<p>{ t( `groups.${ formats.place }` ) }</p>
 							</div>
 							{ canEdit && !addingGroup && (
-								<Button onClick={ () => setAddingGroup( true ) }>{ t( "groups.add" ) }</Button>
+								<Button onClick={ () => setAddingGroup( true ) }>
+									<ActionIcon action="add" />
+									{ t( "groups.add" ) }
+								</Button>
 							) }
 						</header>
 						<div role="status">
@@ -351,7 +355,6 @@ export default function MessageFormatsScreen( {
 							/>
 						) }
 						{ draft && !editorGroup && editor }
-						{ canEdit && <FormatComparison document={ document } messages={ recent.messages } /> }
 						{ document.groups.map( ( group ) => (
 							<FormatGroupSection
 								key          ={ group.id }
@@ -387,6 +390,13 @@ export default function MessageFormatsScreen( {
 									</Button>
 								) }
 							</div>
+						) }
+						{ canEdit && (
+							<FormatComparison
+								document={ document }
+								messages={ recent.messages }
+								sets    ={ formats.sets }
+							/>
 						) }
 					</section>
 				</div>

@@ -61,6 +61,7 @@ export default function FormatCard( {
 					<div className={ styles.cardActions }>
 						<Button
 							iconOnly
+							variant           ="quiet"
 							aria-label        ={ t( "edit", { wording } ) }
 							data-format-opener={ `format:${ format.id }` }
 							onClick           ={ ( event ) => onEdit( format, event.currentTarget ) }

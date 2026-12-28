@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button/Button";
+import DisclosurePanel from "@/components/ui/disclosure/DisclosurePanel";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
 import { MAX_GROUP_NAME, type FormatGroup, type MessageFormat } from "@/lib/messageFormats/document";
 import FormatCard, { type CardActions } from "./FormatCard";
@@ -95,6 +96,11 @@ export default function FormatGroupSection( {
 	const nameRef                   = useRef<HTMLInputElement>( null );
 	// The name the rename started from, so saving it can tell when someone else renamed the group since.
 	const [ renaming, setRenaming ] = useState<string | null>( null );
+	const [ folded, setFolded ]     = useState( false );
+	// A group never hides its own editor: one that receives it opens.
+	if ( editor && folded ) {
+		setFolded( false );
+	}
 	const editsHere                 = group.formats.some( ( format ) => format.id === editingId );
 	const nameOf                    = ( { from: { packageName } }: MessageFormat ) =>
 		packageName && ( appNames.get( packageName ) ?? packageName );
@@ -110,10 +116,26 @@ export default function FormatGroupSection( {
 	return (
 		<section className={ styles.group } aria-labelledby={ id }>
 			<header className={ styles.groupHeader }>
-				<h4 id={ id }>{ group.name }</h4>
+				<div className={ styles.groupTitle }>
+					<h4>
+						<button
+							type         ="button"
+							className    ={ styles.groupToggle }
+							aria-expanded={ !folded }
+							aria-controls={ `${ id }-formats` }
+							disabled     ={ Boolean( editor ) }
+							onClick      ={ () => setFolded( !folded ) }
+						>
+							<ActionIcon action="disclose" />
+							<span id={ id }>{ group.name }</span>
+						</button>
+					</h4>
+					<span>{ t( "groups.count", { count: group.formats.length } ) }</span>
+				</div>
 				{ canEdit && (
 					<div className={ styles.cardActions }>
 						<Button
+							variant           ="quiet"
 							aria-label        ={ t( "card.addTo", { group: group.name } ) }
 							data-format-opener={ `group:${ group.id }` }
 							onClick           ={ ( event ) => onAdd( group.id, event.currentTarget ) }
@@ -149,24 +171,26 @@ export default function FormatGroupSection( {
 					onClose    ={ () => setRenaming( null ) }
 				/>
 			) }
-			{ !editsHere && editor }
-			{ group.formats.map( ( format ) =>
-				format.id === editingId ? (
-					<div key={ format.id }>{ editor }</div>
-				) : (
-					<FormatCard
-						key    ={ format.id }
-						format ={ format }
-						reads  ={ reads && ( reads.get( format.id ) ?? 0 ) }
-						appName={ nameOf( format ) }
-						canEdit={ canEdit }
-						{ ...cardActions }
-					/>
-				)
-			) }
-			{ group.formats.length === 0 && !editor && (
-				<p className={ styles.empty }>{ t( "groups.emptyGroup" ) }</p>
-			) }
+			<DisclosurePanel id={ `${ id }-formats` } open={ !folded }>
+				{ !editsHere && editor }
+				{ group.formats.map( ( format ) =>
+					format.id === editingId ? (
+						<div key={ format.id }>{ editor }</div>
+					) : (
+						<FormatCard
+							key    ={ format.id }
+							format ={ format }
+							reads  ={ reads && ( reads.get( format.id ) ?? 0 ) }
+							appName={ nameOf( format ) }
+							canEdit={ canEdit }
+							{ ...cardActions }
+						/>
+					)
+				) }
+				{ group.formats.length === 0 && !editor && (
+					<div className={ styles.emptyGroup }>{ t( "groups.emptyGroup" ) }</div>
+				) }
+			</DisclosurePanel>
 		</section>
 	);
 }
