@@ -7,25 +7,21 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Ref } from "react";
 import { Button } from "@/components/ui/button/Button";
+import { LEADING_EDGE, MIN_STRETCH, TRAILING_EDGE } from "@/components/ui/motion/pillSprings";
 import { MIN_PAGER_SLOTS, pagerItems } from "./pagerItems";
 import styles from "./pager.module.css";
 
 // Each page button is 44px with a 4px gap.
 const SLOT_PITCH = 48;
 
-// The Ngau calculator tab pill: the edge in front races ahead on a stiff
-// spring and the edge behind follows on a looser one, so the pill stretches
-// toward the new page and settles with a small bounce. Page slots are much
-// narrower than ngau's tabs and a jump can cross six of them, so the pill is
-// held between 0.8 and 2 slot widths: long jumps glide as one capsule instead
-// of smearing across the numbers or squeezing to a sliver.
-const LEADING_EDGE  = { mass: 0.7, tension: 340, friction: 24 };
-const TRAILING_EDGE = { mass: 1.35, tension: 200, friction: 22 };
-const MIN_STRETCH   = 0.8;
-const MAX_STRETCH   = 2;
+// Page slots are much narrower than ngau's tabs and a jump can cross six of
+// them, so the pill is held between MIN_STRETCH and 2 slot widths: long jumps
+// glide as one capsule instead of smearing across the numbers or squeezing to
+// a sliver.
+const MAX_STRETCH = 2;
 // When only the numbers shift, the pill stays and leans back this far first.
-const NUDGE         = 14;
-const SLIDE         = { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
+const NUDGE       = 14;
+const SLIDE       = { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
 
 function _slotBox( track: HTMLElement, page: number ) {
 	const slot = track.querySelector<HTMLElement>( `[data-list="pages"] > [data-page="${ page }"]` );

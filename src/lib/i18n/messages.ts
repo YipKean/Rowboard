@@ -1099,8 +1099,8 @@ export const messages = {
 	messageFormats: {
 		comparison: {
 			title: "Compare recent messages and back up formats",
-			note: "Compare the previous release with the current matcher on recent messages. Review before editing. This is a snapshot of current saved formats, not a pre-upgrade backup. Other messages may differ.",
-			skipped: "Formats skipped by the current matcher (Needs review):",
+			note: "Shows what the previous release and this one read from your recent messages, so you can check before you edit a format. Other messages may read differently. The download holds your formats as saved now, so it isn’t a backup from before the upgrade.",
+			skipped: "These formats need review, so they are skipped:",
 			backup: "Download current formats",
 			empty: "No recent messages to compare.",
 			same: "Unchanged",
@@ -1108,6 +1108,12 @@ export const messages = {
 			old: "Previous",
 			current: "Current",
 			none: "No format matched. Existing source values may remain.",
+			builtInFormat: "Built-in format: {set}",
+			allSame:
+				"{count, plural, one {Your recent message reads the same.} other {All # recent messages read the same.}}",
+			different:
+				"{changed, plural, one {# recent message reads differently} other {# recent messages read differently}}, out of {count, number}.",
+			showSame: "{count, plural, one {Show # unchanged message} other {Show # unchanged messages}}",
 		},
 		title: "Message formats",
 		intro: "Tell Rowboard how a notification is worded, and it fills in your table. No code needed.",
@@ -1152,6 +1158,7 @@ export const messages = {
 			browser: "Kept in this browser only.",
 			empty: "You have no formats yet. Add one to read a message that the built-in ones miss.",
 			emptyGroup: "No formats in this group yet.",
+			count: "{count, plural, one {# format} other {# formats}}",
 			defaultName: "My formats",
 			add: "Add group",
 			name: "Group name",
