@@ -33,7 +33,7 @@ export default function Page() {
 	const liveSources     = useLiveSources( scopeReady.ready );
 	const [ formatDesk ]  = useState( createFormatDesk );
 	const sourceAdapters  = useMemo(
-		() => liveSources && dashboardAdapters( liveSources, formatDesk ),
+		() => liveSources && dashboardAdapters( liveSources.sources, formatDesk, liveSources.receivedOrder ),
 		[ liveSources, formatDesk ]
 	);
 	const pendingEditsRef = useRef( false );

@@ -3,7 +3,7 @@ import type { Coverage } from "@/lib/dashboard/coverage";
 import { useFormatter, useTranslations } from "next-intl";
 import styles from "../../reviewFields.module.css";
 
-export type ReviewFilterTab = { id: string; label: string; count: number };
+export type ReviewFilterTab = { id: string; label: string; count: number; incomplete: boolean };
 
 export default function ReviewFilterBar( {
 	filterTabs,
@@ -37,7 +37,7 @@ export default function ReviewFilterBar( {
 						{ table( "all" ) }{ " " }
 						<span>
 							{ format.number( filterTabs[ 0 ]?.count ?? 0 ) }
-							{ coverage.incomplete && "+" }
+							{ filterTabs[ 0 ]?.incomplete && "+" }
 						</span>
 					</button>
 					{ filterTabs.slice( 1 ).map( ( tab ) => (
@@ -50,7 +50,7 @@ export default function ReviewFilterBar( {
 							{ tab.label }{ " " }
 							<span>
 								{ format.number( tab.count ) }
-								{ coverage.incomplete && "+" }
+								{ tab.incomplete && "+" }
 							</span>
 						</button>
 					) ) }
@@ -59,10 +59,10 @@ export default function ReviewFilterBar( {
 					{ coverage.incomplete ? (
 						<>
 							<ReadCoverage coverage={ coverage } />
-							{ hasMore && t( "more" ) }
+							{ hasMore && t( coverage.stop === "cap" ? "loadOlder" : "more" ) }
 						</>
 					) : (
-						t( "scope", { count: loadedCount, more: "no" } )
+						t( "scope", { count: loadedCount, more: hasMore ? "yes" : "no" } )
 					) }
 				</p>
 			</div>

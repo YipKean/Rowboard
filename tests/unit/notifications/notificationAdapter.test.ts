@@ -1,3 +1,7 @@
+import { chartDemand } from "@/features/dashboard/charts/chartDemand";
+import { readChartRecords } from "@/features/dashboard/charts/readChartRecords";
+import { isDatasetDefinition } from "@/lib/datasets/contracts";
+import { dayInZone } from "@/lib/dashboard/days";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assertPagedSession } from "../../support/sessionConformance";
@@ -365,3 +369,202 @@ test( "records are read with the formats on the desk, in the list and the detail
 	);
 	assert.deepEqual( recent.apps, [ { packageName: item.packageName, appName: item.appName } ] );
 } );
+
+const dataset  = {
+	...receipts.definition,
+	id: "notifications",
+	capabilities: { ...receipts.definition.capabilities, newestFirstBy: "receivedAt" },
+};
+const bindings = new Map( [
+	[ dataset.id, { dataset, sourceId: "fixture", authentication: "read-token" as const } ],
+] );
+const zone     = "Asia/Kuala_Lumpur";
+const today    = "2027-01-15";
+const chart    = ( fieldId = "receivedAt", operator: "thisMonth" | "lastMonth" = "thisMonth" ) => ( {
+	datasetId: dataset.id,
+	mode: "individual" as const,
+	xFieldId: fieldId,
+	yFieldId: "processedAmount",
+	filters: [ { fieldId, operator } ],
+} );
+const bound    = chartDemand( bindings, [ chart() ], "", zone, today ).get( dataset.id );
+test( "only all-bounded consumers share the earliest start on the ordered date", () => {
+	assert.ok( isDatasetDefinition( dataset ) );
+	assert.ok(
+		!isDatasetDefinition( {
+			...dataset,
+			capabilities: { ...dataset.capabilities, newestFirstBy: "title" },
+		} )
+	);
+	assert.equal( bound?.start, "2027-01-01" );
+	const charts = [ chart(), chart( "receivedAt", "lastMonth" ) ];
+	assert.equal( chartDemand( bindings, charts, "", zone, today ).get( dataset.id )?.start, "2026-12-01" );
+	assert.equal( chartDemand( bindings, charts, dataset.id, zone, today ).get( dataset.id ), undefined );
+	for ( const other of [ chart( "postedAt" ), chart( "review" ), { ...chart(), filters: [] } ] ) {
+		assert.equal( chartDemand( bindings, [ other, ...charts ], "", zone, today ).get( dataset.id ), undefined );
+	}
+} );
+test( "one thousand receipts take ten calls and one apps read; a new head and a reconnect refresh apps", async ( context ) => {
+	let apps      = 0,
+		reads = 0;
+	context.mock.method( globalThis, "fetch", async ( input: string ) => {
+		const url = new URL( input, "http://fixture" );
+		if ( url.pathname.endsWith( "-apps" ) ) {
+			apps++;
+			return Response.json( { items: [] } );
+		}
+		reads++;
+		assert.equal( url.searchParams.get( "limit" ), "100" );
+		return Response.json( {
+			items: Array.from( { length: 100 }, ( _, i ) => ( { ...item, receiptId: reads + "-" + i } ) ),
+			nextCursor: reads === 10 ? null : String( reads ),
+		} );
+	} );
+	const session = createSession( "test" );
+	const signal  = new AbortController().signal;
+	const result  = await readChartRecords( session, dataset, signal, 1000 );
+	assert.deepEqual( [ result.records.length, reads, apps ], [ 1000, 10, 1 ] );
+	for ( const connection of [ session, createSession( "other" ) ] ) {
+		await connection.read( { cursor: null, limit: 100, filters: [] }, signal );
+	}
+	assert.equal( apps, 3 );
+} );
+test( "late December delivery cannot hide January phone events", async ( context ) => {
+	const items = [
+		{
+			...item,
+			receivedAt: "2027-01-01T00:20:00+08:00",
+			postedAt: Date.parse( "2026-12-31T23:55:00+08:00" ),
+			processed: { amount: "5" },
+		},
+		{
+			...item,
+			receiptId: "second",
+			receivedAt: "2027-01-01T00:10:00+08:00",
+			postedAt: Date.parse( "2027-01-01T00:01:00+08:00" ),
+			processed: { amount: "7" },
+		},
+	];
+	context.mock.method( globalThis, "fetch", async ( input: string ) => {
+		if ( input.includes( "-apps" ) ) {
+			return Response.json( { items: [] } );
+		}
+		const second = input.includes( "before=" );
+		return Response.json( { items: [ items[ second ? 1 : 0 ] ], nextCursor: second ? null : "next" } );
+	} );
+	for ( const field of [ "postedAt", "receivedAt" ] ) {
+		const demand = chartDemand( bindings, [ chart( field ) ], "", zone, today ).get( dataset.id );
+		const result = await readChartRecords(
+			createSession( "fixture" ),
+			dataset,
+			new AbortController().signal,
+			1000,
+			demand
+		);
+		const sum    = result.records
+			.filter( ( row ) => dayInZone( row[ field ], zone ) === "2027-01-01" )
+			.reduce( ( total, row ) => total + Number( row.processedAmount ), 0 );
+		assert.equal( sum, field === "postedAt" ? 7 : 12 );
+	}
+} );
+
+test( "read all peers on the inclusive day and stop only after a strictly older receipt", async () => {
+	const signal   = new AbortController().signal;
+	async function run( days: string[], partial = false, repeat = false, cap = 1000 ) {
+		let calls = 0;
+		return readChartRecords(
+			{
+				async read() {
+					const receivedAt = days[ calls++ ];
+					if ( !receivedAt ) {
+						throw Error( "failed continuation" );
+					}
+					return {
+						records: [ { receiptId: String( calls ), receivedAt } ],
+						partial,
+						nextCursor: repeat ? "again" : String( calls ),
+					};
+				},
+			},
+			dataset,
+			signal,
+			cap,
+			bound
+		);
+	}
+	const start    = "2026-12-31T16:00:00Z",
+		older = "2026-12-31T15:59:59Z";
+	const complete = await run( [ start, start, older ] );
+	assert.deepEqual(
+		[ complete.extent.stop, complete.partial, complete.records.length ],
+		[ "boundary", false, 3 ]
+	);
+	assert.equal( ( await run( [ start ], false, false, 1 ) ).extent.stop, "cap" );
+	for ( const result of [
+		await run( [ start ] ),
+		await run( [ start, older ], true ),
+		await run( [ start, older ], false, true ),
+		await run( [ "invalid", older ] ),
+		await run( [ start, "2027-01-02T00:00:00Z", older ] ),
+	] ) {
+		assert.ok( result.partial );
+		assert.equal( result.extent.stop, "stalled" );
+	}
+} );
+test( "failed apps reads are retried and cached apps never mask receipt rejection", async ( context ) => {
+	let apps      = 0,
+		denied = false;
+	context.mock.method( globalThis, "fetch", async ( input: string ) => {
+		if ( input.includes( "-apps" ) ) {
+			return ++apps === 1 ? new Response( null, { status: 503 } ) : Response.json( { items: [] } );
+		}
+		return denied
+			? new Response( null, { status: 401 } )
+			: Response.json( { items: [ item ], nextCursor: "next" } );
+	} );
+	const session = createSession( "fixture" );
+	const signal  = new AbortController().signal;
+	const next    = () => session.read( { limit: 10, filters: [], cursor: "next" }, signal );
+	await assert.rejects( next() );
+	await next();
+	denied        = true;
+	await assert.rejects( next(), { code: "authentication-rejected" } );
+	assert.equal( apps, 2 );
+} );
+for ( const scenario of [ "repeated page", "repeated cursor", "overlapping boundary", "disjoint boundary" ] ) {
+	test( `chart receipt totals and coverage for ${ scenario }`, async () => {
+		const receipt  = { receiptId: "a", receivedAt: "2026-12-31T16:00:00Z", processedAmount: 5 };
+		const peer     = { ...receipt, receiptId: "b" };
+		const older    = { receiptId: "c", receivedAt: "2026-12-31T15:59:59Z" };
+		const disjoint = scenario === "disjoint boundary";
+		const repeat   = scenario.startsWith( "repeated" );
+		let calls      = 0;
+		const result   = await readChartRecords(
+			{
+				async read() {
+					if ( ++calls === 1 ) {
+						return { records: [ receipt ], nextCursor: "next" };
+					}
+					if ( scenario === "repeated page" ) {
+						return { records: [ receipt ], nextCursor: "next" };
+					}
+					return {
+						records: [ scenario === "overlapping boundary" ? receipt : peer, older ],
+						nextCursor: repeat ? "next" : "more",
+					};
+				},
+			},
+			dataset,
+			new AbortController().signal,
+			1000,
+			bound
+		);
+		assert.equal( calls, 2 );
+		assert.equal(
+			result.records.reduce( ( sum, row ) => sum + Number( row.processedAmount ?? 0 ), 0 ),
+			disjoint ? 10 : 5
+		);
+		assert.equal( result.partial, !disjoint );
+		assert.equal( result.extent.stop, disjoint ? "boundary" : "stalled" );
+	} );
+}

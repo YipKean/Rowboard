@@ -1,4 +1,5 @@
 "use client";
+import type { ReadBound } from "@/lib/dashboard/orderedRead";
 
 import { useZone } from "@/lib/dashboard/useTimeZone";
 import { useCallback, useMemo } from "react";
@@ -14,11 +15,14 @@ import { useChartRecords } from "./useChartRecords";
 export function useDashboardCharts(
 	datasets: readonly DatasetDefinition[],
 	bindings: ReadonlyMap<string, DatasetBinding>,
-	review: DashboardReview,
-	wantedDatasetIds: readonly string[]
+	review: Pick<
+		DashboardReview,
+		"lookups" | "getReviewStatus" | "resolve" | "fields" | "ready" | "revision"
+	>,
+	demand: ReadonlyMap<string, ReadBound | undefined>
 ) {
 	const { zone }                                                       = useZone();
-	const { states, reload }                                             = useChartRecords( bindings, wantedDatasetIds );
+	const { states, reload }                                             = useChartRecords( bindings, demand );
 	const { lookups, getReviewStatus, resolve, fields, ready, revision } = review;
 	// resolve reads the latest review state and keeps its identity, so the
 	// revision is what gives charts a new reader after each record edit.

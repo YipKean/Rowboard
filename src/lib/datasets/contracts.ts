@@ -14,6 +14,7 @@ export type DatasetField = {
 };
 
 export type DatasetCapabilities = {
+	newestFirstBy?: string;
 	filters: Record<string, FilterOperator[]>;
 	sorting: string[];
 	details: boolean;
@@ -253,6 +254,8 @@ export function isDatasetDefinition( value: unknown ): value is DatasetDefinitio
 	}
 	const capabilities = value.capabilities;
 	return (
+		( capabilities.newestFirstBy === undefined ||
+			value.fields.some( ( field ) => field.type === "date" && field.id === capabilities.newestFirstBy ) ) &&
 		object( capabilities.filters ) &&
 		Object.entries( capabilities.filters ).every(
 			( [ fieldId, operators ] ) =>

@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { LiveSource } from "@/lib/datasets/liveSources";
-import { loadLiveSources } from "./liveSourceStorage";
+import { loadLiveSources, type LiveCatalogue } from "./liveSourceStorage";
 
 /**
  * The live sources beside the first one, or null until they are known. Connections start from this list
  * once, so it stays the same until the page reloads. Pass `ready` once the workspace scope is confirmed.
  */
 export function useLiveSources( ready: boolean ) {
-	const [ sources, setSources ] = useState<LiveSource[] | null>( null );
+	const [ sources, setSources ] = useState<LiveCatalogue | null>( null );
 	useEffect( () => {
 		if ( !ready ) {
 			return;

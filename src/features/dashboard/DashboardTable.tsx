@@ -1,6 +1,8 @@
 "use client";
 
 import { planPeriods } from "@/lib/dashboard/periods";
+import { readBound, orderedWindow } from "@/lib/dashboard/orderedRead";
+import { MAX_IMPORT_RECORDS } from "@/lib/datasets/contracts";
 import { coverageFor } from "@/lib/dashboard/coverage";
 import { dayReader } from "@/lib/dashboard/days";
 import { useZone } from "@/lib/dashboard/useTimeZone";
@@ -89,8 +91,6 @@ function LoadedDashboardTable( {
 	const reviewValueLabel                          = useReviewValueLabel();
 	const detailsId                                 = useId();
 	const needsCredential                           = adapter.authentication === "read-token";
-	const state                                     = useDatasetTable( adapter, table );
-	const { expanded, toggleExpanded }              = state;
 	const [ activeFilterId, setActiveFilterId ]     = useState( "all" );
 	const [ reviewExpandedId, setReviewExpandedId ] = useState<string | null>( null );
 	const [ popoutId, setPopoutId ]                 = useState<string | null>( null );
@@ -175,6 +175,19 @@ function LoadedDashboardTable( {
 	const selectedPeriods               = new Map(
 		[ ...periods ].filter( ( [ condition ] ) => active?.conditions.includes( condition ) )
 	);
+	const bound                         = table.sort ? undefined : readBound( adapter, active?.conditions ?? [], zone, today );
+	const demandKey                     = JSON.stringify( [
+		active?.id,
+		active?.conditions,
+		zone,
+		selectedPeriods.size ? today : null,
+	] );
+	const state                         = useDatasetTable( adapter, table, bound, demandKey );
+	const { expanded, toggleExpanded }  = state;
+	const extent                        = state.extent;
+	const order                         = orderedWindow( dataset, bound )( state.records );
+	const covered                       = order === "boundary" && !extent.sourcePartial;
+	const capped                        = bound && state.cursor && state.records.length >= MAX_IMPORT_RECORDS;
 	function valueFor( record: DatasetRecord, fieldId: string ) {
 		if ( !review ) {
 			return undefined;
@@ -191,7 +204,11 @@ function LoadedDashboardTable( {
 		);
 	}
 	const coverage                      = coverageFor(
-		state.extent,
+		{
+			...extent,
+			sourcePartial: extent.sourcePartial || order === "invalid" || !!state.error,
+			stop: covered ? "boundary" : capped ? "cap" : extent.stop,
+		},
 		state.records,
 		selectedPeriods,
 		{ fields: descriptors, defaultField: dataset.fields.find( ( field ) => field.type === "date" )?.id },
@@ -216,11 +233,17 @@ function LoadedDashboardTable( {
 	};
 	const filterTabs: ReviewFilterTab[] = review
 		? [
-				{ id: "all", label: t( "all" ), count: state.records.length },
+				{
+					id: "all",
+					label: t( "all" ),
+					count: state.records.length,
+					incomplete: !!state.cursor || coverage.incomplete,
+				},
 				...validFilters.filters.map( ( { filter } ) => ( {
 					id: filter.id,
 					label: filter.label,
 					count: rowsForFilter( filter.id ).length,
+					incomplete: coverage.incomplete || ( !!state.cursor && filter.id !== active?.id ),
 				} ) ),
 			]
 		: [];
@@ -245,7 +268,7 @@ function LoadedDashboardTable( {
 		resetKey: pagingKey,
 		loading: state.loading,
 		hasOlder: !!state.cursor && dataset.capabilities.pagination,
-		setViewingLaterPage: state.setViewingLaterPage,
+		setTablePage: state.setTablePage,
 		loadOlder: () => state.loadOlder(),
 		resetManualRefresh: () => setManualRefresh( "idle" ),
 	} );

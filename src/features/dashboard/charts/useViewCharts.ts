@@ -7,6 +7,8 @@ import type { DatasetBinding, DatasetDefinition } from "@/lib/datasets/contracts
 import type { DashboardReview } from "../useDashboardReview";
 import { chartItems, withAddedItem, withUpdatedChart } from "../model/viewItems";
 import { newId } from "@/lib/newId";
+import { useZone } from "@/lib/dashboard/useTimeZone";
+import { chartDemand } from "./chartDemand";
 import { useDashboardCharts } from "./useDashboardCharts";
 
 type Editor = { chartId: string | null; opener: HTMLElement };
@@ -24,11 +26,14 @@ export function useViewCharts(
 	const [ editor, setEditor ]                   = useState<Editor | null>( null );
 	const [ editorDatasetId, setEditorDatasetId ] = useState( "" );
 	const charts                                  = chartItems( view );
-	// useChartRecords keys on the sorted ids, so a fresh array each render is fine.
-	const wanted                                  = [
-		...charts.map( ( chart ) => chart.config.datasetId ),
-		...( editor && editorDatasetId ? [ editorDatasetId ] : [] ),
-	];
+	const { zone, today }                         = useZone();
+	const wanted                                  = chartDemand(
+		bindings,
+		charts.map( ( chart ) => chart.config ),
+		editor ? editorDatasetId : "",
+		zone,
+		today
+	);
 	const { chartDatasets, source, reload }       = useDashboardCharts( datasets, bindings, review, wanted );
 	// A chart removed from under its open editor closes the editor.
 	const editing                                 = editor?.chartId

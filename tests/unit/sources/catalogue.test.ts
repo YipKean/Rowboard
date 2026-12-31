@@ -53,6 +53,14 @@ test( "listed sources follow the built-in ones, with their own names and dataset
 	);
 } );
 
+test( "only sources with server-declared Received order can stop at date boundaries", () => {
+	const adapters = dashboardAdapters( [ { id: "shop", label: "Shop phone" } ], undefined, [ "shop" ] );
+	assert.deepEqual(
+		adapters.map( ( { dataset } ) => dataset.capabilities.newestFirstBy ),
+		[ undefined, undefined, "receivedAt" ]
+	);
+} );
+
 const definition = {
 	label: "Sample records",
 	recordId: "id",

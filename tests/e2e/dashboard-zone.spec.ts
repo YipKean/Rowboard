@@ -29,6 +29,25 @@ async function addReceipts( page: Page ) {
 	return page.getByRole( "region", { name: "Receipts", exact: true } );
 }
 
+test( "date imports show a field error for impossible timestamp dates", async ( { page } ) => {
+	await page.goto( "/" );
+	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	const importer = page.getByRole( "dialog" );
+	await importer
+		.getByLabel( "Choose JSON or SQLite file" )
+		.setInputFiles( {
+			name: "Invalid dates.json",
+			mimeType: "application/json",
+			buffer: Buffer.from( JSON.stringify( [ { seen: "2026-02-30T01:00:00Z" } ] ) ),
+		} );
+	await choose( page, importer, "Type for seen", "Date" );
+	await importer.getByRole( "button", { name: "Import and add table", exact: true } ).click();
+	await expect( importer.getByRole( "alert" ) ).toHaveText(
+		"The value in seen does not match the selected type."
+	);
+	await expect( page.getByRole( "region", { name: "Invalid dates", exact: true } ) ).toHaveCount( 0 );
+} );
+
 test( "an open chart and table follow the workspace zone", async ( { page } ) => {
 	const table  = await addReceipts( page );
 	const dialog = page.getByRole( "dialog" );
@@ -140,7 +159,10 @@ test( "relative table and chart roll over together without editing the view", as
 	await expect( tab ).toHaveText( /Recent\s*0$/ );
 } );
 
-test( "last month distinguishes a partial page from a complete zero", async ( { page } ) => {
+async function previousMonth( page: Page ) {
+	await page.route( "**/api/sources", ( route ) =>
+		route.fulfill( { json: { sources: [], receivedOrder: [ "configured-notification-receiver" ] } } )
+	);
 	await page.request.post( "http://127.0.0.1:3100/__test/reset" );
 	await page.clock.install( { time: new Date( "2026-09-29T00:00:00Z" ) } );
 	await page.goto( "/" );
@@ -153,17 +175,145 @@ test( "last month distinguishes a partial page from a complete zero", async ( { 
 	const dialog = page.getByRole( "dialog" );
 	await dialog.getByRole( "button", { name: "Add pre-filter" } ).click();
 	await dialog.getByLabel( "Filter name", { exact: true } ).fill( "Previous month" );
-	await choose( page, dialog, "Condition 1 field", "Received" );
-	await choose( page, dialog, "Condition 1 operator", "Last month" );
+	await choose( page, dialog, "Condition 1 field", "Posted on phone" );
+	await choose( page, dialog, "Condition 1 operator", "This month" );
+	await dialog.getByRole( "button", { name: "Add condition", exact: true } ).click();
+	await choose( page, dialog, "Condition 2 field", "Received" );
+	await choose( page, dialog, "Condition 2 operator", "Last month" );
 	await expect( dialog.getByRole( "spinbutton", { name: /Days/ } ) ).toHaveCount( 0 );
 	await dialog.getByRole( "button", { name: "Save pre-filter" } ).click();
 	await dialog.getByRole( "button", { name: "Done", exact: true } ).click();
 	await dialogsClosed( page );
 	const tab    = table.getByRole( "button", { name: /^Previous month/ } );
 	await expect( tab ).toHaveText( /0\+$/ );
-	await tab.click();
-	await expect( table.getByText( /Period not reached/ ) ).toBeVisible();
-	await table.getByRole( "button", { name: /Load older/ } ).click();
+	return { table, tab };
+}
+test( "last month automatically distinguishes a partial page from a complete zero", async ( { page } ) => {
+	const { table, tab } = await previousMonth( page );
+	await tab.focus();
+	await page.keyboard.press( "Enter" );
+	await expect( tab ).toBeFocused();
 	await expect( tab ).toHaveText( /0$/ );
+	await expect( tab ).toBeFocused();
+	await expect( table.getByRole( "button", { name: /^All\s*53/ } ) ).toBeVisible();
 	await expect( table.getByText( /Period not reached/ ) ).toHaveCount( 0 );
+} );
+
+for ( const moveFocus of [ false, true ] ) {
+	test(
+		moveFocus
+			? "period fill keeps focus on another control"
+			: "period fill restores focus when Load older disappears",
+		async ( { page } ) => {
+			await page.setViewportSize( { width: moveFocus ? 1280 : 390, height: 850 } );
+			await page.emulateMedia( { reducedMotion: "reduce" } );
+			const { table, tab } = await previousMonth( page );
+			let release          = () => {};
+			const held           = new Promise<void>( ( resolve ) => {
+				release = resolve;
+			} );
+			const started        = page.waitForRequest( ( request ) => request.url().includes( "before=" ) );
+			await page.route( "**/api/notifications?**", async ( route ) => {
+				await held;
+				await route.continue();
+			} );
+			await tab.press( "Enter" );
+			await started;
+			const older          = table.getByRole( "button", { name: "Load older", exact: true } );
+			const edit           = table.getByRole( "button", { name: "Edit table", exact: true } );
+			await older.focus();
+			await expect( older ).toBeFocused();
+			if ( moveFocus ) {
+				await edit.focus();
+			}
+			release();
+			await expect( older ).toHaveCount( 0 );
+			await expect(
+				moveFocus ? edit : table.getByRole( "button", { name: "Refresh table", exact: true } )
+			).toBeFocused();
+			await expect( tab ).toHaveText( /0$/ );
+		}
+	);
+}
+
+test( "a full month stops at 1,000 with focus and Load older available", async ( { page } ) => {
+	await page.emulateMedia( { reducedMotion: "reduce" } );
+	let continuations    = 0;
+	let headCalls        = 0;
+	let arrivals         = 0;
+	await page.route( "**/api/notifications?**", async ( route ) => {
+		const params = new URL( route.request().url() ).searchParams;
+		const cursor = params.get( "before" );
+		const start  = cursor === null ? -arrivals : Number( cursor );
+		if ( cursor === null ) {
+			headCalls++;
+		} else {
+			continuations++;
+		}
+		const limit  = Number( params.get( "limit" ) );
+		const items  = Array.from( { length: limit }, ( _, i ) => ( {
+			receiptId: "id-" + ( start + i ),
+			receivedAt: "2026-09-27T02:00:00Z",
+			postedAt: Date.parse( "2026-09-27T02:00:00Z" ),
+			title: "Synthetic",
+		} ) );
+		await route.fulfill( { json: { items, nextCursor: start >= 1000 ? null : String( start + limit ) } } );
+	} );
+	const { table, tab } = await previousMonth( page );
+	await tab.press( "Enter" );
+	await expect(
+		table.locator( "p" ).filter( { hasText: /back to 27 Sept? .*Period not reached.*Choose Load older/ } )
+	).toBeVisible( { timeout: 15000 } );
+	await expect( tab ).toBeFocused();
+	await expect( tab ).toHaveText( /0\+$/ );
+	expect( continuations ).toBe( 19 );
+	for ( const width of [ 1280, 390, 320 ] ) {
+		await page.setViewportSize( { width, height: 850 } );
+		expect( await page.evaluate( () => document.documentElement.scrollWidth <= innerWidth ) ).toBeTruthy();
+	}
+	const all            = table.getByRole( "button", { name: /^All/ } ).first();
+	const refresh        = table.getByRole( "button", { name: "Refresh table", exact: true } );
+	const paused         = table.getByText( /Refresh paused to keep loaded history/ );
+	arrivals             = 1;
+	await refresh.click();
+	await expect( paused ).toBeVisible();
+	await expect( all ).toHaveText( /1,000\+$/ );
+	expect( [ headCalls, continuations ] ).toEqual( [ 2, 19 ] );
+
+	const olderCursor = page.waitForRequest(
+		( request ) => new URL( request.url() ).searchParams.get( "before" ) === "1000"
+	);
+	await table.getByRole( "button", { name: "Load older", exact: true } ).click();
+	await olderCursor;
+	await expect( all ).toHaveText( /1,050\+$/ );
+	arrivals          = 0;
+	await refresh.click();
+	await expect( tab ).toHaveText( /0$/ );
+	await expect( all ).toHaveText( /1,050$/ );
+
+	arrivals = 2;
+	await page.clock.fastForward( "00:00:30" );
+	await expect( paused ).toBeVisible();
+	await expect( all ).toHaveText( /1,050\+$/ );
+	await page.clock.fastForward( "00:01:00" );
+	expect( [ headCalls, continuations ] ).toEqual( [ 4, 20 ] );
+} );
+test( "switching back to All ignores a delayed period continuation", async ( { page } ) => {
+	const { table, tab } = await previousMonth( page );
+	let release          = () => {};
+	const held           = new Promise<void>( ( resolve ) => {
+		release = resolve;
+	} );
+	const started        = page.waitForRequest( ( request ) => request.url().includes( "before=" ) );
+	await page.route( "**/api/notifications?**", async ( route ) => {
+		await held;
+		await route.continue();
+	} );
+	await tab.click();
+	const request        = await started;
+	await table.getByRole( "button", { name: /^All/ } ).first().click();
+	release();
+	await request.response();
+	await expect( table.getByText( /50 loaded, back to 27 Sep/ ) ).toBeVisible();
+	await expect( tab ).toHaveText( /0\+$/ );
 } );

@@ -264,6 +264,26 @@ test( "auto-refresh waits on later pages, even mid-read, and resumes on page 1",
 	await expect( live.getByRole( "alert" ) ).toHaveCount( 0 );
 } );
 
+test( "going from page 2 to 3 cancels a pending head refresh", async ( { page } ) => {
+	const live      = await openLiveTable( page );
+	await setPageSize( live, "20" );
+	await pageButton( live, 3 ).click();
+	const pageThree = await idsOf( rowsIn( live ) );
+	await pageButton( live, 2 ).click();
+	await page.request.post( "http://127.0.0.1:3100/__test/add", {
+		data: { title: "Arrival while reading", receivedAt: "2026-09-29T00:00:01Z" },
+	} );
+	const hold      = await holdRead( page, () => true );
+	await live.getByRole( "button", { name: "Refresh table", exact: true } ).click();
+	await hold.started;
+	await pageButton( live, 3 ).click();
+	hold.release();
+	await hold.settled;
+	await expect( statusIn( live ) ).toHaveText( /^Showing 41–50 of 50 records/ );
+	expect( await idsOf( rowsIn( live ) ) ).toEqual( pageThree );
+	await expect( currentIn( live ) ).toHaveAccessibleName( "Page 3" );
+} );
+
 test( "choosing a page or changing what is paged while Load older reads cancels its jump", async ( {
 	page,
 } ) => {

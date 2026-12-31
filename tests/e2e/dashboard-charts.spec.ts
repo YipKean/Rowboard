@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { build } from "esbuild";
 import { MIN_TARGET } from "../support/targetSize";
 
 const VIEW_KEY = "general-data-dashboard.view-config.v1";
@@ -34,6 +35,41 @@ async function addStatusChart( page: Page ) {
 	await dialog.getByRole( "button", { name: "Add to view", exact: true } ).click();
 	await expect( dialog ).toHaveCount( 0 );
 }
+
+test( "the first chart render after widening demand or reconnecting is loading", async ( { page } ) => {
+	const bundle  = await build( {
+		entryPoints: [ "tests/support/chartReadFixture.tsx" ],
+		bundle: true,
+		write: false,
+		jsx: "automatic",
+		define: { "process.env.NODE_ENV": '"production"' },
+	} );
+	await page.route( "**/__chart-fixture/index.html", ( route ) =>
+		route.fulfill( { contentType: "text/html", body: "<!doctype html><body>" } )
+	);
+	await page.route( "**/__chart-fixture/records?**", ( route ) => {
+		const params  = new URL( route.request().url() ).searchParams;
+		const head    = !params.get( "cursor" );
+		const records = head
+			? [
+					{ receiptId: "1", receivedAt: "2027-01-04T00:00:00Z" },
+					{ receiptId: "2", receivedAt: "2026-12-31T00:00:00Z" },
+				]
+			: [ { receiptId: "3", receivedAt: "2026-12-30T00:00:00Z" } ];
+		return route.fulfill( { json: { records, nextCursor: head ? "more" : null } } );
+	} );
+	await page.goto( "/__chart-fixture/index.html" );
+	await page.addScriptTag( { content: bundle.outputFiles[ 0 ].text } );
+	const log     = page.getByTestId( "chart-commits" );
+	await expect( log ).toContainText( "narrow:ready:boundary:2" );
+	await page.getByRole( "button", { name: "Widen demand" } ).click();
+	await expect( log ).toContainText( "wide:ready:end:3" );
+	await page.getByRole( "button", { name: "Reconnect" } ).click();
+	await expect( log ).toContainText( "reconnected:ready:end:3" );
+	const commits = ( await log.textContent() )?.split( "\n" ) ?? [];
+	expect( commits.find( ( commit ) => commit.startsWith( "wide:" ) ) ).toBe( "wide:loading" );
+	expect( commits.find( ( commit ) => commit.startsWith( "reconnected:" ) ) ).toBe( "reconnected:loading" );
+} );
 
 test( "a chart is added, saved with the view, drilled into and reordered past a table", async ( { page } ) => {
 	test.setTimeout( 120_000 );
