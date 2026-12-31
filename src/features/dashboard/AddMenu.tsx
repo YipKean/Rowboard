@@ -3,6 +3,7 @@
 import { useState, type RefObject } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Button } from "@/components/ui/button/Button";
+import TouchMenuButton from "@/components/dropdown/TouchMenuButton";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
 import menuStyles from "@/components/dropdown/dropdown.module.css";
 import styles from "./dashboard.module.css";
@@ -40,10 +41,16 @@ export default function AddMenu( { label, disabled, choices, triggerRef }: Props
 	return (
 		<Menu.Root open={ open } onOpenChange={ setOpen } modal={ false }>
 			<Menu.Trigger asChild>
-				<Button ref={ triggerRef } className={ styles.addButton } disabled={ disabled }>
+				<TouchMenuButton
+					as       ={ Button }
+					ref      ={ triggerRef }
+					className={ styles.addButton }
+					disabled ={ disabled }
+					onTap    ={ () => setOpen( ( current ) => !current ) }
+				>
 					<ActionIcon action="add" />
 					{ label }
-				</Button>
+				</TouchMenuButton>
 			</Menu.Trigger>
 			<Menu.Portal>
 				<Menu.Content

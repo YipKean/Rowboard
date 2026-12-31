@@ -97,8 +97,12 @@ test( "a parsed number field uses the first number, keeps a picked one, and feed
 
 		// The chart sums the picked number, then follows the record back to automatic.
 		await addPaidChart( page );
-		const bank = page.locator( "[data-chart-id]" ).locator( '[data-chart-key="value:Parse bank"]' );
+		const bank    = page.locator( "[data-chart-id]" ).locator( '[data-chart-key="value:Parse bank"]' );
 		await expect( bank ).toHaveAttribute( "data-chart-value", "1242.25" );
+		await bank.click();
+		const readout = page.locator( "[data-chart-bar-readout]" );
+		await expect( readout.locator( "span" ) ).toHaveText( "Parse bank" );
+		await expect( readout.locator( "strong" ) ).toHaveText( "1,242.25" );
 		await row( "Two amounts" )
 			.getByRole( "button", { name: /^Reset Paid for / } )
 			.click();

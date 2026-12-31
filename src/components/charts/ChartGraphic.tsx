@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import ChartBars from "./ChartBars";
 import ChartPoints from "./ChartPoints";
 import { compactTickLabels } from "@/lib/charts/chartTicks";
@@ -36,6 +36,7 @@ type Props = {
 	// interactive one.
 	label: string;
 	size: "compact" | "tall";
+	inspectBars?: boolean;
 	selectedKey?: string | null;
 	// Giving a handler makes every bar or point a keyboard-reachable button.
 	onSelect?: ( key: string ) => void;
@@ -47,17 +48,45 @@ export default function ChartGraphic( {
 	result,
 	label,
 	size,
+	inspectBars = false,
 	selectedKey = null,
 	onSelect,
 }: Props ) {
-	const t             = useTranslations( "charts" );
-	const labels        = useChartLabels( [ dataset ] );
-	const ref           = useRef<HTMLDivElement>( null );
-	const width         = useContainerWidth( ref ) || FALLBACK_WIDTH;
-	const plotHeight    = size === "tall" ? 340 : 220;
-	const fields        = dataset.fields;
-	let body: ReactNode = null;
-	let note: ReactNode = null;
+	const t                                 = useTranslations( "charts" );
+	const labels                            = useChartLabels( [ dataset ] );
+	const ref                               = useRef<HTMLDivElement>( null );
+	const width                             = useContainerWidth( ref ) || FALLBACK_WIDTH;
+	const plotHeight                        = size === "tall" ? 340 : 220;
+	const fields                            = dataset.fields;
+	let body: ReactNode                     = null;
+	let note: ReactNode                     = null;
+	let barReadout: ReactNode               = null;
+	const [ inspectedKey, setInspectedKey ] = useState<string | null>( null );
+
+	useEffect( () => {
+		if ( inspectedKey === null ) {
+			return;
+		}
+		function dismissOutsideSlot( event: PointerEvent ) {
+			const slot = event.target instanceof Element ? event.target.closest( "[data-chart-key]" ) : null;
+			if ( !ref.current?.contains( slot ) ) {
+				setInspectedKey( null );
+			}
+		}
+		document.addEventListener( "pointerdown", dismissOutsideSlot );
+		return () => document.removeEventListener( "pointerdown", dismissOutsideSlot );
+	}, [ inspectedKey ] );
+
+	function inspectBar( key: string ) {
+		setInspectedKey( ( current ) => ( current === key ? null : key ) );
+	}
+
+	function dismissOnEscape( event: KeyboardEvent<HTMLDivElement> ) {
+		if ( event.key === "Escape" && inspectedKey !== null ) {
+			event.stopPropagation();
+			setInspectedKey( null );
+		}
+	}
 
 	if ( result.status === "too-many-groups" ) {
 		body = (
@@ -68,6 +97,21 @@ export default function ChartGraphic( {
 	} else if ( result.mode === "summary" && config.mode === "summary" ) {
 		const measureTitle  = labels.measureTitle( config );
 		const formatMeasure = labels.measureFormatter( config, result.groups );
+		const activeKey     = onSelect ? selectedKey : inspectedKey;
+		const activateBar   = onSelect ?? ( inspectBars ? inspectBar : undefined );
+		const inspected     = result.groups.find( ( group ) => group.key === activeKey );
+		if ( activateBar && result.groups.length ) {
+			barReadout = (
+				<div className={ styles.barReadout } data-chart-bar-readout role="status">
+					{ inspected && (
+						<>
+							<span>{ inspected.label }</span>
+							<strong>{ formatMeasure( inspected.value ) }</strong>
+						</>
+					) }
+				</div>
+			);
+		}
 		const groupType     = fields.find( ( field ) => field.id === config.group.fieldId )?.type ?? "text";
 		body                =
 			result.groups.length === 0 ? (
@@ -96,8 +140,8 @@ export default function ChartGraphic( {
 							count: group.count,
 						} )
 					}
-					selectedKey ={ selectedKey }
-					onSelect    ={ onSelect }
+					selectedKey ={ activeKey }
+					onSelect    ={ activateBar }
 				/>
 			);
 	} else if ( result.mode === "individual" && config.mode === "individual" ) {
@@ -137,8 +181,13 @@ export default function ChartGraphic( {
 
 	return (
 		<div className={ styles.graphic } data-chart-graphic>
-			<div ref={ ref } className={ styles.chartFrame }>
+			<div
+				ref      ={ ref }
+				className={ styles.chartFrame }
+				onKeyDown={ inspectBars ? dismissOnEscape : undefined }
+			>
 				{ body }
+				{ barReadout }
 			</div>
 			{ note }
 		</div>

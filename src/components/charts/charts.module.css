@@ -18,7 +18,30 @@
 	min-width: 0;
 }
 .chartFrame {
+	position: relative;
 	min-width: 0;
+}
+.barReadout {
+	position: absolute;
+	inset-block-start: 4px;
+	inset-inline-end: 4px;
+	max-inline-size: min(18rem, calc(100% - 8px));
+	pointer-events: none;
+}
+.barReadout:not(:empty) {
+	display: grid;
+	gap: 2px;
+	padding: 6px 10px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: #fff;
+	box-shadow: 0 2px 8px #2115401f;
+	color: var(--ink);
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}
+.barReadout strong {
+	font-variant-numeric: tabular-nums;
 }
 .chartScroll {
 	min-width: 0;

@@ -26,12 +26,15 @@ function chartPanel( page: Page ) {
 		.filter( { has: page.getByRole( "heading", { name: TITLE, exact: true } ) } );
 }
 
-async function addStatusChart( page: Page ) {
+async function addStatusChart( page: Page, groupAxis: "x" | "y" = "x" ) {
 	await addFromMenu( page, "Chart" );
 	const dialog = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 	await choose( page, dialog, "Dataset", "Field notes (demo)" );
 	await choose( page, dialog, "X axis", "Status" );
 	await choose( page, dialog, "Y axis", "Count records" );
+	if ( groupAxis === "y" ) {
+		await dialog.getByRole( "button", { name: "Swap axes", exact: true } ).click();
+	}
 	await expect( dialog.locator( "[data-chart-key]" ).first() ).toBeVisible();
 	await dialog.getByRole( "button", { name: "Add to view", exact: true } ).click();
 	await expect( dialog ).toHaveCount( 0 );
@@ -110,6 +113,7 @@ test( "a chart is added, saved with the view, drilled into and reordered past a 
 	await bar.focus();
 	await page.keyboard.press( "Enter" );
 	await expect( expanded.locator( "[data-chart-records]" ) ).toBeVisible();
+	await expect( expanded.locator( "[data-chart-bar-readout] strong" ) ).toHaveText( /[237]/ );
 	await expect( expanded.locator( "[data-chart-records] tbody tr" ).first() ).toBeVisible();
 	await page.keyboard.press( "Escape" );
 	await expect( expanded ).toHaveCount( 0 );
@@ -195,4 +199,58 @@ test( "chart controls stay inside a 375px screen", async ( { page } ) => {
 		expect( box!.width ).toBeGreaterThanOrEqual( MIN_TARGET );
 		expect( box!.height ).toBeGreaterThanOrEqual( MIN_TARGET );
 	}
+} );
+
+test( "dashboard bars show their value by click or keyboard and dismiss without reflow", async ( { page } ) => {
+	await page.setViewportSize( { width: 1280, height: 900 } );
+	await page.goto( "/" );
+	await addStatusChart( page );
+	const panel   = chartPanel( page );
+	const ready   = panel.getByRole( "button", { name: /^Ready:/ } );
+	const blocked = panel.getByRole( "button", { name: /^Blocked:/ } );
+	const readout = panel.locator( "[data-chart-bar-readout]" );
+	await expect( ready.locator( "title" ) ).toContainText( "Ready:" );
+	const height  = await panel.evaluate( ( node ) => node.getBoundingClientRect().height );
+	await ready.click();
+	await expect( ready ).toHaveAttribute( "aria-pressed", "true" );
+	await expect( readout.locator( "span" ) ).toHaveText( "Ready" );
+	await expect( readout.locator( "strong" ) ).toHaveText( "7" );
+	await expect( readout.locator( "strong" ) ).toBeVisible();
+	expect( await panel.evaluate( ( node ) => node.getBoundingClientRect().height ) ).toBe( height );
+	await blocked.press( "Space" );
+	await expect( blocked ).toHaveAttribute( "aria-pressed", "true" );
+	await expect( ready ).toHaveAttribute( "aria-pressed", "false" );
+	await expect( readout.locator( "strong" ) ).toHaveText( "2" );
+	await expect( readout.locator( "span" ) ).toHaveText( "Blocked" );
+	await blocked.press( "Escape" );
+	await expect( blocked ).toBeFocused();
+	await expect( readout ).toBeEmpty();
+	await ready.click();
+	await expect( readout ).toContainText( "Ready" );
+	await panel.getByRole( "heading", { name: TITLE, exact: true } ).click();
+	await expect( readout ).toBeEmpty();
+} );
+
+test.describe( "touch chart values", () => {
+	test.use( { hasTouch: true, isMobile: true, viewport: { width: 375, height: 800 } } );
+
+	test( "tapping a horizontal bar shows a value within the viewport and tapping again dismisses it", async ( {
+		page,
+	} ) => {
+		await page.goto( "/" );
+		await addStatusChart( page, "y" );
+		const panel   = chartPanel( page );
+		const review  = panel.getByRole( "button", { name: /^Review:/ } );
+		const readout = panel.locator( "[data-chart-bar-readout]" );
+		await review.tap();
+		await expect( readout.locator( "span" ) ).toHaveText( "Review" );
+		await expect( readout.locator( "strong" ) ).toHaveText( "3" );
+		await expect( readout.locator( "strong" ) ).toBeVisible();
+		const box     = await readout.boundingBox();
+		expect( box ).not.toBeNull();
+		expect( box!.x ).toBeGreaterThanOrEqual( 0 );
+		expect( box!.x + box!.width ).toBeLessThanOrEqual( 375 );
+		await review.tap();
+		await expect( readout ).toBeEmpty();
+	} );
 } );

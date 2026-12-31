@@ -130,6 +130,7 @@ export default function DashboardChart( {
 						config ={ checked.config }
 						result ={ calculated.result }
 						size   ="compact"
+						inspectBars
 						label  ={ labels.summaryOf( chart.title, checked.config, calculated.result ) }
 					/>
 				</div>

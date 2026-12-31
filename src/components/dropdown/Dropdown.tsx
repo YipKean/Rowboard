@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useId, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import * as Menu from "@radix-ui/react-dropdown-menu";
+import TouchMenuButton from "./TouchMenuButton";
 import styles from "./dropdown.module.css";
 
 type Props = {
@@ -79,29 +80,32 @@ export default function Dropdown( {
 				</span>
 			) }
 			<Menu.Root open={ open } onOpenChange={ changeOpen }>
-				<Menu.Trigger
-					ref             ={ triggerRef }
-					className       ={ styles.trigger }
-					aria-label      ={ showLabel ? t( "triggerWithValue", { label, value: displayValue } ) : label }
-					aria-describedby={ showLabel ? undefined : valueId }
-					aria-haspopup   ={ searchable ? "dialog" : "menu" }
-					title           ={ displayValue }
-					disabled        ={ disabled }
-					data-modal-focus={ focusOnDialogOpen || undefined }
-				>
-					<span className={ styles.triggerValue } id={ valueId }>
-						{ displayValue }
-					</span>
-					<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-						<path
-							d             ="m4 6 4 4 4-4"
-							fill          ="none"
-							stroke        ="currentColor"
-							strokeWidth   ="1.7"
-							strokeLinecap ="round"
-							strokeLinejoin="round"
-						/>
-					</svg>
+				<Menu.Trigger asChild>
+					<TouchMenuButton
+						onTap           ={ () => changeOpen( !open ) }
+						ref             ={ triggerRef }
+						className       ={ styles.trigger }
+						aria-label      ={ showLabel ? t( "triggerWithValue", { label, value: displayValue } ) : label }
+						aria-describedby={ showLabel ? undefined : valueId }
+						aria-haspopup   ={ searchable ? "dialog" : "menu" }
+						title           ={ displayValue }
+						disabled        ={ disabled }
+						data-modal-focus={ focusOnDialogOpen || undefined }
+					>
+						<span className={ styles.triggerValue } id={ valueId }>
+							{ displayValue }
+						</span>
+						<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+							<path
+								d             ="m4 6 4 4 4-4"
+								fill          ="none"
+								stroke        ="currentColor"
+								strokeWidth   ="1.7"
+								strokeLinecap ="round"
+								strokeLinejoin="round"
+							/>
+						</svg>
+					</TouchMenuButton>
 				</Menu.Trigger>
 				<Menu.Portal container={ target }>
 					<Menu.Content
