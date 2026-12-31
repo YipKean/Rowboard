@@ -1,5 +1,6 @@
 import type { ReadExtent } from "@/lib/dashboard/coverage";
 import type { PreFilterCondition, PreFilterField } from "@/lib/dashboard/preFilters";
+import type { DatasetMoney } from "@/lib/datasets/contracts";
 
 // Types shared by the calculation, the validation and the chart components.
 // Nothing here knows which datasets exist: a consumer builds ChartDataset
@@ -21,6 +22,8 @@ export type ChartDataset    = {
 	// Fields a chart can filter on. They need not match `fields`: a consumer
 	// can filter on more than it plots.
 	filterFields: readonly PreFilterField[];
+	money?: DatasetMoney;
+	newestFirstBy?: string;
 };
 // Wide enough for the shared pre-filter matcher: booleans and multi-valued
 // fields filter, but only strings and numbers ever plot.
@@ -34,6 +37,7 @@ export type ChartRecordsState  =
 			records: readonly ChartRecord[];
 			// More records exist than were loaded.
 			partial?: boolean;
+			stale?: boolean;
 			extent?: ReadExtent;
 			// The records were saved on this device earlier, the newest at this time.
 			savedAt?: string;

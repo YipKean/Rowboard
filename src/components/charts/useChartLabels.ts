@@ -20,7 +20,7 @@ function prefixed( value: number, prefix: string ) {
 
 // Rounding hides float noise such as 57.99999999999999; the minus-zero guard
 // keeps -0.001 from printing as "-0".
-function rounded( value: number ) {
+export function roundChartValue( value: number ) {
 	return Math.round( value * 100 ) / 100 || 0;
 }
 
@@ -29,7 +29,7 @@ export function useChartLabels( datasets: readonly ChartDataset[] ) {
 	const fieldOf = ( datasetId: string, fieldId: string ): ChartField | undefined =>
 		datasets.find( ( dataset ) => dataset.id === datasetId )?.fields.find( ( field ) => field.id === fieldId );
 	const format  = useFormatter();
-	const number  = ( value: number ) => format.number( rounded( value ), { maximumFractionDigits: 2 } );
+	const number  = ( value: number ) => format.number( roundChartValue( value ), { maximumFractionDigits: 2 } );
 
 	const fieldLabel = ( datasetId: string, fieldId: string ) => fieldOf( datasetId, fieldId )?.label ?? fieldId;
 
@@ -78,9 +78,11 @@ export function useChartLabels( datasets: readonly ChartDataset[] ) {
 	// other measures show whole numbers when every value is whole and two
 	// decimals otherwise, never a mix such as 31.2 beside 31.44.
 	const measureFormatter = ( config: SummaryChartConfig, groups: readonly { value: number | null }[] ) => {
-		const whole  = groups.every( ( group ) => group.value === null || Number.isInteger( rounded( group.value ) ) );
+		const whole  = groups.every(
+			( group ) => group.value === null || Number.isInteger( roundChartValue( group.value ) )
+		);
 		const fixed  = ( value: number ) =>
-			format.number( rounded( value ), { minimumFractionDigits: 2, maximumFractionDigits: 2 } );
+			format.number( roundChartValue( value ), { minimumFractionDigits: 2, maximumFractionDigits: 2 } );
 		const prefix =
 			config.measure.calc === "count"
 				? undefined

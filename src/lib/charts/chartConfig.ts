@@ -96,7 +96,7 @@ function checkGrouping( value: unknown, fields: readonly ChartField[] | undefine
 	return interval.ok ? ok( { fieldId: value.fieldId, interval: interval.value } ) : interval;
 }
 
-function checkMeasure( value: unknown, fields: readonly ChartField[] | undefined ): Checked<ChartMeasure> {
+export function checkMeasure( value: unknown, fields?: readonly ChartField[] ): Checked<ChartMeasure> {
 	if ( !isObject( value ) ) {
 		return fail( "measureRequired" );
 	}
@@ -131,7 +131,7 @@ function checkAxisField(
 	return !fields || findField( fields, value ) ? ok( value ) : fail( unavailable );
 }
 
-function checkFilters(
+export function checkFilters(
 	value: unknown,
 	filterFields: readonly PreFilterField[] | undefined
 ): Checked<PreFilterCondition[]> {

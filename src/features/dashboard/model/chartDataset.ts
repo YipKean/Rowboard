@@ -45,6 +45,8 @@ export function chartDatasetFor(
 		id: dataset.id,
 		label: dataset.label,
 		fields: axes,
+		...( dataset.money && { money: dataset.money } ),
+		newestFirstBy: dataset.capabilities.newestFirstBy,
 		filterFields: filterFieldsFor( source, reviewFields, review, true ),
 	};
 }

@@ -7,6 +7,11 @@ export const notificationSchema = {
 	label: "Notifications (live)",
 	description: "Authenticated notification receipts from the configured source.",
 	recordId: "receiptId",
+	money: {
+		amountFieldIds: [ "processedAmount", "amount" ],
+		direction: { fieldId: "direction", out: "debit", in: "credit" },
+		currencyFieldId: "currency",
+	},
 	fields: [
 		{ id: "receivedAt", label: "Received", type: "date" as const, format: "datetime" as const },
 		{ id: "appName", label: "App", type: "text" as const },

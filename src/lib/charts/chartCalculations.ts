@@ -175,20 +175,15 @@ function groupRecords(
 	];
 }
 
-function measureGroup( draft: GroupDraft, measure: ChartMeasure ): SummaryGroup {
-	const recordIds          = draft.records.map( ( record ) => record.id );
-	const base               = {
-		key: draft.key,
-		label: draft.label,
-		lower: draft.lower,
-		upper: draft.upper,
-		recordIds,
-		count: recordIds.length,
-	};
+export function measureRecords(
+	records: readonly ChartRecord[],
+	measure: ChartMeasure
+): { count: number; usableCount: number; value: number | null } {
+	const count              = records.length;
 	if ( measure.calc === "count" ) {
-		return { ...base, usableCount: base.count, value: base.count };
+		return { count, usableCount: count, value: count };
 	}
-	const usable             = draft.records
+	const usable             = records
 		.map( ( record ) => record.values[ measure.fieldId ] )
 		.filter( ( value ): value is number => typeof value === "number" && Number.isFinite( value ) );
 	const total              = usable.reduce( ( sum, value ) => sum + value, 0 );
@@ -197,11 +192,23 @@ function measureGroup( draft: GroupDraft, measure: ChartMeasure ): SummaryGroup 
 		value = usable.length > 0 ? total / usable.length : null;
 	} else if ( usable.length > 0 ) {
 		value = total;
-	} else if ( base.count === 0 ) {
+	} else if ( count === 0 ) {
 		// Only an empty interval reads as zero; a populated group is a gap.
 		value = 0;
 	}
-	return { ...base, usableCount: usable.length, value };
+	return { count, usableCount: usable.length, value };
+}
+
+function measureGroup( draft: GroupDraft, measure: ChartMeasure ): SummaryGroup {
+	const recordIds = draft.records.map( ( record ) => record.id );
+	return {
+		key: draft.key,
+		label: draft.label,
+		lower: draft.lower,
+		upper: draft.upper,
+		recordIds,
+		...measureRecords( draft.records, measure ),
+	};
 }
 
 function fieldType( dataset: ChartDataset, fieldId: string ): ChartFieldType {

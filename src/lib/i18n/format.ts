@@ -1,3 +1,4 @@
+import type { DecimalText } from "@/lib/decimal";
 import { locale } from "./messages";
 
 const integers = new Intl.NumberFormat( locale, { maximumFractionDigits: 0 } );
@@ -15,6 +16,20 @@ export function formatUtcDay( value: string ) {
 
 export function formatDatasetNumber( value: number, integer: boolean ) {
 	return ( integer ? integers : decimals ).format( value );
+}
+
+function _currencyFormatter( currency: string ) {
+	return new Intl.NumberFormat( "en-MY", { style: "currency", currency, signDisplay: "negative" } );
+}
+
+/** Returns the same fraction digits used to display the currency. */
+export function currencyFractionDigits( currency: string ) {
+	return _currencyFormatter( currency ).resolvedOptions().maximumFractionDigits ?? 2;
+}
+
+/** Formats a number or exact decimal text using the currency's own precision. */
+export function formatCurrency( value: number | DecimalText, currency: string ) {
+	return _currencyFormatter( currency ).format( value );
 }
 
 export function formatTimestamp( value: string | number, timeZone: string ) {

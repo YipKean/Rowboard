@@ -22,6 +22,12 @@ export type DatasetCapabilities = {
 	refresh: boolean;
 };
 
+export type DatasetMoney = {
+	amountFieldIds: string[];
+	direction: { fieldId: string; out: string; in: string };
+	currencyFieldId: string;
+};
+
 export type DatasetDefinition = {
 	id: string;
 	label: string;
@@ -29,6 +35,7 @@ export type DatasetDefinition = {
 	recordId: string;
 	fields: DatasetField[];
 	capabilities: DatasetCapabilities;
+	money?: DatasetMoney;
 };
 
 export type DatasetRecord = Record<string, unknown>;
@@ -249,8 +256,36 @@ export function isDatasetDefinition( value: unknown ): value is DatasetDefinitio
 		return false;
 	}
 	const fieldIds     = new Set( value.fields.map( ( field ) => field.id ) );
+	const fields       = value.fields as DatasetField[];
 	if ( fieldIds.size !== value.fields.length || !fieldIds.has( value.recordId ) ) {
 		return false;
+	}
+	if ( value.money !== undefined ) {
+		const money = value.money;
+		if (
+			!object( money ) ||
+			!Array.isArray( money.amountFieldIds ) ||
+			money.amountFieldIds.length === 0 ||
+			new Set( money.amountFieldIds ).size !== money.amountFieldIds.length ||
+			!money.amountFieldIds.every(
+				( fieldId ) =>
+					typeof fieldId === "string" &&
+					fields.some(
+						( field ) => field.id === fieldId && ( field.type === "number" || field.type === "text" )
+					)
+			) ||
+			!object( money.direction ) ||
+			!nonEmptyString( money.direction.fieldId ) ||
+			!nonEmptyString( money.direction.out ) ||
+			!nonEmptyString( money.direction.in ) ||
+			money.direction.out === money.direction.in ||
+			fields.find( ( field ) => field.id === ( money.direction as Record<string, unknown> ).fieldId )
+				?.type !== "text" ||
+			!nonEmptyString( money.currencyFieldId ) ||
+			fields.find( ( field ) => field.id === money.currencyFieldId )?.type !== "text"
+		) {
+			return false;
+		}
 	}
 	const capabilities = value.capabilities;
 	return (
