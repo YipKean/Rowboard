@@ -1,7 +1,8 @@
 "use client";
 import { Button } from "@/components/ui/button/Button";
 import { useTranslations } from "next-intl";
-import { useId } from "react";
+import { useId, useState } from "react";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import type { DatasetDefinition, FilterOptions } from "@/lib/datasets/contracts";
 import {
 	defaultTableField,
@@ -51,15 +52,18 @@ export default function TableSettings( {
 	duplicateTable: ( table: DashboardTableConfig ) => void;
 	removeTable: ( id: string ) => void;
 } ) {
-	const t                  = useTranslations( "dashboard.settings" );
-	const pageSizeHintId     = useId();
-	const dataset            = definitions.get( table.datasetId );
+	const t                   = useTranslations( "dashboard.settings" );
+	const pageSizeHintId      = useId();
+	// What the title box holds until it is left, which saves it.
+	const [ typed, setTyped ] = useState<string | null>( null );
+	useUnsavedEditor( !!typed?.trim() && typed.trim() !== table.title );
+	const dataset             = definitions.get( table.datasetId );
 	if ( !dataset ) {
 		return null;
 	}
-	const sourceFields       = dataset.fields.filter( ( field ) => !field.detailOnly && field.available !== false );
-	const sortableFields     = sourceFields.filter( ( field ) => dataset.capabilities.sorting.includes( field.id ) );
-	const sourceFieldOptions = ( currentId: string ) => [
+	const sourceFields        = dataset.fields.filter( ( field ) => !field.detailOnly && field.available !== false );
+	const sortableFields      = sourceFields.filter( ( field ) => dataset.capabilities.sorting.includes( field.id ) );
+	const sourceFieldOptions  = ( currentId: string ) => [
 		...sourceFields.map( ( field ) => ( {
 			value: field.id,
 			label: field.label,
@@ -87,7 +91,9 @@ export default function TableSettings( {
 						key         ={ table.title }
 						defaultValue={ table.title }
 						maxLength   ={ 80 }
+						onChange    ={ ( event ) => setTyped( event.target.value ) }
 						onBlur      ={ ( event ) => {
+							setTyped( null );
 							const title = event.currentTarget.value.trim();
 							if ( !title ) {
 								event.currentTarget.value = table.title;

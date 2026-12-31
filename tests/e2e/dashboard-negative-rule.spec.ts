@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { dialogsClosed } from "../support/dialogs";
+import { addFromMenu } from "../support/addMenu";
 
 const FIXTURE = "http://127.0.0.1:3100/__test/";
 
@@ -69,7 +70,7 @@ test( "Make negative when signs a number field by a source field and updates a c
 		await expect( addDialog ).toHaveCount( 0 );
 		await expect( net( "Paid shop" ) ).toHaveValue( "12.5" );
 
-		await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+		await addFromMenu( page, "Chart" );
 		const chartDialog = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 		await choose( page, chartDialog, "Dataset", "Notifications (live)" );
 		await choose( page, chartDialog, "X axis", "App" );

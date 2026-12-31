@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/dialog/Modal";
 import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import { newId } from "@/lib/newId";
 import { activateFormats, readMessage } from "@/lib/messageFormats/apply";
 import {
@@ -165,6 +166,9 @@ export default function MessageFormatsScreen( {
 	const screenRef                       = useRef<HTMLElement>( null );
 	const headingRef                      = useRef<HTMLHeadingElement>( null );
 	const [ draft, setDraft ]             = useState<FormatDraft | null>( null );
+	// The draft as it was opened. This screen can be hidden meanwhile, and the draft stays.
+	const [ openedDraft, setOpenedDraft ] = useState<FormatDraft | null>( null );
+	useUnsavedEditor( !!draft && JSON.stringify( draft ) !== JSON.stringify( openedDraft ) );
 	const [ addingGroup, setAddingGroup ] = useState( false );
 	const [ removal, setRemoval ]         = useState<Removal | null>( null );
 	const [ exporting, setExporting ]     = useState<{ format: MessageFormat; opener: HTMLElement } | null>( null );
@@ -195,6 +199,7 @@ export default function MessageFormatsScreen( {
 			( window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null );
 		setNotice( null );
 		setDraft( next );
+		setOpenedDraft( next );
 	}
 
 	function startFormat( groupId = lastGroup?.id ?? newId( "group" ), wording = "", opener?: HTMLElement ) {

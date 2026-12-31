@@ -1,3 +1,4 @@
+import { dayReader, defaultZone } from "@/lib/dashboard/days";
 import type { ChartDataset, ChartField, ChartFieldValue, ChartRecord } from "@/lib/charts/chartTypes";
 import type { DatasetDefinition, DatasetRecord } from "@/lib/datasets/contracts";
 import type { ReviewField } from "../review/model/reviewState";
@@ -44,6 +45,8 @@ export function chartDatasetFor(
 		id: dataset.id,
 		label: dataset.label,
 		fields: axes,
+		...( dataset.money && { money: dataset.money } ),
+		newestFirstBy: dataset.capabilities.newestFirstBy,
 		filterFields: filterFieldsFor( source, reviewFields, review, true ),
 	};
 }
@@ -59,21 +62,23 @@ function chartValue( value: unknown ): ChartFieldValue {
 }
 
 // Values come through the same function table pre-filters use, so a source
-// timestamp is its UTC day and a lookup or Review status matches the tables.
+// timestamp is its dashboard day and a lookup or Review status matches the tables.
 export function chartRecordsFor(
 	dataset: DatasetDefinition,
 	chartDataset: ChartDataset,
 	records: readonly DatasetRecord[],
 	reviewFields: ReviewField[],
-	review: ReviewReader
+	review: ReviewReader,
+	zone = defaultZone
 ): ChartRecord[] {
+	const day    = dayReader( zone );
 	const source = configurableSourceFields( dataset );
 	return records.map( ( record ) => {
 		const id                            = String( record[ dataset.recordId ] );
 		const values: ChartRecord["values"] = {};
 		for ( const field of chartDataset.filterFields ) {
 			values[ field.id ] = chartValue(
-				reviewValueForFilter( review, reviewFields, source, dataset.id, field.id, id, record )
+				reviewValueForFilter( review, reviewFields, source, dataset.id, field.id, id, record, day )
 			);
 		}
 		return { id, values };

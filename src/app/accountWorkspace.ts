@@ -1,4 +1,5 @@
 import { isOtherDraftKey } from "@/features/dashboard/persistence/offlineViewDrafts";
+import { isUnapprovedWorkingCopy } from "@/features/dashboard/persistence/viewWorkingCopy";
 import { forgetWorkspaceCopies } from "@/features/imports/storage";
 import { forgetAccountRecords } from "@/features/sources/liveRecordStorage";
 import { forgetAccountSourceFields } from "@/features/sources/sourceFieldStorage";
@@ -10,17 +11,23 @@ import { approvedCleanupEdits, finishCleanup, pendingCleanups } from "@/lib/sess
  * records and workspace dataset copies. The device's settings and imports kept only in this browser stay;
  * the account's own imports are hidden until it signs in here again.
  * The cleanup stays recorded until every part succeeds, so a later page load can finish it. Each cleanup spares
- * keys the user did not agree to discard, such as a draft another tab stored during the sign-out.
+ * keys the user did not agree to discard, such as a draft or view edit another tab stored during the sign-out.
  */
 export async function clearAccountWorkspace( scope: string ) {
 	const clear = async () => {
 		if ( !pendingCleanups().includes( scope ) ) {
 			return;
 		}
-		const approved = approvedCleanupEdits( scope ).flatMap( ( edit ) =>
-			edit.startsWith( "draft:" ) ? [ edit.slice( "draft:".length ) ] : []
+		const approved = ( kind: string ) =>
+			approvedCleanupEdits( scope ).flatMap( ( edit ) =>
+				edit.startsWith( kind ) ? [ edit.slice( kind.length ) ] : []
+			);
+		const drafts   = approved( "draft:" );
+		const working  = approved( "working:" );
+		forgetScopedKeys(
+			scope,
+			( key ) => isOtherDraftKey( key, drafts ) || isUnapprovedWorkingCopy( key, working )
 		);
-		forgetScopedKeys( scope, ( key ) => isOtherDraftKey( key, approved ) );
 		await Promise.all( [
 			forgetAccountRecords( scope ),
 			forgetAccountSourceFields( scope ),

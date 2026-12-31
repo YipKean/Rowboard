@@ -1,3 +1,5 @@
+import { dayReader, defaultZone, timestamp } from "@/lib/dashboard/days";
+import { validFilterDate } from "@/lib/dashboard/preFilters";
 import {
 	checkDatasetRequest,
 	DatasetReadError,
@@ -13,30 +15,54 @@ import { locale } from "@/lib/i18n/messages";
 
 const textOrder = new Intl.Collator( locale );
 
-function dateTime( value: unknown ) {
-	return typeof value === "number" ? value : Date.parse( String( value ) );
+function _dateTime( value: unknown, format?: string ) {
+	// Calendar labels keep their historical UTC midnight position in exact comparisons and sorts.
+	return validFilterDate( value ) ? Date.parse( value ) : timestamp( value, format );
 }
 
-function matchesDate( value: unknown, operator: FilterOperator, query: string ) {
-	const time       = dateTime( value );
-	const target     = Date.parse( query );
+function matchesDate(
+	value: unknown,
+	operator: FilterOperator,
+	query: string,
+	day: ReturnType<typeof dayReader>,
+	format?: string
+) {
+	if ( /^\d{4}-\d{2}-\d{2}$/.test( query ) ) {
+		const left = day( value, format ),
+			right = day( query );
+		if ( !left || !right ) {
+			return false;
+		}
+		if ( operator === "equals" ) {
+			return left === right;
+		}
+		return operator === "greaterThan" ? left > right : left < right;
+	}
+	const time   = _dateTime( value, format );
+	const target = timestamp( query );
 	if ( !Number.isFinite( time ) || !Number.isFinite( target ) ) {
 		return false;
 	}
-	const day        = 86_400_000;
-	const comparable = /^\d{4}-\d{2}-\d{2}$/.test( query ) ? Math.floor( time / day ) * day : time;
+
 	if ( operator === "equals" ) {
-		return comparable === target;
+		return time === target;
 	}
-	return operator === "greaterThan" ? comparable > target : comparable < target;
+	return operator === "greaterThan" ? time > target : time < target;
 }
 
-function compareValue( value: unknown, fieldType: string, operator: FilterOperator, query: string ) {
+function compareValue(
+	value: unknown,
+	fieldType: string,
+	operator: FilterOperator,
+	query: string,
+	day: ReturnType<typeof dayReader>,
+	format?: string
+) {
 	if ( value === null || value === undefined ) {
 		return operator === "equals" && query === "";
 	}
 	if ( fieldType === "date" ) {
-		return matchesDate( value, operator, query );
+		return matchesDate( value, operator, query, day, format );
 	}
 	if ( operator === "contains" || operator === "startsWith" ) {
 		if ( typeof value !== "string" ) {
@@ -74,24 +100,28 @@ function compareValue( value: unknown, fieldType: string, operator: FilterOperat
 function matchesFilters(
 	record: DatasetRecord,
 	filters: readonly DatasetFilter[],
-	fields: ReadonlyMap<string, string>
+	fields: ReadonlyMap<string, string>,
+	day: ReturnType<typeof dayReader>,
+	formats: ReadonlyMap<string, string | undefined>
 ) {
 	return filters.every( ( filter ) =>
 		compareValue(
 			record[ filter.fieldId ],
 			fields.get( filter.fieldId ) ?? "text",
 			filter.operator,
-			filter.value
+			filter.value,
+			day,
+			formats.get( filter.fieldId )
 		)
 	);
 }
 
-function sortValue( value: unknown, type: FieldType | undefined ) {
+function sortValue( value: unknown, type: FieldType | undefined, format?: string ) {
 	if ( value === null || value === undefined ) {
 		return null;
 	}
 	if ( type === "date" ) {
-		const time = dateTime( value );
+		const time = _dateTime( value, format );
 		return Number.isFinite( time ) ? time : null;
 	}
 	return typeof value === "string" ? value : Number( value );
@@ -100,10 +130,11 @@ function sortValue( value: unknown, type: FieldType | undefined ) {
 function sortRecords(
 	records: DatasetRecord[],
 	{ fieldId, direction }: DatasetSort,
-	type: FieldType | undefined
+	type: FieldType | undefined,
+	format?: string
 ) {
 	return records
-		.map( ( record ) => ( { record, value: sortValue( record[ fieldId ], type ) } ) )
+		.map( ( record ) => ( { record, value: sortValue( record[ fieldId ], type, format ) } ) )
 		.sort( ( left, right ) => {
 			if ( left.value === null ) {
 				return right.value === null ? 0 : 1;
@@ -136,8 +167,10 @@ export function snapshotSorting( dataset: DatasetDefinition ) {
 /** Reads a fixed list of records: filters and sorts the whole list and returns it as one page. */
 export function snapshotSession(
 	dataset: DatasetDefinition,
-	records: readonly DatasetRecord[]
+	records: readonly DatasetRecord[],
+	zone = defaultZone
 ): DatasetSession {
+	const formats     = new Map( dataset.fields.map( ( field ) => [ field.id, field.format ] ) );
 	const fieldTypes  = new Map( dataset.fields.map( ( field ) => [ field.id, field.type ] ) );
 	const recordsById = new Map( records.map( ( record ) => [ String( record[ dataset.recordId ] ), record ] ) );
 	return {
@@ -146,10 +179,15 @@ export function snapshotSession(
 				throw new DOMException( "The request was aborted.", "AbortError" );
 			}
 			checkDatasetRequest( request, dataset.capabilities );
-			const filtered = records.filter( ( record ) => matchesFilters( record, request.filters, fieldTypes ) );
+			const day      = dayReader( zone );
+			const filtered = records.filter( ( record ) =>
+				matchesFilters( record, request.filters, fieldTypes, day, formats )
+			);
 			const sort     = request.sort;
 			return {
-				records: sort ? sortRecords( filtered, sort, fieldTypes.get( sort.fieldId ) ) : filtered,
+				records: sort
+					? sortRecords( filtered, sort, fieldTypes.get( sort.fieldId ), formats.get( sort.fieldId ) )
+					: filtered,
 				nextCursor: null,
 			};
 		},

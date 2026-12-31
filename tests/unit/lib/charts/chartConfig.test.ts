@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { filterChartRecords } from "@/lib/charts/chartCalculations";
 import { chartConfigError, checkChartConfig, checkChartConfigShape } from "@/lib/charts/chartConfig";
 import { fixtureDataset, individualConfig, summaryConfig } from "@/lib/charts/chartFixtures";
 import type { ChartConfigErrorCode } from "@/lib/charts/chartTypes";
@@ -119,6 +120,33 @@ test( "a valid draft is normalised and its filters are trimmed", () => {
 			],
 		},
 	} );
+} );
+
+test( "a chart takes Equals on text only, trimmed, and leaves out longer text", () => {
+	const draft   = ( fieldId: string, value: unknown ) => ( {
+		...validSummary,
+		filters: [ { fieldId, operator: "equals", value } ],
+	} );
+	const checked = checkChartConfig( draft( "merchant", " Grab " ), fixtureDataset );
+	assert.ok( checked.ok );
+	assert.deepEqual( checked.config.filters, [ { fieldId: "merchant", operator: "equals", value: "Grab" } ] );
+	const records = [ "grab", " GRAB ", "GrabFood", 5 ].map( ( merchant, index ) => ( {
+		id: String( index ),
+		values: { merchant },
+	} ) );
+	assert.deepEqual(
+		filterChartRecords( records, checked.config.filters ).map( ( record ) => record.id ),
+		[ "0", "1" ]
+	);
+	for ( const [ fieldId, value ] of [
+		[ "merchant", "  " ],
+		[ "merchant", 5 ],
+		[ "category", "Food" ],
+		[ "amount", "5" ],
+		[ "date", "2026-10-31" ],
+	] as const ) {
+		assert.equal( chartConfigError( draft( fieldId, value ), fixtureDataset ), "filterInvalid", fieldId );
+	}
 } );
 
 test( "a saved chart's structure is checked without its dataset", () => {

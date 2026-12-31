@@ -1,5 +1,6 @@
 "use client";
 
+import { useZone } from "@/lib/dashboard/useTimeZone";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button/Button";
@@ -24,6 +25,7 @@ function _megabytes( bytes: number ) {
 /** Review edits the server refused, with a way to keep, bring back or drop each. Nothing when there are none. */
 export default function RefusedReviewEdits( { edits }: { edits: RefusedEdits } ) {
 	const t                         = useTranslations( "review.refused" );
+	const { zone }                  = useZone();
 	const locale                    = useLocale();
 	const headingId                 = useId();
 	const resultRef                 = useRef<HTMLParagraphElement>( null );
@@ -66,9 +68,11 @@ export default function RefusedReviewEdits( { edits }: { edits: RefusedEdits } )
 	}
 
 	function savedAt( value: string ) {
-		return new Intl.DateTimeFormat( locale, { dateStyle: "medium", timeStyle: "short" } ).format(
-			new Date( value )
-		);
+		return new Intl.DateTimeFormat( locale, {
+			timeZone: zone,
+			dateStyle: "medium",
+			timeStyle: "short",
+		} ).format( new Date( value ) );
 	}
 
 	const result = edits.result && (

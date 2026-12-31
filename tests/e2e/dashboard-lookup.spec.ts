@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resetServerData, serverOrigin, signInAs } from "../support/serverViews";
+import { addFromMenu } from "../support/addMenu";
 
 async function openImport( page: Page ) {
 	await expect( page.getByRole( "button", { name: "Save view" } ) ).toBeEnabled();
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	return page.getByRole( "dialog" );
 }
 

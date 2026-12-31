@@ -8,13 +8,8 @@ import {
 	withAccountEditLock,
 } from "@/lib/session/workspaceScope";
 import type { SessionState } from "@/lib/session/session";
-import {
-	DASHBOARD_CONFIG_VERSION,
-	parseDashboardConfig,
-	serializeDashboardConfig,
-	type DashboardConfig,
-	type DashboardViewConfig,
-} from "@/lib/dashboard/contracts";
+import type { DashboardViewConfig } from "@/lib/dashboard/contracts";
+import { sameView, validatedView } from "../model/viewStructure";
 
 // `base` is the saved view the edit started from. Publishing requires the server to still hold it.
 export type OfflineViewDraft = {
@@ -57,30 +52,6 @@ function idsForAccount( scope: string ) {
 		}
 	}
 	return [ ...ids ];
-}
-
-function validatedView( raw: unknown ): DashboardViewConfig | null {
-	if ( !raw || typeof raw !== "object" || Array.isArray( raw ) ) {
-		return null;
-	}
-	const id = ( raw as { id?: unknown } ).id;
-	if ( typeof id !== "string" ) {
-		return null;
-	}
-	try {
-		const config     = parseDashboardConfig( {
-			version: DASHBOARD_CONFIG_VERSION,
-			activeViewId: id,
-			views: [ raw ],
-		} );
-		if ( !config ) {
-			return null;
-		}
-		const normalized = JSON.parse( serializeDashboardConfig( config ) ) as DashboardConfig;
-		return normalized.views[ 0 ] ?? null;
-	} catch {
-		return null;
-	}
 }
 
 function validatedDraft( id: string, raw: unknown ): OfflineViewDraft | null {
@@ -232,30 +203,7 @@ export function hasOfflineViewDrafts(): boolean {
 
 /** True when `view` is, by keys and values, the saved view this draft was edited from. */
 export function isDraftBase( draft: OfflineViewDraft, view: DashboardViewConfig | undefined ): boolean {
-	const clean = view ? validatedView( view ) : null;
-	return !!clean && _sameValue( clean, draft.base );
-}
-
-function _sameValue( left: unknown, right: unknown ): boolean {
-	if ( left === right ) {
-		return true;
-	}
-	if ( !left || !right || typeof left !== "object" || typeof right !== "object" ) {
-		return false;
-	}
-	if ( Array.isArray( left ) !== Array.isArray( right ) ) {
-		return false;
-	}
-	const leftKeys  = Object.keys( left );
-	const rightKeys = Object.keys( right );
-	return (
-		leftKeys.length === rightKeys.length &&
-		leftKeys.every(
-			( key ) =>
-				Object.hasOwn( right, key ) &&
-				_sameValue( ( left as Record<string, unknown> )[ key ], ( right as Record<string, unknown> )[ key ] )
-		)
-	);
+	return sameView( view, draft.base );
 }
 
 export function rememberViewPermission( session: SessionState ): void {
@@ -278,6 +226,17 @@ export function rememberViewPermission( session: SessionState ): void {
 		failedPermissionWrites.delete( session.scope );
 	} catch {
 		failedPermissionWrites.add( session.scope );
+	}
+}
+
+/** True when this account's last confirmed role cannot save views, for while the session cannot be read. */
+export function isRememberedViewer(): boolean {
+	try {
+		const scope      = currentAccountScope();
+		const permission = JSON.parse( workspaceStorage.get( PERMISSION_KEY ) ?? "null" );
+		return !!scope && permission?.scope === scope && permission.role === "viewer";
+	} catch {
+		return false;
 	}
 }
 

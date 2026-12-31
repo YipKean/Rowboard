@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/dialog/Modal";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { lookupOptions, MAX_LOOKUP_VALUE_LENGTH } from "@/lib/review/state";
@@ -68,6 +69,14 @@ export function EditLookupDialog( {
 		values: draftValues,
 		rules: rules.filter( ( rule ) => draftIds.has( rule.optionId ) ),
 	};
+
+	useUnsavedEditor(
+		name !== lookup.name ||
+			removed.length > 0 ||
+			typed.length > 0 ||
+			staged.length > 0 ||
+			JSON.stringify( rules ) !== JSON.stringify( lookup.rules ?? [] )
+	);
 
 	// Save leaves the footer when the warning opens, so focus moves to Back.
 	useEffect( () => {

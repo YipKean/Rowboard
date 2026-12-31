@@ -31,7 +31,7 @@ function answer( context: TestContext, respond: () => Response ) {
 
 test( "the server's list wins and is kept for a server that cannot be read later", async ( context ) => {
 	answer( context, () => Response.json( { sources: [ shop ] } ) );
-	assert.deepEqual( await loadLiveSources(), [ shop ] );
+	assert.deepEqual( await loadLiveSources(), { sources: [ shop ], receivedOrder: [] } );
 	for ( const respond of [
 		() => {
 			throw new TypeError( "Failed to fetch" );
@@ -42,20 +42,27 @@ test( "the server's list wins and is kept for a server that cannot be read later
 		() => Response.json( { sources: [ { id: "Shop phone" } ] } ),
 	] ) {
 		answer( context, respond );
-		assert.deepEqual( await loadLiveSources(), [ shop ] );
+		assert.deepEqual( await loadLiveSources(), { sources: [ shop ], receivedOrder: [] } );
 	}
+} );
+
+test( "only a fresh catalogue advertises order for known sources", async ( context ) => {
+	answer( context, () => Response.json( { sources: [ shop ], receivedOrder: [ "shop", "unlisted" ] } ) );
+	assert.deepEqual( await loadLiveSources(), { sources: [ shop ], receivedOrder: [ "shop" ] } );
+	answer( context, () => Response.json( {}, { status: 500 } ) );
+	assert.deepEqual( await loadLiveSources(), { sources: [ shop ], receivedOrder: [] } );
 } );
 
 test( "an emptied list replaces the kept one", async ( context ) => {
 	answer( context, () => Response.json( { sources: [ shop ] } ) );
 	await loadLiveSources();
 	answer( context, () => Response.json( { sources: [] } ) );
-	assert.deepEqual( await loadLiveSources(), [] );
+	assert.deepEqual( await loadLiveSources(), { sources: [], receivedOrder: [] } );
 	answer( context, () => Response.json( {}, { status: 500 } ) );
-	assert.deepEqual( await loadLiveSources(), [] );
+	assert.deepEqual( await loadLiveSources(), { sources: [], receivedOrder: [] } );
 } );
 
 test( "without a server answer or a kept list there are no extra sources", async ( context ) => {
 	answer( context, () => Response.json( {}, { status: 500 } ) );
-	assert.deepEqual( await loadLiveSources(), [] );
+	assert.deepEqual( await loadLiveSources(), { sources: [], receivedOrder: [] } );
 } );

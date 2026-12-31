@@ -94,11 +94,57 @@ test( "the server refuses operators no rule field can take, and reads condition 
 		true
 	);
 	assert.equal(
+		validNegativeWhen( field( [ { fieldId: "tags", operator: "notIn", values: [ "Own" ] } ] ), reviews ),
+		false
+	);
+	assert.equal(
 		validNegativeWhen( field( [ { fieldId: "note", operator: "contains", value: "debit" } ] ), reviews ),
 		true
 	);
 	const ruleFields = negativeRuleFields( "d", sources, reviews, "amount", [ lookup ] );
+	assert.equal(
+		negativeRuleFrom( [ { fieldId: "tags", operator: "notIn", values: [ "Own" ] } ], ruleFields ),
+		null
+	);
 	assert.equal( validNegativeWhen( field( [ reordered ] ), reviews, ruleFields ), true );
 	assert.equal( validNegativeWhen( field( [ { ...reordered, value: " debit " } ] ), [] ), false );
 	assert.equal( validNegativeWhen( field( [ { ...reordered, extra: 1 } ] ), [] ), false );
+} );
+
+test( "negative rules reject relative periods even without field metadata", () => {
+	for ( const operator of [ "pastDays", "thisMonth", "lastMonth" ] ) {
+		const condition = { fieldId: "date", operator, ...( operator === "pastDays" ? { value: 30 } : {} ) };
+		assert.equal(
+			validNegativeWhen(
+				{
+					id: "amount",
+					datasetId: "d",
+					type: "number",
+					label: "Amount",
+					parseFrom: "text",
+					negativeWhen: [ condition ],
+				} as ReviewField,
+				[]
+			),
+			false
+		);
+	}
+} );
+test( "a rule does not take Equals, with or without field metadata", () => {
+	const ruleFields = negativeRuleFields( "d", sources, reviews, "amount", [ lookup ] );
+	for ( const fieldId of [ "text", "payload", "note" ] ) {
+		const condition = { fieldId, operator: "equals", value: "debit" };
+		const field     = {
+			id: "amount",
+			datasetId: "d",
+			type: "number",
+			label: "Amount",
+			parseFrom: "text",
+			negativeWhen: [ condition ],
+		} as ReviewField;
+		assert.equal( negativeRuleFrom( [ condition ], ruleFields ), null );
+		assert.equal( validNegativeWhen( field, reviews ), false );
+		assert.equal( validNegativeWhen( field, reviews, ruleFields ), false );
+		assert.equal( validNegativeWhen( field, [] ), false );
+	}
 } );

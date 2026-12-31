@@ -1,6 +1,8 @@
+import { cardMessages } from "./cardMessages";
 export const locale = "en" as const;
 
 export const messages = {
+	cards: cardMessages,
 	common: {
 		application: {
 			title: "Rowboard",
@@ -19,6 +21,8 @@ export const messages = {
 			clearSelection: "Clear selection",
 			done: "Done",
 			noOptionsAvailable: "No options available.",
+			search: "Search {label}",
+			noMatches: "No matches for “{query}”.",
 			noLookupOptions: "No options yet. Add values in Lookups.",
 		},
 		pager: {
@@ -35,6 +39,7 @@ export const messages = {
 			tables: "{count, plural, one {# table} other {# tables}}",
 			records: "{count, plural, one {# record} other {# records}}",
 			charts: "{count, plural, one {# chart} other {# charts}}",
+			cards: "{count, plural, one {# card} other {# cards}}",
 			pin: "Pin {view}",
 			unpin: "Unpin {view}",
 			earlier: "Move {view} earlier",
@@ -449,9 +454,18 @@ export const messages = {
 			chooseOptions: "Choose options…",
 			isTrue: "Is true",
 			isFalse: "Is false",
+			days: "Days",
+			daysRange: "Shows {start} – {end}",
+			daysInvalid: "Enter a whole number from 1 to 3650.",
+			shortcut: "{count} days",
+			pastDays: "Past days",
+			thisMonth: "This month",
+			lastMonth: "Last month",
 			isAnyOf: "Is any of",
+			isNoneOf: "Is none of",
 			isEmpty: "Is empty",
 			isNotEmpty: "Is not empty",
+			equals: "Equals",
 			text: "Text",
 			before: "Before",
 			after: "After",
@@ -941,6 +955,10 @@ export const messages = {
 		edit: "Edit chart",
 		eyebrow: "CHART",
 		expand: "Expand {title}",
+		loaded: "{count, number} loaded",
+		backTo: ", back to {day}",
+		backToField: ", back to {day} ({field})",
+		notReached: " · Period not reached",
 		datasetSummary: "{dataset} · {count, plural, one {# record matches} other {# records match}}",
 		panelSummary:
 			"{title}. {measure} by {group}, {groups, plural, one {# group} other {# groups}} from {records, plural, one {# record} other {# records}}.{top, select, none {} other { Highest: {top}.}}",
@@ -1008,8 +1026,7 @@ export const messages = {
 		previewPending: "Complete the settings to see a preview.",
 		previewLoading: "Loading records for a preview.",
 		previewUnavailable: "This dataset is unavailable, so there is no preview.",
-		partialNote: "Only the first records of this dataset are charted.",
-		savedNote: "Only records saved on this device are charted. Connect the source for live records.",
+		partialNote: "Partial data",
 		empty: "No records match these settings.",
 		tooMany:
 			"This interval would create {count, number} groups; the limit is {limit, number}. Choose a larger interval.",
@@ -1244,7 +1261,7 @@ export const messages = {
 			cancel: "Cancel",
 			saved: "Format saved.",
 			savedColumn:
-				"Format saved, and its new column is in this view. Choose Save view to keep the column.",
+				"Format saved, and its new column is in this view. The column is kept when the view is saved.",
 			openView: "Open the view",
 		},
 		wording: {
@@ -1349,10 +1366,31 @@ export const messages = {
 			viewDeleted: "View deleted.",
 			viewDeleteFailed: "Could not delete the view. Check the connection and try again.",
 			addTable: "Add table",
-			addChart: "Add chart",
+			add: "Add",
+			addCardChoice: "Summary card",
+			addChartChoice: "Chart",
+			addTableChoice: "Table",
 			dataset: "Dataset",
 			saveView: "Save view",
-			unsavedView: "Unsaved view changes",
+			undoViewChange: "Undo view change",
+			timeZone: "Time zone",
+			timeZoneHint: "Decides when each day starts for dates and filters in this browser.",
+			invalidZone: "Saved time zone unavailable. Using Kuala Lumpur until you choose a time zone.",
+			zoneFailed: "This time zone will only apply until you reload.",
+			autosaveTitle: "Autosave",
+			autosaveSetting: "Autosave view changes",
+			autosaveHintServer: "Saved changes are what everyone on this workspace sees next time.",
+			autosaveHintLocal: "Changes are saved in this browser as you make them.",
+			autosaveOffline: "Offline. Saves when you are back online.",
+			autosaveOfflineKept: "Offline. Kept on this device, saves when you are back online.",
+			autosaveSignedOut: "Sign in to save.",
+			autosaveSignedOutKept: "Sign in to save. Kept on this device.",
+			autosaveFailed: "Could not save. Trying again.",
+			confirmRevertView:
+				"Put {name} back as it was when you opened this page? The saved view changes with it.",
+			copyNotKeptAuto:
+				"This browser could not keep a copy of your unsaved view changes. Keep this page open until they are saved.",
+			unsavedView: "Unsaved changes",
 			reviewStorage: "Review edits save in this browser",
 			reviewStorageServer: "Review edits save to the dashboard server",
 			invalidView:
@@ -1362,10 +1400,46 @@ export const messages = {
 			viewCacheWarning: "Could not read or update this browser’s offline copy of the views.",
 			viewSavedServer: "Saved. Other devices get it the next time they open the dashboard.",
 			viewSaveFailed: "Could not save the view. Check the connection and try again.",
-			viewSaveConflict:
-				"Views changed on another device or tab since this page opened. Reload to get them, then make this change again.",
+			savingView: "Saving…",
+			viewSaveBusy:
+				"Could not save. Other changes kept arriving. Your changes are still here; try again.",
+			viewSaveUnreadable:
+				"The server’s answer could not be read, so saving views is off here. Your changes are still here. Reload the page before saving again.",
+			viewPausedChanged: "Not saved. This view changed on another device or tab.",
+			viewPausedDeleted: "Not saved. This view was deleted on another device or tab.",
+			viewChangedElsewhere:
+				"This view changed on another device or tab. It now shows the newer version.",
+			viewDeletedElsewhere: "That view was deleted on another device or tab.",
+			viewDeleteChanged:
+				"Not deleted. This view changed on another device or tab. Check it, then delete it again if you still want to.",
+			viewDeleteLast: "Not deleted. The other saved views are gone, so this is the last one.",
+			viewDeleteBusy: "Could not delete the view. Other changes kept arriving. Try again.",
+			conflicts: {
+				title: "Not saved",
+				changed:
+					"This view was changed on another device or tab. Nothing was overwritten, and your changes are still here.",
+				deleted:
+					"This view was deleted on another device or tab. Nothing was overwritten, and your changes are still here.",
+				idTaken:
+					"Another device or tab already saved this view. Nothing was overwritten, and your changes are still here.",
+				keepMine: "Keep mine as a copy",
+				useNewer: "Use the newer one",
+				saving: "Saving…",
+				cancel: "Cancel",
+				confirmTitle: "Use the newer one?",
+				confirmChanged:
+					"Your unsaved changes to “{name}” will be lost. The view shows the newer saved version.",
+				confirmDeleted:
+					"Your unsaved changes to “{name}” will be lost, and the view is removed here too.",
+				results: {
+					copied: "Saved your changes as “{name}”.",
+					newer: "Your changes to “{name}” were discarded. The view now shows the newer version.",
+					removed: "Your changes to “{name}” were discarded, and the view was removed.",
+				},
+			},
 			viewsOffline:
 				"Offline. Showing the last saved views. Editors can save changes to existing views as drafts on this device.",
+			viewsOfflineAuto: "Offline. Showing the last saved views.",
 			viewsSignedOut:
 				"Signed out. Showing the views this browser saw last; sign in to save to the workspace.",
 			viewSaveSignedOut: "Sign in to save views to the workspace.",
@@ -1379,6 +1453,37 @@ export const messages = {
 			importStorageUnavailable:
 				"Imported snapshots could not be read. Saved views are protected until the local snapshot store is available.",
 			untitledView: "Untitled view",
+			leftChanges: {
+				dismiss: "Dismiss restoration message",
+				title: "Changes you did not save",
+				detail: "Kept in this browser only. Nothing changes until you restore one.",
+				leftAt: "You left with unsaved changes at {time}",
+				restore: "Restore",
+				discard: "Discard",
+				remove: "Remove",
+				cancel: "Cancel",
+				missingData:
+					"This device does not have data this view uses. The changes are still kept here.",
+				unreadable:
+					"{count, plural, one {# kept change cannot be read.} other {# kept changes cannot be read.}}",
+				discardTitle: "Discard these changes?",
+				discardText:
+					"The unsaved changes to “{name}” are removed from this browser and cannot be brought back.",
+				discardConfirm: "Discard changes",
+				removeTitle: "Remove what cannot be read?",
+				removeText:
+					"These entries are removed from this browser and cannot be brought back. A newer version of this dashboard may be able to read them.",
+				removeConfirm: "Remove",
+				results: {
+					restored: "Restored your changes to “{name}”.",
+					copied: "The view changed since you left, so your changes were restored as a new view, “{name}”. Nothing was overwritten.",
+					gone: "The changes to “{name}” are no longer kept in this browser.",
+					discarded: "Discarded the changes to “{name}”.",
+					removed: "Removed the entries that could not be read.",
+				},
+			},
+			copyNotKept:
+				"This browser could not keep a copy of your unsaved view changes. Save view before you close or reload this page.",
 			numberedView: "View {number, number}",
 			viewTables: "{view} tables",
 			tableCopy: "{title} copy",
@@ -1442,6 +1547,7 @@ export const messages = {
 				},
 				table: "Table",
 				chart: "Chart",
+				cards: "Summary cards",
 				dataset: "Dataset",
 				width: "Width",
 				fullWidth: "Full width",
@@ -1450,6 +1556,11 @@ export const messages = {
 				recordsPerPage: "Records per page",
 				refreshSeconds: "Refresh interval (seconds)",
 				filters: "Filters",
+				measure: "Measure",
+				moneyMode: "Money mode",
+				moneyOut: "Money out",
+				moneyIn: "Money in",
+				moneyNet: "Net",
 				fields: "Fields",
 				chartMode: "Chart type",
 				summaryMode: "Summary chart",
@@ -1465,7 +1576,6 @@ export const messages = {
 		chart: {
 			kicker: "Chart",
 			reload: "Reload {title}",
-			partial: "First {count, number} records",
 			saved: "Saved records, last {time}",
 			savedHint:
 				"Charted from saved records using the formats at the time they were loaded. Reconnect to apply current formats.",
@@ -1527,11 +1637,13 @@ export const messages = {
 			replacementSucceeded: "Snapshot replaced in this browser.",
 			replacementSucceededWorkspace: "Snapshot replaced in the workspace.",
 			replacementImpact: "Replacement impact",
-			impactItems: "Affected tables and charts",
+			impactItems: "Affected tables, charts, and cards",
 			impactChartGroup: "chart grouping",
 			impactChartMeasure: "chart measure",
 			impactChartAxis: "chart axis",
 			impactChartFilter: "chart filter",
+			impactCardMeasure: "card measure",
+			impactCardFilter: "card filter",
 			replacedWorkspaceCacheFailed:
 				"Snapshot replaced in the workspace. This browser could not update its offline copy.",
 			fieldChanges: "Field changes",
@@ -1600,6 +1712,7 @@ export const messages = {
 			demoDataset: "Demo dataset",
 			edit: "Edit table",
 			undo: "Undo last data edit",
+			undoShort: "Undo",
 			connectHint: "Connect this source to view records.",
 			savedSnapshot:
 				"Saved on this device, last {time}. These records use the formats from when they were saved. Reconnect to apply current formats.",
@@ -1612,6 +1725,8 @@ export const messages = {
 			showPopout: "Show details for {record} in source view",
 			hidePopout: "Hide details for {record} in source view",
 			loadingDetails: "Loading details…",
+			notReached: "Loaded records have not reached this period.",
+			noneLoaded: "No matches in the loaded records.",
 			empty: "No records match this table's filters.",
 			all: "All",
 			loading: "Loading records…",
@@ -1631,6 +1746,8 @@ export const messages = {
 			viewingOlder: "Auto-refresh paused while viewing older records",
 			viewingLaterPage: "Auto-refresh paused while viewing a later page",
 			backgroundRefresh: "Refreshing in the background…",
+			refreshWindowFull:
+				"Refresh paused to keep loaded history. Reload the dashboard to start a fresh window.",
 			refreshInterval: "Auto-refresh every {seconds, plural, one {# second} other {# seconds}}",
 			loadOlder: "Load older",
 			refreshBusy: "Refreshing…",
@@ -1675,7 +1792,7 @@ export const messages = {
 			detailUnavailable: "Unable to load record details.",
 		},
 		settings: {
-			intro: "Choose fields shown in {title}. Review fields are shared across tables using this dataset. Use Save view to keep table settings.",
+			intro: "Choose fields shown in {title}. Review fields are shared across tables using this dataset. Table settings are kept when the view is saved.",
 			title: "Table title",
 			width: "Table width",
 			half: "Half width",
@@ -1731,6 +1848,8 @@ export const messages = {
 		},
 		reviewFilters: {
 			group: "Loaded-row filters",
+			loadOlder: ". Choose Load older to continue.",
+			more: " · More available",
 			scope: "{count, plural, one {# loaded record} other {# loaded records}}{more, select, yes { · More available} other {}}",
 			unavailable:
 				"{count, plural, one {# saved pre-filter is unavailable because a field or choice changed. Edit or remove it in Edit table.} other {# saved pre-filters are unavailable because a field or choice changed. Edit or remove them in Edit table.}}",

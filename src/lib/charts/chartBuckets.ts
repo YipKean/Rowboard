@@ -1,3 +1,4 @@
+import { decimalOf, formatDecimal, type Decimal } from "@/lib/decimal";
 import type { ChartFieldType, ChartInterval, DateInterval, NumberInterval } from "./chartTypes";
 
 // Dates are calendar dates, not instants. All arithmetic runs in UTC on the
@@ -17,7 +18,6 @@ export type BucketScheme = {
 	indexOf: ( value: string | number ) => bigint;
 	describe: ( index: bigint ) => Bucket;
 };
-type Decimal             = { int: bigint; scale: number };
 
 const MS_PER_DAY         = 86_400_000;
 export const MONTH_NAMES = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split( " " );
@@ -100,16 +100,6 @@ function dateScheme( { size, unit }: DateInterval ): BucketScheme {
 		: daySpanScheme( DAY_ANCHOR, size, 1, false );
 }
 
-// Exact decimal digits of the shortest text a number prints as, so 0.3 is
-// 3 / 10 and not the nearest binary fraction. Bucket edges stay exact.
-function decimalOf( value: number ): Decimal {
-	const [ mantissa, exponent ]   = value.toExponential().split( "e" );
-	const [ whole, fraction = "" ] = mantissa.split( "." );
-	const shift                    = Number( exponent ) - fraction.length;
-	const int                      = BigInt( whole + fraction );
-	return shift >= 0 ? { int: int * 10n ** BigInt( shift ), scale: 0 } : { int, scale: -shift };
-}
-
 function floorDivide( value: number, width: Decimal ): bigint {
 	const decimal     = decimalOf( value );
 	const scale       = Math.max( decimal.scale, width.scale );
@@ -120,13 +110,6 @@ function floorDivide( value: number, width: Decimal ): bigint {
 	return scaledValue % scaledWidth < 0n ? quotient - 1n : quotient;
 }
 
-function formatDecimal( int: bigint, scale: number ) {
-	const digits   = ( int < 0n ? -int : int ).toString().padStart( scale + 1, "0" );
-	const whole    = digits.slice( 0, digits.length - scale );
-	const fraction = scale > 0 ? `.${ digits.slice( digits.length - scale ) }` : "";
-	return `${ int < 0n ? "−" : "" }${ whole }${ fraction }`;
-}
-
 function numberScheme( { size }: NumberInterval ): BucketScheme {
 	const width = decimalOf( size );
 	return {
@@ -134,7 +117,7 @@ function numberScheme( { size }: NumberInterval ): BucketScheme {
 		describe: ( index ) => {
 			const lower = index * width.int;
 			const upper = ( index + 1n ) * width.int;
-			const edge  = ( int: bigint ) => formatDecimal( int, width.scale );
+			const edge  = ( int: bigint ) => formatDecimal( int, width.scale ).replace( "-", "−" );
 			return {
 				label: `[${ edge( lower ) }, ${ edge( upper ) })`,
 				lower: Number( `${ lower }e-${ width.scale }` ),

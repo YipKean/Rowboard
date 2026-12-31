@@ -1,3 +1,5 @@
+import { timestamp } from "@/lib/dashboard/days";
+import { validFilterDate } from "@/lib/dashboard/preFilters";
 import type { DatasetRecord, FieldType } from "@/lib/datasets/contracts";
 import { MAX_IMPORT_SNAPSHOT_BYTES, snapshotByteLength } from "@/lib/datasets/importedSnapshot";
 
@@ -58,21 +60,7 @@ export function fieldValue( value: unknown, type: FieldType ): unknown {
 		return undefined;
 	}
 	if ( type === "date" ) {
-		if ( typeof value === "string" ) {
-			if ( /^\d{4}-\d{2}-\d{2}$/.test( value ) ) {
-				const parsed = Date.parse( `${ value }T00:00:00Z` );
-				if ( Number.isFinite( parsed ) && new Date( parsed ).toISOString().slice( 0, 10 ) === value ) {
-					return value;
-				}
-			}
-			if (
-				/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test( value ) &&
-				Number.isFinite( Date.parse( value ) )
-			) {
-				return value;
-			}
-		}
-		return typeof value === "number" && Number.isFinite( value ) ? value : undefined;
+		return validFilterDate( value ) || Number.isFinite( timestamp( value ) ) ? value : undefined;
 	}
 	return undefined;
 }

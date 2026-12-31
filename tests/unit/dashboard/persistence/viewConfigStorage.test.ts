@@ -7,6 +7,7 @@ import {
 	type DashboardViewConfig,
 } from "@/lib/dashboard/contracts";
 import type { DatasetDefinition } from "@/lib/datasets/contracts";
+import { createViewWriter } from "@/features/dashboard/controllers/viewWriter";
 import {
 	loadViewConfig,
 	readViewConfigForImpact,
@@ -69,6 +70,10 @@ function fakeBrowser(
 	Object.defineProperty( globalThis, "localStorage", {
 		configurable: true,
 		value: {
+			get length() {
+				return values.size;
+			},
+			key: ( index: number ) => [ ...values.keys() ][ index ] ?? null,
 			getItem: ( key: string ) => values.get( key ) ?? null,
 			setItem: ( key: string, value: string ) => values.set( key, value ),
 			removeItem: ( key: string ) => values.delete( key ),
@@ -104,21 +109,33 @@ test( "views whose datasets are missing are hidden, not dropped", () => {
 	assert.equal( splitByDatasets( config( "imported", view( "imported", "upload" ) ), [] ).config, null );
 } );
 
-test( "saving keeps hidden views and refuses a stale local copy", async ( context ) => {
+test( "a local save writes the document it is given and refuses a stale copy with what is there", async ( context ) => {
 	const { values } = fakeBrowser( context, [] );
-	const hidden     = view( "imported", "upload" );
-	const store      = { mode: "local" as const, revision: "", hiddenViews: [ hidden ] };
-	const saved      = await saveViewConfig( config( "live", view( "live", "notes" ) ), store );
-	assert.deepEqual(
-		JSON.parse( values.get( cacheKey )! ).views.map( ( item: DashboardViewConfig ) => item.id ),
-		[ "live", "imported" ]
-	);
+	const store      = { mode: "local" as const, revision: "", hiddenViews: [] };
+	const document   = config( "live", view( "live", "notes" ), view( "imported", "upload" ) );
+	const saved      = await saveViewConfig( document, store );
+	assert.deepEqual( JSON.parse( values.get( cacheKey )! ), document );
+
+	const newer = JSON.stringify( config( "other", view( "other", "notes" ) ) );
+	values.set( cacheKey, newer );
+	await assert.rejects( saveViewConfig( document, saved ), ( error ) => {
+		assert.ok( error instanceof ViewConflictError );
+		assert.deepEqual( error.latest, { config: JSON.parse( newer ), revision: newer } );
+		return true;
+	} );
+	assert.equal( values.get( cacheKey ), newer );
+
+	// A copy this build cannot read is never treated as an ordinary conflict.
 	values.set( cacheKey, "another tab" );
-	await assert.rejects( saveViewConfig( config( "live", view( "live", "notes" ) ), saved ), ViewConflictError );
+	await assert.rejects( saveViewConfig( document, saved ), ViewUpdateRequiredError );
+	assert.equal( values.get( cacheKey ), "another tab" );
 } );
 
-test( "a server conflict is reported and the local copy is left alone", async ( context ) => {
-	const { values } = fakeBrowser( context, [ Response.json( { revision: "b" }, { status: 409 } ) ] );
+test( "a server conflict carries the newer views, and the browser-only copy is left alone", async ( context ) => {
+	const latest     = config( "live", view( "live", "notes" ) );
+	const { values } = fakeBrowser( context, [
+		Response.json( { revision: "b", config: latest }, { status: 409 } ),
+	] );
 	values.set( cacheKey, "kept" );
 	await assert.rejects(
 		saveViewConfig( config( "live", view( "live", "notes" ) ), {
@@ -126,9 +143,14 @@ test( "a server conflict is reported and the local copy is left alone", async ( 
 			revision: "a",
 			hiddenViews: [],
 		} ),
-		ViewConflictError
+		( error ) => {
+			assert.ok( error instanceof ViewConflictError );
+			assert.deepEqual( error.latest, { config: latest, revision: "b" } );
+			return true;
+		}
 	);
 	assert.equal( values.get( cacheKey ), "kept" );
+	assert.deepEqual( JSON.parse( values.get( serverCacheKey )! ), { config: latest, revision: "b" } );
 } );
 
 test( "views saved in this browser move to an empty server", async ( context ) => {
@@ -143,6 +165,42 @@ test( "views saved in this browser move to an empty server", async ( context ) =
 	assert.deepEqual( JSON.parse( String( requests[ 1 ].body ) ), { baseRevision: "", config: local } );
 	assert.deepEqual( loaded.store, { mode: "server", revision: "r1", hiddenViews: [] } );
 	assert.deepEqual( loaded.config, local );
+} );
+
+// A kept view edit of this scope; only its key matters to the loading of views.
+const keptEditKey = "general-data-dashboard.view-working-copy.v1.live.11111111-2222-4333-8444-555555555555";
+
+test( "a server copy that disappeared is not rebuilt from the cache while a view edit is kept", async ( context ) => {
+	const cached       = JSON.stringify( { config: config( "live", view( "live", "notes" ) ), revision: "r1" } );
+	const { requests } = fakeBrowser(
+		context,
+		[ Response.json( { enabled: true, revision: "r2", config: null } ) ],
+		new Map( [
+			[ serverCacheKey, cached ],
+			[ keptEditKey, "{}" ],
+		] )
+	);
+	const loaded       = await loadViewConfig( [ dataset( "notes" ) ] );
+
+	assert.equal( loaded.config, null );
+	assert.equal( loaded.store.mode, "server" );
+	assert.equal( requests.length, 1 );
+} );
+
+test( "views saved only in this browser still move to an empty server while a view edit is kept", async ( context ) => {
+	const local        = config( "live", view( "live", "notes" ) );
+	const { requests } = fakeBrowser(
+		context,
+		[ Response.json( { enabled: true, revision: "", config: null } ), Response.json( { revision: "r1" } ) ],
+		new Map( [
+			[ cacheKey, JSON.stringify( local ) ],
+			[ keptEditKey, "{}" ],
+		] )
+	);
+	const loaded       = await loadViewConfig( [ dataset( "notes" ) ] );
+
+	assert.equal( loaded.store.revision, "r1" );
+	assert.equal( requests[ 1 ].method, "PUT" );
 } );
 
 test( "server reads stay usable when the browser cache cannot be read or written", async ( context ) => {
@@ -396,17 +454,37 @@ test( "a view using a discovered field this device lacks stays saved, hidden and
 
 test( "saving keeps the hidden view that uses an unknown discovered field", async ( context ) => {
 	const hidden       = view( "discovered", "notes" );
-	const { requests } = fakeBrowser( context, [ Response.json( { revision: "r2" } ) ] );
-	await saveViewConfig( config( "ordinary", view( "ordinary", "notes" ) ), {
-		mode: "server",
-		revision: "r1",
-		hiddenViews: [ hidden ],
-	} );
-	const sent         = JSON.parse( String( requests[ 0 ].body ) ) as { config: DashboardConfig };
+	const table        = hidden.items[ 0 ];
+	assert.equal( table.kind, "table" );
+	Object.assign( table, { mobilePinnedFieldIds: [ "@processed/reference" ] } );
+	const stored       = config( "ordinary", view( "ordinary", "notes" ), hidden );
+	const { requests } = fakeBrowser( context, [
+		Response.json( { enabled: true, revision: "r1", config: stored } ),
+		Response.json( { revision: "r2" } ),
+	] );
+	const loaded       = await loadViewConfig( [ dataset( "notes" ) ] );
 	assert.deepEqual(
-		sent.config.views.map( ( item ) => item.id ),
-		[ "ordinary", "discovered" ]
+		loaded.store.hiddenViews.map( ( item ) => item.id ),
+		[ "discovered" ]
 	);
+
+	const writer = createViewWriter();
+	writer.know( { document: loaded.document, store: loaded.store } );
+	const mine   = { ...loaded.config!.views[ 0 ], name: "Mine" };
+	await writer.save(
+		{
+			id: mine.id,
+			draft: mine,
+			view: mine,
+			base: loaded.config!.views[ 0 ],
+			standIns: [],
+			spareId: "spare",
+		},
+		( item ) => item.id !== "discovered",
+		false
+	);
+	const sent   = JSON.parse( String( requests[ 1 ].body ) ) as { config: DashboardConfig };
+	assert.deepEqual( sent.config.views, [ mine, hidden ] );
 } );
 
 test( "signed out, the cached copy opens, is marked signed out and keeps its revision", async ( context ) => {
@@ -592,7 +670,7 @@ test( "a save names the format this page reads and a refusal for it is not a con
 		saveViewConfig( config( "live", view( "live", "notes" ) ), store ),
 		ViewUpdateRequiredError
 	);
-	assert.equal( new Headers( requests[ 0 ].headers ).get( "X-View-Format" ), "2" );
+	assert.equal( new Headers( requests[ 0 ].headers ).get( "X-View-Format" ), "6" );
 } );
 
 test( "a draft check on views this build cannot read keeps the offline copy", async ( context ) => {

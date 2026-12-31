@@ -1,4 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { build } from "esbuild";
+import { addFromMenu } from "../support/addMenu";
 import { MIN_TARGET } from "../support/targetSize";
 
 const VIEW_KEY = "general-data-dashboard.view-config.v1";
@@ -24,16 +26,54 @@ function chartPanel( page: Page ) {
 		.filter( { has: page.getByRole( "heading", { name: TITLE, exact: true } ) } );
 }
 
-async function addStatusChart( page: Page ) {
-	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+async function addStatusChart( page: Page, groupAxis: "x" | "y" = "x" ) {
+	await addFromMenu( page, "Chart" );
 	const dialog = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 	await choose( page, dialog, "Dataset", "Field notes (demo)" );
 	await choose( page, dialog, "X axis", "Status" );
 	await choose( page, dialog, "Y axis", "Count records" );
+	if ( groupAxis === "y" ) {
+		await dialog.getByRole( "button", { name: "Swap axes", exact: true } ).click();
+	}
 	await expect( dialog.locator( "[data-chart-key]" ).first() ).toBeVisible();
 	await dialog.getByRole( "button", { name: "Add to view", exact: true } ).click();
 	await expect( dialog ).toHaveCount( 0 );
 }
+
+test( "the first chart render after widening demand or reconnecting is loading", async ( { page } ) => {
+	const bundle  = await build( {
+		entryPoints: [ "tests/support/chartReadFixture.tsx" ],
+		bundle: true,
+		write: false,
+		jsx: "automatic",
+		define: { "process.env.NODE_ENV": '"production"' },
+	} );
+	await page.route( "**/__chart-fixture/index.html", ( route ) =>
+		route.fulfill( { contentType: "text/html", body: "<!doctype html><body>" } )
+	);
+	await page.route( "**/__chart-fixture/records?**", ( route ) => {
+		const params  = new URL( route.request().url() ).searchParams;
+		const head    = !params.get( "cursor" );
+		const records = head
+			? [
+					{ receiptId: "1", receivedAt: "2027-01-04T00:00:00Z" },
+					{ receiptId: "2", receivedAt: "2026-12-31T00:00:00Z" },
+				]
+			: [ { receiptId: "3", receivedAt: "2026-12-30T00:00:00Z" } ];
+		return route.fulfill( { json: { records, nextCursor: head ? "more" : null } } );
+	} );
+	await page.goto( "/__chart-fixture/index.html" );
+	await page.addScriptTag( { content: bundle.outputFiles[ 0 ].text } );
+	const log     = page.getByTestId( "chart-commits" );
+	await expect( log ).toContainText( "narrow:ready:boundary:2" );
+	await page.getByRole( "button", { name: "Widen demand" } ).click();
+	await expect( log ).toContainText( "wide:ready:end:3" );
+	await page.getByRole( "button", { name: "Reconnect" } ).click();
+	await expect( log ).toContainText( "reconnected:ready:end:3" );
+	const commits = ( await log.textContent() )?.split( "\n" ) ?? [];
+	expect( commits.find( ( commit ) => commit.startsWith( "wide:" ) ) ).toBe( "wide:loading" );
+	expect( commits.find( ( commit ) => commit.startsWith( "reconnected:" ) ) ).toBe( "reconnected:loading" );
+} );
 
 test( "a chart is added, saved with the view, drilled into and reordered past a table", async ( { page } ) => {
 	test.setTimeout( 120_000 );
@@ -47,7 +87,7 @@ test( "a chart is added, saved with the view, drilled into and reordered past a 
 	await expect( panel.locator( "[data-chart-key]" ).first() ).toBeVisible();
 	await expect( panel.getByText( "12 records match" ) ).toBeVisible();
 	await expect( page.getByRole( "button", { name: "Save view", exact: true } ) ).toBeVisible();
-	await expect( page.getByText( "Unsaved view changes" ) ).toBeVisible();
+	await expect( page.getByText( "Unsaved changes" ) ).toBeVisible();
 	await page.getByRole( "button", { name: "Save view", exact: true } ).click();
 	await expect( page.getByText( "Saved this view in this browser." ) ).toBeVisible();
 
@@ -73,6 +113,7 @@ test( "a chart is added, saved with the view, drilled into and reordered past a 
 	await bar.focus();
 	await page.keyboard.press( "Enter" );
 	await expect( expanded.locator( "[data-chart-records]" ) ).toBeVisible();
+	await expect( expanded.locator( "[data-chart-bar-readout] strong" ) ).toHaveText( /[237]/ );
 	await expect( expanded.locator( "[data-chart-records] tbody tr" ).first() ).toBeVisible();
 	await page.keyboard.press( "Escape" );
 	await expect( expanded ).toHaveCount( 0 );
@@ -158,4 +199,58 @@ test( "chart controls stay inside a 375px screen", async ( { page } ) => {
 		expect( box!.width ).toBeGreaterThanOrEqual( MIN_TARGET );
 		expect( box!.height ).toBeGreaterThanOrEqual( MIN_TARGET );
 	}
+} );
+
+test( "dashboard bars show their value by click or keyboard and dismiss without reflow", async ( { page } ) => {
+	await page.setViewportSize( { width: 1280, height: 900 } );
+	await page.goto( "/" );
+	await addStatusChart( page );
+	const panel   = chartPanel( page );
+	const ready   = panel.getByRole( "button", { name: /^Ready:/ } );
+	const blocked = panel.getByRole( "button", { name: /^Blocked:/ } );
+	const readout = panel.locator( "[data-chart-bar-readout]" );
+	await expect( ready.locator( "title" ) ).toContainText( "Ready:" );
+	const height  = await panel.evaluate( ( node ) => node.getBoundingClientRect().height );
+	await ready.click();
+	await expect( ready ).toHaveAttribute( "aria-pressed", "true" );
+	await expect( readout.locator( "span" ) ).toHaveText( "Ready" );
+	await expect( readout.locator( "strong" ) ).toHaveText( "7" );
+	await expect( readout.locator( "strong" ) ).toBeVisible();
+	expect( await panel.evaluate( ( node ) => node.getBoundingClientRect().height ) ).toBe( height );
+	await blocked.press( "Space" );
+	await expect( blocked ).toHaveAttribute( "aria-pressed", "true" );
+	await expect( ready ).toHaveAttribute( "aria-pressed", "false" );
+	await expect( readout.locator( "strong" ) ).toHaveText( "2" );
+	await expect( readout.locator( "span" ) ).toHaveText( "Blocked" );
+	await blocked.press( "Escape" );
+	await expect( blocked ).toBeFocused();
+	await expect( readout ).toBeEmpty();
+	await ready.click();
+	await expect( readout ).toContainText( "Ready" );
+	await panel.getByRole( "heading", { name: TITLE, exact: true } ).click();
+	await expect( readout ).toBeEmpty();
+} );
+
+test.describe( "touch chart values", () => {
+	test.use( { hasTouch: true, isMobile: true, viewport: { width: 375, height: 800 } } );
+
+	test( "tapping a horizontal bar shows a value within the viewport and tapping again dismisses it", async ( {
+		page,
+	} ) => {
+		await page.goto( "/" );
+		await addStatusChart( page, "y" );
+		const panel   = chartPanel( page );
+		const review  = panel.getByRole( "button", { name: /^Review:/ } );
+		const readout = panel.locator( "[data-chart-bar-readout]" );
+		await review.tap();
+		await expect( readout.locator( "span" ) ).toHaveText( "Review" );
+		await expect( readout.locator( "strong" ) ).toHaveText( "3" );
+		await expect( readout.locator( "strong" ) ).toBeVisible();
+		const box     = await readout.boundingBox();
+		expect( box ).not.toBeNull();
+		expect( box!.x ).toBeGreaterThanOrEqual( 0 );
+		expect( box!.x + box!.width ).toBeLessThanOrEqual( 375 );
+		await review.tap();
+		await expect( readout ).toBeEmpty();
+	} );
 } );

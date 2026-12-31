@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { testAccounts, type TestRole } from "../support/accounts";
 import { resetServerData, serverOrigin as origin, serverViewsDir, signInAs } from "../support/serverViews";
+import { addFromMenu } from "../support/addMenu";
 
 const inventoryFile = {
 	name: "inventory.json",
@@ -17,8 +18,8 @@ async function openPage( context: BrowserContext ) {
 	return page;
 }
 
-async function openAs( browser: Browser, role: TestRole ) {
-	const context = await browser.newContext( { baseURL: origin } );
+async function openAs( browser: Browser, role: TestRole, serviceWorkers: "allow" | "block" = "allow" ) {
+	const context = await browser.newContext( { baseURL: origin, serviceWorkers } );
 	await signInAs( context.request, role );
 	const page    = await openPage( context );
 	await expect( page.getByRole( "button", { name: "Sign out", exact: true } ) ).toBeVisible();
@@ -96,7 +97,7 @@ test( "sign-out removes this account's copy, keeps its imports and the device's 
 	browser,
 } ) => {
 	const { context, page, scope } = await openAs( browser, "editor" );
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const dialog                   = page.getByRole( "dialog", { name: "Add table", exact: true } );
 	await dialog.getByLabel( "Choose JSON or SQLite file" ).setInputFiles( inventoryFile );
 	await dialog.getByRole( "button", { name: "Import and add table" } ).click();
@@ -150,7 +151,8 @@ test( "sign-out removes this account's copy, keeps its imports and the device's 
 test( "unsynced edits ask first: Cancel keeps the session and the edits, discarding removes them", async ( {
 	browser,
 } ) => {
-	const { context, page, scope } = await openAs( browser, "editor" );
+	// A service worker taking over mid-test can send requests past page.route.
+	const { context, page, scope } = await openAs( browser, "editor", "block" );
 	await page.route( "**/api/review", ( route ) =>
 		route.request().method() === "PUT"
 			? route.fulfill( { status: 503, body: "Unavailable" } )
@@ -376,5 +378,220 @@ test( "a refused scope transition stops sync and Try again signs out both tabs",
 		expect( await marker( tab ) ).toBe( "signed-out" );
 	}
 	expect( scoped( ( await browserStorage( page ) ).keys, scope ) ).toEqual( [] );
+	await context.close();
+} );
+
+/** Starts a new message format and goes back to the view, so its draft is out of sight. */
+async function leaveFormatDraft( page: Page ) {
+	await page.getByRole( "button", { name: "Message formats", exact: true } ).click();
+	const formats = page.getByRole( "region", { name: "Message formats", exact: true } );
+	await formats.getByRole( "button", { name: "Add format", exact: true } ).click();
+	await formats.getByLabel( "How the message is worded" ).fill( "Paid RM{amount}" );
+	// The default view is pinned in the sidebar.
+	await page.getByRole( "group", { name: "Pinned views", exact: true } ).getByRole( "button" ).first().click();
+	await expect( formats ).toBeHidden();
+}
+
+/** Whether leaving now would be asked about, without leaving. */
+function asksFirst( page: Page ) {
+	return page.evaluate( () => !window.dispatchEvent( new Event( "beforeunload", { cancelable: true } ) ) );
+}
+
+/** Records the browser questions, which a confirmed sign-out must never raise. */
+function browserQuestions( page: Page ) {
+	const asked: string[] = [];
+	page.on( "dialog", ( dialog ) => {
+		asked.push( dialog.type() );
+		void dialog.dismiss();
+	} );
+	return asked;
+}
+
+async function confirmDiscard( page: Page ) {
+	await page.getByRole( "button", { name: "Sign out", exact: true } ).click();
+	await page
+		.getByRole( "dialog", { name: "Sign out?", exact: true } )
+		.getByRole( "button", { name: "Sign out and discard local workspace edits", exact: true } )
+		.click();
+}
+
+test( "view edits and editor drafts ask once before sign-out, and the browser never asks again", async ( {
+	browser,
+} ) => {
+	const { context, page } = await openAs( browser, "editor" );
+	const asked             = browserQuestions( page );
+	await page.getByRole( "button", { name: "Workspace settings", exact: true } ).click();
+	const settings          = page.getByRole( "dialog", { name: "Workspace settings", exact: true } );
+	await settings.getByRole( "textbox", { name: "View name", exact: true } ).fill( "Not saved" );
+	await settings.getByRole( "button", { name: "Done", exact: true } ).click();
+	await leaveFormatDraft( page );
+
+	await page.getByRole( "button", { name: "Sign out", exact: true } ).click();
+	const confirm = page.getByRole( "dialog", { name: "Sign out?", exact: true } );
+	await confirm.getByRole( "button", { name: "Cancel", exact: true } ).click();
+	await expect( confirm ).toBeHidden();
+	expect( await asksFirst( page ) ).toBe( true );
+
+	await confirmDiscard( page );
+	await expect( page.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();
+	expect( asked ).toEqual( [] );
+	await context.close();
+} );
+
+test( "a draft alone asks before sign-out, and a refused sign-out keeps the warning about leaving", async ( {
+	browser,
+} ) => {
+	const { context, page } = await openAs( browser, "editor" );
+	const asked             = browserQuestions( page );
+	await leaveFormatDraft( page );
+	await page.route( "**/api/session", ( route ) =>
+		route.request().method() === "DELETE" ? route.fulfill( { status: 500, body: "{}" } ) : route.continue()
+	);
+
+	await confirmDiscard( page );
+	await expect( page.getByRole( "alert" ).filter( { hasText: "Could not sign out. Try again." } ) ).toBeVisible();
+	expect( await asksFirst( page ) ).toBe( true );
+
+	await page.unroute( "**/api/session" );
+	await confirmDiscard( page );
+	await expect( page.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();
+	expect( asked ).toEqual( [] );
+	await context.close();
+} );
+
+test( "a sign-out that keeps the copy reloads at once, and the browser does not ask", async ( { browser } ) => {
+	const { context, page, scope } = await openAs( browser, "editor" );
+	const asked                    = browserQuestions( page );
+	await leaveFormatDraft( page );
+	const pendingKey               = `general-data-dashboard.review-pending.v1@${ scope }`;
+	await page.route( "**/api/session", async ( route ) => {
+		if ( route.request().method() === "DELETE" ) {
+			// An edit nobody confirmed appears while the server ends the session, so the copy is kept.
+			await page.evaluate( ( key ) => localStorage.setItem( key, "1" ), pendingKey );
+		}
+		await route.continue();
+	} );
+
+	await confirmDiscard( page );
+	await expect( page.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();
+	expect( asked ).toEqual( [] );
+	expect( await page.evaluate( ( key ) => localStorage.getItem( key ), pendingKey ) ).toBe( "1" );
+	await context.close();
+} );
+
+const COPY_PREFIX = "general-data-dashboard.view-working-copy.v1.";
+
+/** The unsaved view edits this browser keeps, for any account. */
+function keptCopies( page: Page ) {
+	return page.evaluate(
+		( prefix ) =>
+			Object.keys( localStorage )
+				.filter( ( key ) => key.startsWith( prefix ) )
+				.map( ( key ) => ( { key, name: JSON.parse( localStorage.getItem( key )! ).view.name as string } ) ),
+		COPY_PREFIX
+	);
+}
+
+async function keptNames( page: Page ) {
+	return ( await keptCopies( page ) ).map( ( copy ) => copy.name ).sort();
+}
+
+async function editViewName( page: Page, name: string ) {
+	await page.getByRole( "button", { name: "Workspace settings", exact: true } ).click();
+	const settings = page.getByRole( "dialog", { name: "Workspace settings", exact: true } );
+	await settings.getByRole( "textbox", { name: "View name", exact: true } ).fill( name );
+	await settings.getByRole( "button", { name: "Done", exact: true } ).click();
+	await expect( page.locator( "dialog[data-modal]" ) ).toHaveCount( 0 );
+}
+
+const leftPanel = ( page: Page ) => page.getByRole( "region", { name: "Changes you did not save", exact: true } );
+
+test( "a view edit a closed page left asks before sign-out, and leaves with the account", async ( {
+	browser,
+} ) => {
+	const { context, page: closed, scope } = await openAs( browser, "editor" );
+	await editViewName( closed, "Left behind" );
+	await expect.poll( () => keptNames( closed ) ).toEqual( [ "Left behind" ] );
+	await closed.close();
+	const page                             = await openPage( context );
+	await expect( leftPanel( page ) ).toBeVisible();
+
+	await page.getByRole( "button", { name: "Sign out", exact: true } ).click();
+	const confirm = page.getByRole( "dialog", { name: "Sign out?", exact: true } );
+	await expect( confirm ).toContainText( "workspace edits the server does not have yet" );
+	await confirm.getByRole( "button", { name: "Cancel", exact: true } ).click();
+	await expect( page.locator( "dialog[data-modal]" ) ).toHaveCount( 0 );
+	expect( await keptNames( page ) ).toEqual( [ "Left behind" ] );
+
+	await confirmDiscard( page );
+	await expect( page.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();
+	expect( scoped( ( await browserStorage( page ) ).keys, scope ) ).toEqual( [] );
+	await context.close();
+} );
+
+test( "a view edit another tab keeps after the confirmation asks again", async ( { browser } ) => {
+	const { context, page: first } = await openAs( browser, "editor" );
+	const second                   = await openPage( context );
+	await editViewName( second, "Edit one" );
+	await expect.poll( () => keptNames( first ) ).toEqual( [ "Edit one" ] );
+
+	await first.getByRole( "button", { name: "Sign out", exact: true } ).click();
+	const confirm = first.getByRole( "dialog", { name: "Sign out?", exact: true } );
+	await expect( confirm ).toBeVisible();
+	await editViewName( second, "Edit two" );
+	await expect.poll( () => keptNames( first ) ).toEqual( [ "Edit two" ] );
+	await confirm
+		.getByRole( "button", { name: "Sign out and discard local workspace edits", exact: true } )
+		.click();
+
+	await expect( confirm ).toContainText( "New workspace edits were saved after you chose to sign out" );
+	await confirm.getByRole( "button", { name: "Cancel", exact: true } ).click();
+	expect( await keptNames( first ) ).toEqual( [ "Edit two" ] );
+	await context.close();
+} );
+
+test( "an interrupted sign-out cleanup still spares a view edit nobody approved", async ( { browser } ) => {
+	const { context, page } = await openAs( browser, "editor" );
+	await editViewName( page, "Approved discard" );
+	await expect.poll( () => keptNames( page ) ).toEqual( [ "Approved discard" ] );
+	const [ approved ]      = await keptCopies( page );
+	await page.evaluate( ( key ) => {
+		const remove                 = Storage.prototype.removeItem;
+		Storage.prototype.removeItem = function ( name ) {
+			if ( name === key ) {
+				throw new DOMException( "Interrupted cleanup", "InvalidStateError" );
+			}
+			remove.call( this, name );
+		};
+	}, approved.key );
+	await confirmDiscard( page );
+	await expect( page.getByRole( "heading", { name: "Signed out" } ) ).toBeVisible();
+
+	// Another writer's edit, as a tab from before the sign-out would have stored it late.
+	await page.evaluate( ( key ) => {
+		const saved = JSON.parse( localStorage.getItem( key )! );
+		localStorage.setItem(
+			key.replace( /\.[0-9a-f-]{36}@/, ".11111111-2222-4333-8444-555555555555@" ),
+			JSON.stringify( {
+				...saved,
+				editId: crypto.randomUUID(),
+				view: { ...saved.view, name: "Keep me" },
+			} )
+		);
+	}, approved.key );
+	async function login( role: "owner" | "editor" ) {
+		await page.goto( "/login" );
+		await page.getByLabel( "Username" ).fill( testAccounts[ role ].username );
+		await page.getByLabel( "Password" ).fill( testAccounts[ role ].password );
+		await page.getByRole( "button", { name: "Sign in", exact: true } ).click();
+		await page.waitForURL( origin + "/" );
+	}
+	await login( "owner" );
+	await expect( page.getByRole( "button", { name: "Sign out", exact: true } ) ).toBeVisible();
+	await expect.poll( () => keptNames( page ) ).toEqual( [ "Keep me" ] );
+	await expect( leftPanel( page ) ).toHaveCount( 0 );
+	await context.request.delete( origin + "/api/session" );
+	await login( "editor" );
+	await expect( leftPanel( page ).getByRole( "heading", { level: 3 } ) ).toHaveText( [ "Keep me" ] );
 	await context.close();
 } );

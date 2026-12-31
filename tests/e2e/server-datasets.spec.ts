@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import type { TestRole } from "../support/accounts";
 import { datasetHeaders, resetServerData, serverOrigin as origin, signInAs } from "../support/serverViews";
+import { addFromMenu } from "../support/addMenu";
 
 function jsonFile( name: string, rows: Record<string, string | number>[] ) {
 	return { name: `${ name }.json`, mimeType: "application/json", buffer: Buffer.from( JSON.stringify( rows ) ) };
@@ -29,7 +30,7 @@ function inventory( page: Page ) {
 }
 
 async function addTableDialog( page: Page ) {
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	return page.getByRole( "dialog", { name: "Add table", exact: true } );
 }
 

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { isEditorEntry } from "@/components/ui/unsaved/unsavedEditors";
 import { resumeSignOut, signOut } from "@/lib/session/session";
 import {
 	beginCleanup,
@@ -49,7 +51,7 @@ export function useSignOut( { unsyncedEdits, keptImports, clearWorkspace }: Opti
 	const keepData                = useRef( false );
 
 	const _unapproved = useCallback(
-		() => unsyncedEdits().some( ( edit ) => !approved.current.includes( edit ) ),
+		() => unsyncedEdits().filter( ( edit ) => !approved.current.includes( edit ) ),
 		[ unsyncedEdits ]
 	);
 
@@ -59,7 +61,8 @@ export function useSignOut( { unsyncedEdits, keptImports, clearWorkspace }: Opti
 	}, [ unsyncedEdits, keptImports ] );
 
 	const _leaveAccount = useCallback( () => {
-		const keep           = !!scopeRef.current && _unapproved();
+		// An editor's draft is stored nowhere, so keeping the account's data would not save it.
+		const keep           = !!scopeRef.current && _unapproved().some( ( edit ) => !isEditorEntry( edit ) );
 		_hideFromOtherPages( scopeRef.current, keep, approved.current );
 		if ( scopeRef.current ) {
 			forgetSignOut( scopeRef.current );
@@ -69,7 +72,9 @@ export function useSignOut( { unsyncedEdits, keptImports, clearWorkspace }: Opti
 	}, [ _unapproved ] );
 
 	const clear = useCallback( async () => {
-		setStep( "clearing" );
+		// Takes the workspace down before the reload below, and with it the warning about leaving: this
+		// sign-out was confirmed.
+		flushSync( () => setStep( "clearing" ) );
 		try {
 			// Retry a refused marker write, but never repeat a completed transition over a new login.
 			if ( !transitioned.current ) {
@@ -94,7 +99,7 @@ export function useSignOut( { unsyncedEdits, keptImports, clearWorkspace }: Opti
 		const scope   = pageWorkspaceScope();
 		const account = scope.kind === "account" ? scope.scope : null;
 		const outcome = await withAccountEditLock( account, async () => {
-			if ( _unapproved() ) {
+			if ( _unapproved().length ) {
 				_confirm();
 				return "changed" as const;
 			}

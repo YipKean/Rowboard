@@ -1,14 +1,27 @@
 "use client";
 
 import { useOfflineViews } from "./useOfflineViews";
+import { useViewAutosave } from "./useViewAutosave";
+import { useViewHistory } from "./useViewHistory";
+import type { PinnedViews } from "./usePinnedViews";
+import { useSaveMessages, useViewWrites, type StopReason } from "./useViewWrites";
+import { isViewer, useWorkingCopies } from "./useWorkingCopies";
+import { createViewWriter, type KnownViews } from "./viewWriter";
 import type { SessionState } from "@/lib/session/session";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { updateRecentIds } from "@/components/view-picker/viewSelection";
 import type { DatasetDefinition } from "@/lib/datasets/contracts";
 import {
 	defaultTableForDataset,
-	parseDashboardConfig,
 	tableItem,
 	type DashboardConfig,
 	type DashboardTableConfig,
@@ -18,99 +31,36 @@ import {
 import type { DashboardReview } from "../useDashboardReview";
 import { newId } from "@/lib/newId";
 import { reconcileViewFields } from "../model/reconcileView";
-import { chartItems, tableItems, withNewItemIds, withUpdatedTable } from "../model/viewItems";
+import { losesViewEdits } from "../model/unsavedViews";
+import { adoptedDrafts, type WrittenView } from "../model/viewSave";
+import { sameView } from "../model/viewStructure";
+import { savedAutosave, storeAutosave, watchAutosave } from "../persistence/autosavePreference";
+import { withNewItemIds, withUpdatedTable } from "../model/viewItems";
+import { countViewItems } from "../model/viewCounts";
 import {
 	canReadServerViews,
 	loadViewConfig,
 	resumeServerStore,
-	saveViewConfig,
 	splitByDatasets,
-	ViewConflictError,
-	ViewForbiddenError,
-	ViewNetworkError,
-	ViewSignedOutError,
-	ViewUpdateRequiredError,
 	type ViewStore,
 } from "../persistence/viewConfigStorage";
 
-type SaveError =
-	| "viewNameRequired"
-	| "invalidView"
-	| "viewSaveFailed"
-	| "viewSaveConflict"
-	| "viewDeleteFailed"
-	| "viewSaveSignedOut"
-	| "viewSaveForbidden"
-	| "viewUpdateRequired";
-
-function _saveFailure( error: unknown, fallback: SaveError ): SaveError {
-	if ( error instanceof ViewConflictError ) {
-		return "viewSaveConflict";
-	}
-	if ( error instanceof ViewSignedOutError ) {
-		return "viewSaveSignedOut";
-	}
-	if ( error instanceof ViewUpdateRequiredError ) {
-		return "viewUpdateRequired";
-	}
-	return error instanceof ViewForbiddenError ? "viewSaveForbidden" : fallback;
-}
-
-// A refused session keeps the page signed out; any other refusal means the server took the session; a
-// request that never got an answer says nothing new.
-function _stillSignedOut( error: unknown, current: boolean ) {
-	if ( error instanceof ViewSignedOutError ) {
-		return true;
-	}
-	if (
-		error instanceof ViewConflictError ||
-		error instanceof ViewForbiddenError ||
-		error instanceof ViewUpdateRequiredError
-	) {
-		return false;
-	}
-	return current;
-}
-
 function _ids( config: DashboardConfig | null ): ReadonlySet<string> {
 	return new Set( config?.views.map( ( view ) => view.id ) );
-}
-
-/**
- * The drafts once `viewId` was saved as `saved`. Edits made while it was saving stay, under the saved id.
- * `replaced` are unedited stand-ins that a saved view makes unnecessary.
- */
-function _afterSave(
-	drafts: Record<string, DashboardViewConfig>,
-	viewId: string,
-	draftAtSave: DashboardViewConfig | undefined,
-	saved: DashboardViewConfig,
-	replaced: DashboardViewConfig[]
-) {
-	const current = drafts[ viewId ];
-	if ( current !== draftAtSave && !current ) {
-		return drafts;
-	}
-	const next    = { ...drafts, [ saved.id ]: current === draftAtSave ? saved : { ...current, id: saved.id } };
-	if ( saved.id !== viewId ) {
-		delete next[ viewId ];
-	}
-	for ( const view of replaced ) {
-		if ( next[ view.id ] === view ) {
-			delete next[ view.id ];
-		}
-	}
-	return next;
 }
 
 export function useViewDrafts(
 	datasets: DatasetDefinition[],
 	definitions: ReadonlyMap<string, DatasetDefinition>,
 	initialConfig: DashboardConfig,
-	review: Pick<DashboardReview, "fields" | "available">,
+	review: Pick<DashboardReview, "fields" | "available" | "ready">,
 	session: SessionState,
-	restoreReady = true
+	restoreReady: boolean,
+	pins: PinnedViews
 ) {
+	const messages                                               = useSaveMessages();
+	const { saveError, setSaveError, saveNotice, setSaveNotice } = messages;
+
 	const t                                     = useTranslations( "dashboard.workspace" );
 	const [ savedConfig, setSavedConfig ]       = useState<DashboardConfig>( initialConfig );
 	const [ draftViews, setDraftViews ]         = useState<Record<string, DashboardViewConfig>>( () =>
@@ -123,22 +73,47 @@ export function useViewDrafts(
 	const [ store, setStore ]                   = useState<ViewStore>( { mode: "local", revision: "", hiddenViews: [] } );
 	const [ offline, setOffline ]               = useState( false );
 	const [ signedOut, setSignedOut ]           = useState( false );
-	const [ saveError, setSaveError ]           = useState<SaveError | "">( "" );
-	const [ saveNotice, setSaveNotice ]         = useState<
-		"offlineDraftSaved" | "viewSaved" | "viewSavedServer" | "viewDeleted" | "viewCacheWarning" | ""
-	>( "" );
+	// The one queue of this page's writes, and what it knows is saved.
+	const [ writer ]                            = useState( createViewWriter );
+	const [ stoppedBy, setStoppedBy ]           = useState<StopReason>( "viewUpdateRequired" );
 	// Saved views that exist on the server. A display-only fallback is never one, whatever its id.
 	const [ persistedIds, setPersistedIds ]     = useState<ReadonlySet<string>>( () => new Set() );
 	const [ fallbackCopyId, setFallbackCopyId ] = useState<string | null>( null );
 	const unsavedEditsRef                       = useRef( false );
+	// The server renders the default; the browser's own choice follows at once.
+	const autosaveOn                            = useSyncExternalStore( watchAutosave, savedAutosave, () => true );
 	const {
 		retain,
+		catchUp,
 		snapshot,
 		panel: offlinePanel,
-	} = useOfflineViews( session, hydrated, store.revision, unsavedEditsRef );
+	} = useOfflineViews( session, hydrated, store.revision, unsavedEditsRef, writer.run, writer.watch );
 	const applied                               = useRef( snapshot );
 	const actionVersion                         = useRef( 0 );
 	const activeViewIdRef                       = useRef( activeViewId );
+	const draftsRef                             = useRef( draftViews );
+	// Only someone who may save gets a closed page's edit back without asking.
+	const editor                                = session.status === "off" || ( session.status === "signedIn" && session.role !== "viewer" );
+	const placeRestored                         = useCallback( ( view: DashboardViewConfig ) => {
+		setDraftViews( ( previous ) => ( { ...previous, [ view.id ]: view } ) );
+	}, [] );
+	const copies                                = useWorkingCopies( {
+		datasets,
+		drafts: draftViews,
+		shown: savedConfig.views,
+		persisted: persistedIds,
+		hidden: store.hiddenViews,
+		revision: store.mode === "server" ? store.revision : "",
+		session,
+		hydrated,
+		listable: review.ready && !store.unreadable,
+		copyName: ( name ) => t( "viewCopy", { name } ),
+		open: _openRestored,
+		autoRestore: autosaveOn && editor && !offline && !signedOut && !store.unreadable,
+		place: placeRestored,
+	} );
+	const { touch, holds }                      = copies;
+	const { restore: restorePins }              = pins;
 	useEffect( () => {
 		if ( !restoreReady || restored.current ) {
 			return;
@@ -159,6 +134,7 @@ export function useViewDrafts(
 				) {
 					setFallbackCopyId( newId( "view" ) );
 				}
+				writer.know( { document: loaded.document, store: loaded.store } );
 				setStore( loaded.store );
 				setOffline( loaded.offline );
 				setSignedOut( loaded.signedOut );
@@ -173,9 +149,10 @@ export function useViewDrafts(
 			activeViewIdRef.current = next.activeViewId;
 			setActiveViewId( next.activeViewId );
 			setRecentIds( [ next.activeViewId ] );
+			restorePins( next.views.map( ( view ) => view.id ) );
 			setHydrated( true );
 		}
-	}, [ datasets, initialConfig, restoreReady ] );
+	}, [ datasets, initialConfig, restoreReady, restorePins, setSaveNotice, writer ] );
 
 	useEffect( () => {
 		if ( !hydrated || store.mode !== "server" ) {
@@ -205,6 +182,7 @@ export function useViewDrafts(
 			if ( document.visibilityState !== "visible" || !( await canReadServerViews() ) || !active ) {
 				return;
 			}
+			writer.resume();
 			setStore( resumeServerStore );
 			setSignedOut( false );
 		}
@@ -215,7 +193,7 @@ export function useViewDrafts(
 			document.removeEventListener( "visibilitychange", recheck );
 			window.removeEventListener( "online", recheck );
 		};
-	}, [ signedOut ] );
+	}, [ signedOut, writer ] );
 
 	const recovery = useMemo( () => {
 		if ( !hydrated || !store.hiddenViews.length ) {
@@ -241,6 +219,8 @@ export function useViewDrafts(
 		if ( fallbackCopyId && recovered.has( fallbackId ) ) {
 			if ( fallback && fallback !== savedConfig.views.find( ( item ) => item.id === fallbackId ) ) {
 				next[ fallbackCopyId ] = { ...fallback, id: fallbackCopyId };
+				copies.move( fallbackId, fallbackCopyId );
+				pins.alsoPin( fallbackId, fallbackCopyId );
 				if ( activeViewId === fallbackId ) {
 					setActiveViewId( fallbackCopyId );
 					setRecentIds( ( current ) => updateRecentIds( current, fallbackCopyId ) );
@@ -284,7 +264,27 @@ export function useViewDrafts(
 	} );
 	useLayoutEffect( () => {
 		unsavedEditsRef.current = hasUnsavedEdits;
-	}, [ hasUnsavedEdits ] );
+		draftsRef.current       = draftViews;
+	}, [ hasUnsavedEdits, draftViews ] );
+
+	// Puts a saved document on screen. Edited drafts stay; the rest show what is saved now.
+	const adoptViews = useCallback(
+		( { document, store }: KnownViews, written?: WrittenView ) => {
+			const { config, hiddenViews } = splitByDatasets( document, datasets );
+			// With no saved view left to show, the built-in ones stand in, as on a first visit.
+			const shown                   = config ?? initialConfig;
+			if ( !config && hiddenViews.some( ( view ) => view.id === shown.activeViewId ) ) {
+				const spare = newId( "view" );
+				setFallbackCopyId( ( current ) => current ?? spare );
+			}
+			setStore( { ...store, hiddenViews } );
+			setSavedConfig( shown );
+			setPersistedIds( _ids( config ) );
+			setDraftViews( ( previous ) => adoptedDrafts( previous, shown.views, holds, written ) );
+			return shown.views;
+		},
+		[ datasets, initialConfig, holds ]
+	);
 
 	// Never advance the base revision under a different, unsubmitted edit.
 	useEffect( () => {
@@ -302,16 +302,20 @@ export function useViewDrafts(
 		if ( !config ) {
 			return;
 		}
-		setStore( { mode: "server", revision: snapshot.revision, hiddenViews } );
+		const read                    = { mode: "server" as const, revision: snapshot.revision, hiddenViews };
+		writer.know( { document: snapshot.config, store: read } );
+		// eslint-disable-next-line react-hooks/set-state-in-effect -- another check's result is taken over once
+		setStore( read );
 		setSavedConfig( config );
 		setPersistedIds( _ids( config ) );
 		setSaveNotice( ( current ) => ( current === "offlineDraftSaved" ? "" : current ) );
-		setDraftViews( Object.fromEntries( config.views.map( ( view ) => [ view.id, view ] ) ) );
+		// A kept view restored in this same pass is an edit, and stays.
+		setDraftViews( ( previous ) => adoptedDrafts( previous, config.views, holds ) );
 		if ( !config.views.some( ( view ) => view.id === activeViewIdRef.current ) ) {
 			activeViewIdRef.current = config.activeViewId;
 			setActiveViewId( config.activeViewId );
 		}
-	}, [ snapshot, hasUnsavedEdits, datasets, store.revision ] );
+	}, [ snapshot, hasUnsavedEdits, datasets, store.revision, setSaveNotice, writer, holds ] );
 
 	const viewIds        = [
 		...savedConfig.views.map( ( view ) => view.id ),
@@ -335,16 +339,35 @@ export function useViewDrafts(
 	const views          = viewIds.map( ( id ) => {
 		const view         = draftViews[ id ] ?? savedConfig.views.find( ( item ) => item.id === id );
 		const sourceLabels = new Set(
-			view && tableItems( view ).map( ( table ) => definitions.get( table.datasetId )?.label )
+			view?.items.flatMap( ( item ) => {
+				if ( item.kind === "table" ) {
+					return [ definitions.get( item.datasetId )?.label ];
+				}
+				if ( item.kind === "chart" ) {
+					return [ definitions.get( item.config.datasetId )?.label ];
+				}
+				return item.cards.map( ( card ) => definitions.get( card.datasetId )?.label );
+			} ) ?? []
 		);
+		const counts       = view ? countViewItems( view.items ) : countViewItems( [] );
 		return {
 			id,
 			name: view?.name.trim() || t( "untitledView" ),
 			description: [ ...sourceLabels ].filter( Boolean ).join( " · " ),
-			tableCount: view ? tableItems( view ).length : 0,
-			chartCount: view ? chartItems( view ).length : 0,
+			tableCount: counts.tableCount,
+			chartCount: counts.chartCount,
+			cardCount: counts.cardCount,
+			itemCount: counts.itemCount,
 		};
 	} );
+	// The view on screen can leave: deleted on another device, or here while it was being edited.
+	if ( hydrated && !viewIds.includes( activeViewId ) ) {
+		const next = recentIds.find( ( id ) => viewIds.includes( id ) ) ?? viewIds[ 0 ];
+		if ( next ) {
+			setActiveViewId( next );
+			setRecentIds( ( current ) => updateRecentIds( current, next ) );
+		}
+	}
 
 	function selectView( id: string ) {
 		actionVersion.current  += 1;
@@ -355,9 +378,16 @@ export function useViewDrafts(
 		setSaveError( "" );
 	}
 
+	function _openRestored( view: DashboardViewConfig ) {
+		setDraftViews( ( previous ) => ( { ...previous, [ view.id ]: view } ) );
+		selectView( view.id );
+	}
+
 	const updateActiveView = useCallback(
 		( update: ( view: DashboardViewConfig ) => DashboardViewConfig ) => {
 			actionVersion.current += 1;
+			const from             = ( persistedIds.has( activeViewId ) && savedView ) || null;
+			touch( activeViewId, from, store.mode === "server" ? store.revision : "" );
 			setDraftViews( ( previous ) => {
 				const current = previous[ activeViewId ] || activeView;
 				return current ? { ...previous, [ activeViewId ]: update( current ) } : previous;
@@ -365,7 +395,7 @@ export function useViewDrafts(
 			setSaveNotice( "" );
 			setSaveError( "" );
 		},
-		[ activeView, activeViewId ]
+		[ activeView, activeViewId, persistedIds, savedView, store, touch, setSaveError, setSaveNotice ]
 	);
 
 	const updateTable = useCallback(
@@ -375,153 +405,35 @@ export function useViewDrafts(
 		[ updateActiveView ]
 	);
 
-	async function saveView() {
-		if ( !hydrated ) {
-			return;
-		}
-		setSaveNotice( "" );
-		const viewId      = activeViewId;
-		const version     = actionVersion.current;
-		const draftAtSave = draftViews[ viewId ];
-		const name        = activeView.name.trim();
-		if ( !name ) {
-			setSaveError( "viewNameRequired" );
-			return;
-		}
-		// While every saved view is hidden, the stand-in shown can share a hidden view's id. It is saved
-		// under an id of its own, so the hidden view stays as it is.
-		const hiddenIds   = new Set( store.hiddenViews.map( ( view ) => view.id ) );
-		const standIns    = savedConfig.views.filter( ( view ) => hiddenIds.has( view.id ) );
-		const savedViews  = savedConfig.views.filter( ( view ) => !hiddenIds.has( view.id ) );
-		const savedId     = ( hiddenIds.has( viewId ) && fallbackCopyId ) || viewId;
-		const namedView   = { ...activeView, id: savedId, name };
-		const views       = savedViews.some( ( view ) => view.id === savedId )
-			? savedViews.map( ( view ) => ( view.id === savedId ? namedView : view ) )
-			: [ ...savedViews, namedView ];
-		const next        = parseDashboardConfig(
-			{ ...savedConfig, activeViewId: savedId, views: views.map( reconcileView ) },
-			datasets
-		);
-		if ( !next ) {
-			setSaveError( "invalidView" );
-			return;
-		}
-		// Signed out, the save still goes to the server: a sign-in made in another tab lets it through.
-		const target      = signedOut ? resumeServerStore( store ) : store;
-		try {
-			if ( target.mode === "server" && !navigator.onLine ) {
-				throw new ViewNetworkError();
-			}
-			const savedStore = await saveViewConfig( next, target );
-			// The draft becomes the saved form, so a view that was just saved never compares as unsaved.
-			const savedDraft = next.views.find( ( view ) => view.id === savedId ) ?? namedView;
-			setStore( savedStore );
-			setSavedConfig( next );
-			setPersistedIds( _ids( next ) );
-			setDraftViews( ( previous ) => _afterSave( previous, viewId, draftAtSave, savedDraft, standIns ) );
-			if ( savedId !== viewId ) {
-				setActiveViewId( ( current ) => ( current === viewId ? savedId : current ) );
-				setRecentIds( ( current ) => current.map( ( id ) => ( id === viewId ? savedId : id ) ) );
-			}
-			setOffline( false );
-			setSignedOut( false );
-			if ( actionVersion.current === version ) {
-				let notice: "viewCacheWarning" | "viewSavedServer" | "viewSaved";
-				if ( savedStore.cacheWarning ) {
-					notice = "viewCacheWarning";
-				} else if ( target.mode === "server" ) {
-					notice = "viewSavedServer";
-				} else {
-					notice = "viewSaved";
-				}
-				setSaveNotice( notice );
-				setSaveError( "" );
-			}
-		} catch ( error ) {
-			const draftable =
-				error instanceof ViewNetworkError &&
-				!!savedView &&
-				persistedIds.has( viewId ) &&
-				!signedOut &&
-				target.mode === "server";
-			if ( draftable ) {
-				if ( await retain( namedView, savedView, target.revision ) ) {
-					// Keep the server version in the workspace. The offline edit lives only in its review panel.
-					setDraftViews( ( previous ) =>
-						previous[ viewId ] === draftAtSave ? { ...previous, [ viewId ]: savedView } : previous
-					);
-					if ( actionVersion.current === version ) {
-						setSaveNotice( "offlineDraftSaved" );
-						setSaveError( "" );
-					}
-					return;
-				}
-			}
-			setSignedOut( ( current ) => _stillSignedOut( error, current ) );
-			if ( actionVersion.current === version ) {
-				setSaveError( _saveFailure( error, "viewSaveFailed" ) );
-			}
-		}
-	}
+	const undoLog    = useViewHistory( {
+		drafts: draftViews,
+		saved: savedConfig.views,
+		persisted: persistedIds,
+		hydrated,
+		offline,
+		onEdit: copies.onEdit,
+	} );
+	// With autosave on every edit is saved already, so discarding goes back to how the view was opened.
+	const discardTo  = autosaveOn ? undoLog.opened.get( activeViewId ) : savedView;
+	const canDiscard = !!discardTo && ( autosaveOn ? !sameView( activeDraft, discardTo ) : dirty );
 
 	function discardViewChanges() {
-		if ( savedView ) {
-			updateActiveView( () => savedView );
+		if ( discardTo ) {
+			updateActiveView( () => discardTo );
 		}
 	}
 
-	async function deleteView() {
-		if ( !hydrated || !canDeleteView ) {
-			return false;
+	function undoViewChange() {
+		const items = undoLog.undo( activeDraft );
+		if ( items ) {
+			updateActiveView( ( view ) => ( { ...view, items } ) );
 		}
-		const remainingIds  = viewIds.filter( ( id ) => id !== activeViewId );
-		const nextViewId    = recentIds.find( ( id ) => remainingIds.includes( id ) ) ?? remainingIds[ 0 ];
-		const deletedViewId = activeViewId;
-		const version       = actionVersion.current;
-		let cacheWarning    = false;
-		if ( savedView ) {
-			try {
-				const views       = savedConfig.views.filter( ( view ) => view.id !== activeViewId );
-				const nextSavedId = views.some( ( view ) => view.id === nextViewId )
-					? nextViewId
-					: ( views.find( ( view ) => view.id === savedConfig.activeViewId )?.id ?? views[ 0 ]?.id );
-				if ( !nextSavedId ) {
-					return false;
-				}
-				const next        = { ...savedConfig, activeViewId: nextSavedId, views };
-				const savedStore  = await saveViewConfig( next, signedOut ? resumeServerStore( store ) : store );
-				setStore( savedStore );
-				setSavedConfig( next );
-				setPersistedIds( _ids( next ) );
-				setSignedOut( false );
-				cacheWarning      = !!savedStore.cacheWarning;
-			} catch ( error ) {
-				setSignedOut( ( current ) => _stillSignedOut( error, current ) );
-				if ( actionVersion.current === version ) {
-					setSaveError( _saveFailure( error, "viewDeleteFailed" ) );
-					setSaveNotice( "" );
-				}
-				return false;
-			}
-		}
-		setDraftViews( ( previous ) => {
-			const next = { ...previous };
-			delete next[ deletedViewId ];
-			return next;
-		} );
-		const sameContext   = actionVersion.current === version && activeViewIdRef.current === deletedViewId;
-		if ( sameContext ) {
-			selectView( nextViewId );
-		}
-		setRecentIds( ( current ) => current.filter( ( id ) => id !== deletedViewId ) );
-		if ( sameContext ) {
-			setSaveNotice( cacheWarning ? "viewCacheWarning" : "viewDeleted" );
-		}
-		return true;
 	}
 
 	function openNewView( name: string, items: DashboardViewItem[] ) {
 		const id = newId( "view" );
+		undoLog.made( id );
+		touch( id, null );
 		setDraftViews( ( previous ) => ( { ...previous, [ id ]: { id, name, items } } ) );
 		selectView( id );
 	}
@@ -541,6 +453,68 @@ export function useViewDrafts(
 		openNewView( t( "viewCopy", { name } ), withNewItemIds( activeView.items, newId ) );
 	}
 
+	const writes   = useViewWrites( writer, {
+		datasets,
+		hydrated,
+		drafts: draftViews,
+		saved: savedConfig.views,
+		persisted: persistedIds,
+		viewIds,
+		recentIds,
+		activeViewId,
+		activeView,
+		canDelete: canDeleteView,
+		signedOut,
+		fallbackCopyId,
+		reconcile: reconcileView,
+		copies,
+		pins,
+		messages,
+		actionVersion,
+		activeViewIdRef,
+		draftsRef,
+		setDraftViews,
+		setActiveViewId,
+		setRecentIds,
+		setSignedOut,
+		setOffline,
+		selectView,
+		adopt: adoptViews,
+		stop: ( reason ) => {
+			writer.stop();
+			setStoppedBy( reason );
+			setStore( ( current ) => ( { ...current, unreadable: true } ) );
+		},
+		retain,
+	} );
+	const autosave = useViewAutosave( {
+		on: autosaveOn,
+		hydrated,
+		session,
+		viewer: isViewer( session ),
+		store,
+		offline,
+		signedOut,
+		unsaved: hasUnsavedEdits,
+		datasets,
+		drafts: draftViews,
+		saved: savedConfig.views,
+		reconcile: reconcileView,
+		activeViewId,
+		conflicts: writes.conflicts,
+		copies,
+		writer,
+		send: writes.sendView,
+		adopt: adoptViews,
+		catchUp,
+		onRead: () => {
+			setOffline( false );
+			setSignedOut( false );
+		},
+	} );
+	// Drafts live in this page only, so a reload loses these.
+	const lost     = losesViewEdits( Object.values( draftViews ), savedConfig.views, reconcileView );
+
 	return {
 		activeView,
 		activeViewId,
@@ -548,23 +522,45 @@ export function useViewDrafts(
 		hydrated,
 		dirty,
 		hasUnsavedEdits,
+		// With autosave on, a copy kept in this browser is safe: it saves when the page is next opened.
+		editsAtRisk: autosaveOn ? autosave.atRisk : lost,
+		// What signing out would leave unsent.
+		unsentEdits: autosaveOn ? lost : hasUnsavedEdits,
 		isSavedView: !!savedView,
+		canDiscard,
+		canUndo: undoLog.undoable.has( activeViewId ),
+		undoViewChange,
+		autosaveOn,
+		setAutosave: storeAutosave,
+		autosavePending: autosave.pending,
+		autosaveMessage: autosave.message ? t( autosave.message ) : "",
+		autosaveRefused: autosave.refused,
 		canDeleteView,
 		views,
 		viewsForImpact,
 		selectView,
 		updateActiveView,
 		updateTable,
-		saveView,
+		saveView: writes.saveView,
 		discardViewChanges,
-		deleteView,
+		deleteView: writes.deleteView,
 		duplicateView,
+		saving: writes.saving,
+		pausedReason: writes.pausedReason,
+		conflictPanel: {
+			conflicts: writes.conflicts,
+			onKeepMine: writes.keepMine,
+			onUseNewer: writes.takeNewer,
+		},
 		viewsUnreadable: !!store.unreadable,
+		viewsStoppedReason: store.unreadable ? t( stoppedBy ) : "",
 		hiddenViewCount: store.hiddenViews.length,
 		savedOnServer: store.mode === "server",
 		offline,
 		// Publishing moves the server revision, which would turn unsaved edits here into conflicts.
 		offlinePanel: { ...offlinePanel, blocked: hasUnsavedEdits },
+		copyOutcomes: copies.outcomes,
+		leftCopies: copies.panel,
 		signedOut,
 		saveError: saveError ? t( saveError ) : "",
 		saveNotice: saveNotice ? t( saveNotice ) : "",

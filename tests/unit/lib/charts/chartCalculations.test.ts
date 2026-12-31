@@ -4,6 +4,7 @@ import {
 	MAX_INTERVAL_BUCKETS,
 	calculateChart,
 	calculateChartFromFilteredRecords,
+	chartRead,
 	filterChartRecords,
 	type IndividualChartResult,
 	type SummaryChartResult,
@@ -26,6 +27,38 @@ test( "calculating a chart from already filtered records matches the public filt
 		calculateChartFromFilteredRecords( filtered, config, TRANSACTIONS_DATASET ),
 		calculateChart( records, config, TRANSACTIONS_DATASET )
 	);
+} );
+
+test( "a partial chart reports the relative field that has not reached its period in either filter order", () => {
+	const dataset  = {
+		...TRANSACTIONS_DATASET,
+		filterFields: [
+			...TRANSACTIONS_DATASET.filterFields,
+			{ id: "received", label: "Received", type: "date" as const },
+			{ id: "posted", label: "Posted", type: "date" as const },
+		],
+	};
+	const records  = [
+		record( "a", { received: "2026-12-27", posted: "2026-12-25" } ),
+		record( "b", { received: "2026-12-26", posted: "2026-12-23" } ),
+	];
+	const received = { fieldId: "received", operator: "thisMonth" } as const;
+	const posted   = { fieldId: "posted", operator: "lastMonth" } as const;
+	const read     = { sourcePartial: true, cursor: null, stop: "end" as const };
+	for ( const filters of [
+		[ received, posted ],
+		[ posted, received ],
+	] ) {
+		const config   = summaryConfig( { filters } );
+		const result   = chartRead( records, config, dataset, "2026-12-29", read );
+		assert.equal( result.matching, 0 );
+		assert.equal( result.coverage?.notReached, true );
+		assert.equal( result.coverage?.oldest, "2026-12-23" );
+		assert.equal( result.coverage?.oldestFieldLabel, "Posted" );
+		const complete = chartRead( records, config, dataset, "2026-12-29", { ...read, sourcePartial: false } );
+		assert.equal( complete.matching, 0 );
+		assert.equal( complete.coverage?.notReached, false );
+	}
 } );
 
 function summary( records: readonly ChartRecord[], config: SummaryChartConfig ): SummaryChartResult {

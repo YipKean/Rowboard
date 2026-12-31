@@ -8,6 +8,7 @@ import {
 	serverViewsDir,
 	signInAs,
 } from "../support/serverViews";
+import { addFromMenu } from "../support/addMenu";
 
 // Several accounts taking turns in one browser. An import belongs to the account that made it. One made
 // without an account belongs to the browser: everyone there sees it, and nobody's sign-in uploads it.
@@ -44,7 +45,7 @@ function marker( page: Page ) {
 }
 
 async function addTableDialog( page: Page ) {
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	return page.getByRole( "dialog", { name: "Add table", exact: true } );
 }
 
@@ -195,7 +196,8 @@ test( "a new view saves while the only saved view is hidden, and leaves nothing 
 	await settings.getByRole( "button", { name: "Done", exact: true } ).click();
 	await saveView( owner );
 	const { config } = await ( await owner.request.get( `${ origin }/api/views` ) ).json();
-	expect( config.views.map( ( view: { name: string } ) => view.name ) ).toEqual( [ "Owner's view", "Overview" ] );
+	// The new view goes after the hidden one, which keeps its place in the saved list.
+	expect( config.views.map( ( view: { name: string } ) => view.name ) ).toEqual( [ "Overview", "Owner's view" ] );
 	await owner.getByRole( "button", { name: "Sign out", exact: true } ).click();
 	await expect( owner.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();
 	await second.close();
@@ -315,7 +317,8 @@ test( "an import older than accounts stays the browser's: every account sees it 
 test( "an owner's import that never reached the server waits for the owner and uploads then", async ( {
 	browser,
 } ) => {
-	const context = await browser.newContext( { baseURL: origin } );
+	// A service worker taking over mid-test can send requests past page.route.
+	const context = await browser.newContext( { baseURL: origin, serviceWorkers: "block" } );
 	const page    = await openAs( context, "owner" );
 	const failed  = page.waitForEvent(
 		"requestfailed",

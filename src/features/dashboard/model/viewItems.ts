@@ -1,7 +1,10 @@
 import type { ChartSettings } from "@/lib/charts/chartTypes";
+import type { SummaryCard } from "@/lib/cards/summaryCards";
+import { checkSummaryCardShape } from "@/lib/cards/summaryCards";
 import {
 	MAX_VIEW_ITEMS,
 	type DashboardChartItem,
+	type DashboardCardsItem,
 	type DashboardTableConfig,
 	type DashboardTableItem,
 	type DashboardViewConfig,
@@ -25,6 +28,137 @@ export function chartItems( view: DashboardViewConfig ): DashboardChartItem[] {
 	return view.items.filter( ( item ): item is DashboardChartItem => item.kind === "chart" );
 }
 
+export function cardsItems( view: DashboardViewConfig ): DashboardCardsItem[] {
+	return view.items.filter( ( item ): item is DashboardCardsItem => item.kind === "cards" );
+}
+
+export function canAddCardsRow( view: DashboardViewConfig ) {
+	return cardsItems( view ).length === 0 && canAddItem( view );
+}
+
+export function canAddSummaryCard( row: DashboardCardsItem ) {
+	return row.cards.length < 5;
+}
+
+function validCardsRow( row: DashboardCardsItem ) {
+	return (
+		row.cards.length > 0 &&
+		row.cards.length <= 5 &&
+		new Set( row.cards.map( ( card ) => card.id ) ).size === row.cards.length &&
+		row.cards.every( ( card ) => checkSummaryCardShape( card ).ok )
+	);
+}
+
+export function withAddedCardsRow( view: DashboardViewConfig, row: DashboardCardsItem ): DashboardViewConfig {
+	return withAddedItem( view, row );
+}
+
+export function withUpdatedSummaryCard(
+	view: DashboardViewConfig,
+	rowId: string,
+	card: SummaryCard
+): DashboardViewConfig {
+	const row = cardsItems( view ).find( ( item ) => item.id === rowId );
+	if ( !row || !row.cards.some( ( current ) => current.id === card.id ) || !checkSummaryCardShape( card ).ok ) {
+		return view;
+	}
+	return {
+		...view,
+		items: view.items.map( ( item ) =>
+			item.kind === "cards" && item.id === rowId
+				? { ...item, cards: item.cards.map( ( current ) => ( current.id === card.id ? card : current ) ) }
+				: item
+		),
+	};
+}
+
+export function withAddedSummaryCard(
+	view: DashboardViewConfig,
+	rowId: string,
+	card: SummaryCard
+): DashboardViewConfig {
+	const row = cardsItems( view ).find( ( item ) => item.id === rowId );
+	if (
+		!row ||
+		!canAddSummaryCard( row ) ||
+		!checkSummaryCardShape( card ).ok ||
+		view.items.some(
+			( item ) => item.kind === "cards" && item.cards.some( ( current ) => current.id === card.id )
+		)
+	) {
+		return view;
+	}
+	return {
+		...view,
+		items: view.items.map( ( item ) =>
+			item.kind === "cards" && item.id === rowId ? { ...item, cards: [ ...item.cards, card ] } : item
+		),
+	};
+}
+
+export function withoutSummaryCard(
+	view: DashboardViewConfig,
+	rowId: string,
+	cardId: string
+): DashboardViewConfig {
+	const row = cardsItems( view ).find( ( item ) => item.id === rowId );
+	if ( !row || !row.cards.some( ( card ) => card.id === cardId ) ) {
+		return view;
+	}
+	if ( row.cards.length === 1 ) {
+		return withoutItem( view, rowId );
+	}
+	return {
+		...view,
+		items: view.items.map( ( item ) =>
+			item.kind === "cards" && item.id === rowId
+				? { ...item, cards: item.cards.filter( ( card ) => card.id !== cardId ) }
+				: item
+		),
+	};
+}
+
+export function withReorderedSummaryCard(
+	view: DashboardViewConfig,
+	rowId: string,
+	sourceId: string,
+	targetId: string
+): DashboardViewConfig {
+	const row  = cardsItems( view ).find( ( item ) => item.id === rowId );
+	if ( !row ) {
+		return view;
+	}
+	const from = row.cards.findIndex( ( card ) => card.id === sourceId );
+	const to   = row.cards.findIndex( ( card ) => card.id === targetId );
+	if ( from < 0 || to < 0 || from === to ) {
+		return view;
+	}
+	return {
+		...view,
+		items: view.items.map( ( item ) => {
+			if ( item.kind !== "cards" || item.id !== rowId ) {
+				return item;
+			}
+			return { ...item, cards: moved( item.cards, from, to ) };
+		} ),
+	};
+}
+
+export function withMovedSummaryCard(
+	view: DashboardViewConfig,
+	rowId: string,
+	cardId: string,
+	direction: -1 | 1
+): DashboardViewConfig {
+	const row    = cardsItems( view ).find( ( item ) => item.id === rowId );
+	if ( !row ) {
+		return view;
+	}
+	const index  = row.cards.findIndex( ( card ) => card.id === cardId );
+	const target = row.cards[ index + direction ];
+	return index < 0 || !target ? view : withReorderedSummaryCard( view, rowId, cardId, target.id );
+}
+
 export function canAddItem( view: DashboardViewConfig ) {
 	return view.items.length < MAX_VIEW_ITEMS;
 }
@@ -35,7 +169,13 @@ export function canRemoveItem( view: DashboardViewConfig ) {
 }
 
 export function withAddedItem( view: DashboardViewConfig, item: DashboardViewItem ): DashboardViewConfig {
-	return canAddItem( view ) ? { ...view, items: [ ...view.items, item ] } : view;
+	if ( !canAddItem( view ) || view.items.some( ( current ) => current.id === item.id ) ) {
+		return view;
+	}
+	if ( item.kind === "cards" && ( !canAddCardsRow( view ) || !validCardsRow( item ) ) ) {
+		return view;
+	}
+	return { ...view, items: [ ...view.items, item ] };
 }
 
 export function withUpdatedTable(
@@ -109,7 +249,15 @@ export function withDuplicatedTable(
 // A duplicated view gets new ids for every item, charts included.
 export function withNewItemIds(
 	items: readonly DashboardViewItem[],
-	makeId: ( kind: DashboardViewItem["kind"] ) => string
+	makeId: ( kind: DashboardViewItem["kind"] | "card" ) => string
 ): DashboardViewItem[] {
-	return items.map( ( item ) => ( { ...item, id: makeId( item.kind ) } ) );
+	return items.map( ( item ) =>
+		item.kind === "cards"
+			? {
+					...item,
+					id: makeId( item.kind ),
+					cards: item.cards.map( ( card ) => ( { ...card, id: makeId( "card" ) } ) ),
+				}
+			: { ...item, id: makeId( item.kind ) }
+	);
 }

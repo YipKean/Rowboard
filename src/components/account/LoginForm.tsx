@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button/Button";
@@ -53,9 +52,10 @@ export default function LoginForm( { next }: { next: string } ) {
 				{ session.status === "off" && (
 					<>
 						<p className={ styles.note }>{ t( "login.off" ) }</p>
-						<Link className={ styles.backLink } href="/">
+						{ /* eslint-disable-next-line @next/next/no-html-link-for-pages -- a page load, so Back from the dashboard can warn */ }
+						<a className={ styles.backLink } href="/">
 							{ t( "login.back" ) }
-						</Link>
+						</a>
 					</>
 				) }
 				{ session.status === "signedIn" && (
@@ -66,9 +66,10 @@ export default function LoginForm( { next }: { next: string } ) {
 								role: t( `roles.${ session.role }` ),
 							} ) }
 						</p>
-						<Link className={ styles.backLink } href="/">
+						{ /* eslint-disable-next-line @next/next/no-html-link-for-pages -- a page load, so Back from the dashboard can warn */ }
+						<a className={ styles.backLink } href="/">
 							{ t( "login.back" ) }
-						</Link>
+						</a>
 					</>
 				) }
 				{ session.status !== "off" && session.status !== "signedIn" && (

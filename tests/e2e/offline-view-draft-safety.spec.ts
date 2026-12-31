@@ -14,6 +14,7 @@ import {
 	saveViewName,
 	viewsFile,
 } from "../support/viewDrafts";
+import { addFromMenu } from "../support/addMenu";
 
 const draftSaved = "Draft saved on this device. Review it before publishing.";
 
@@ -193,8 +194,8 @@ test( "sign-out discards only the drafts it showed and refuses a draft saved whi
 						).length ?? 0
 				)
 			)
-			// The sign-out observer and the attempted save both wait for the account lock.
-			.toBe( 2 );
+			// The sign-out observer, this tab's copy of the typed name and the attempted save wait for the lock.
+			.toBe( 3 );
 		release();
 
 		await expect( first.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();
@@ -514,7 +515,7 @@ test( "a returning dataset separates an edited fallback from the restored server
 		await signInAs( owner.request, "owner" );
 		const setup  = await owner.newPage();
 		await setup.goto( "/" );
-		await setup.getByRole( "button", { name: "Add table", exact: true } ).click();
+		await addFromMenu( setup, "Table" );
 		const dialog = setup.getByRole( "dialog", { name: "Add table", exact: true } );
 		await dialog
 			.getByLabel( "Choose JSON or SQLite file" )

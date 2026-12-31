@@ -8,8 +8,12 @@ import type { FormatDesk } from "@/lib/messageFormats/recentMessages";
  * Every source this dashboard can read. `liveSources` are the ones the server lists beside the first.
  * Notifications are read with the formats on `desk`.
  */
-export function dashboardAdapters( liveSources: readonly LiveSource[], desk?: FormatDesk ) {
-	return createSourceCatalogue(
+export function dashboardAdapters(
+	liveSources: readonly LiveSource[],
+	desk?: FormatDesk,
+	receivedOrder: readonly string[] = []
+) {
+	const adapters = createSourceCatalogue(
 		{ notificationReceiver: createNotificationProvider( desk ), demo: demoProvider },
 		[
 			{
@@ -31,4 +35,14 @@ export function dashboardAdapters( liveSources: readonly LiveSource[], desk?: Fo
 			} ) ),
 		]
 	);
+	return adapters.map( ( adapter ) => {
+		if ( !adapter.discoversFields || !receivedOrder.includes( adapter.sourceId ) ) {
+			return adapter;
+		}
+		const dataset = adapter.dataset;
+		return {
+			...adapter,
+			dataset: { ...dataset, capabilities: { ...dataset.capabilities, newestFirstBy: "receivedAt" } },
+		};
+	} );
 }

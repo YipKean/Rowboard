@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button/Button";
 import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import SingleChoiceDropdown from "@/components/dropdown/SingleChoiceDropdown";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import type { FieldType, ImportedDatasetSnapshot, SnapshotReplaceResult } from "@/lib/datasets/contracts";
 import { unresolvedReplacementReferences } from "@/lib/datasets/replacement";
 import { pageWorkspaceScope } from "@/lib/session/workspaceScope";
@@ -140,6 +141,8 @@ export default function ImportDatasetWizard( {
 	>( null );
 	const fileInputRef                                       = useRef<HTMLInputElement>( null );
 	const replaceButtonRef                                   = useRef<HTMLButtonElement>( null );
+	// A chosen file until it is imported. After a replacement its source list stays, already used.
+	useUnsavedEditor( loading || !!candidate || ( !success && ( !!jsonInspection || !!sqliteBytes ) ) );
 
 	function clearSelectedFile() {
 		setChosenUploads( undefined );

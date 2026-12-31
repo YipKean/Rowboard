@@ -1,5 +1,6 @@
 "use client";
 
+import type { Coverage } from "@/lib/dashboard/coverage";
 import { Button } from "@/components/ui/button/Button";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +15,7 @@ import ExpandingActionButton from "@/components/ui/expanding-button/ExpandingAct
 import ActionIcon from "@/components/ui/icons/ActionIcon";
 import { Modal } from "@/components/ui/dialog/Modal";
 import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import SingleChoiceDropdown from "@/components/dropdown/SingleChoiceDropdown";
 import TableFieldsEditor from "@/components/review/TableFieldsEditor";
 import { lookupOptions } from "./useDashboardReview";
@@ -42,6 +44,7 @@ type Props = {
 	filterTabs: ReviewFilterTab[];
 	activeFilterId: string;
 	unavailableFilterCount: number;
+	coverage: Coverage;
 	hasMore: boolean;
 	isShowingLookups?: boolean;
 	mobilePinSourceIds?: string[];
@@ -75,6 +78,7 @@ export default function ReviewFields( {
 	filterTabs,
 	activeFilterId,
 	unavailableFilterCount,
+	coverage,
 	hasMore,
 	onFilterChange,
 	onUpdate,
@@ -83,6 +87,9 @@ export default function ReviewFields( {
 	const t                                               = useTranslations( "review.tableFields" );
 	const fieldCopy                                       = useTranslations( "review.fieldEditor" );
 	const [ draft, setDraft ]                             = useState<FieldDraft | null>( null );
+	// The draft as the dialog opened it. Both outlive the dialog while the user visits Lookups.
+	const [ openedDraft, setOpenedDraft ]                 = useState<FieldDraft | null>( null );
+	useUnsavedEditor( !!draft && JSON.stringify( draft ) !== JSON.stringify( openedDraft ) );
 	const [ fieldDialogOpen, setFieldDialogOpen ]         = useState( false );
 	const [ editingId, setEditingId ]                     = useState<string | null>( null );
 	const [ fieldError, setFieldError ]                   = useState<FieldDialogError | null>( null );
@@ -152,12 +159,17 @@ export default function ReviewFields( {
 		type: field.type === "multiple" ? "multi-select" : field.type,
 	} ) );
 
+	const _openDraft = ( next: FieldDraft ) => {
+		setDraft( next );
+		setOpenedDraft( next );
+		setFieldDialogOpen( true );
+	};
+
 	const openNewField = ( event: MouseEvent<HTMLButtonElement> ) => {
 		setOpenerElement( event.currentTarget );
 		setEditingId( null );
 		setFieldError( null );
-		setDraft( emptyFieldDraft( newId( "review-field" ), lookups[ 0 ]?.id ?? "" ) );
-		setFieldDialogOpen( true );
+		_openDraft( emptyFieldDraft( newId( "review-field" ), lookups[ 0 ]?.id ?? "" ) );
 	};
 
 	const openEditField = ( field: ReviewField ) => {
@@ -165,8 +177,7 @@ export default function ReviewFields( {
 		setOpenerElement( activeElement instanceof HTMLElement ? activeElement : null );
 		setEditingId( field.id );
 		setFieldError( null );
-		setDraft( fieldDraftFrom( field ) );
-		setFieldDialogOpen( true );
+		_openDraft( fieldDraftFrom( field ) );
 	};
 
 	const closeFieldDialog = () => {
@@ -330,6 +341,7 @@ export default function ReviewFields( {
 			filterTabs            ={ filterTabs }
 			activeFilterId        ={ activeFilterId }
 			unavailableFilterCount={ unavailableFilterCount }
+			coverage              ={ coverage }
 			hasMore               ={ hasMore }
 			loadedCount           ={ filterTabs[ 0 ]?.count ?? 0 }
 			onFilterChange        ={ onFilterChange }
@@ -433,6 +445,7 @@ export default function ReviewFields( {
 					) }
 				</section>
 				<PreFilterSettingsEditor
+					context              ="production"
 					fields               ={ preFilterFields }
 					filters              ={ table.preFilters ?? [] }
 					filterNamePlaceholder={ t( "filterExample" ) }

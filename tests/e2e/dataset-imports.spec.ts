@@ -2,10 +2,11 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { addFromMenu } from "../support/addMenu";
 
 async function openImport( page: Page ) {
 	await expect( page.getByRole( "button", { name: "Save view" } ) ).toBeEnabled();
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const dialog = page.getByRole( "dialog" );
 	return dialog;
 }
@@ -75,7 +76,7 @@ test( "JSON snapshots survive reload and can be added to another view", async ( 
 	await settings.getByRole( "button", { name: "New view", exact: true } ).click();
 	await settings.getByRole( "button", { name: "Done", exact: true } ).click();
 	await expect( inventory ).toHaveCount( 0 );
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const addTable        = page.getByRole( "dialog", { name: "Add table", exact: true } );
 	await addTable.getByRole( "button", { name: /^Dataset:/ } ).click();
 	await addTable.getByRole( "menuitemradio", { name: "inventory", exact: true } ).click();

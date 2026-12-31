@@ -1,4 +1,5 @@
 import { hasOfflineViewDrafts } from "./offlineViewDrafts";
+import { hasViewWorkingCopies } from "./viewWorkingCopy";
 import type { DatasetDefinition } from "@/lib/datasets/contracts";
 import { workspaceStorage } from "@/lib/session/scopedStorage";
 import { pageWorkspaceScope, scopedName, scopeIsCurrent } from "@/lib/session/workspaceScope";
@@ -29,6 +30,8 @@ export type ViewStore = {
 
 export type LoadedViews = {
 	config: DashboardConfig | null;
+	// The complete saved document as read, views this device cannot open included.
+	document: DashboardConfig | null;
 	store: ViewStore;
 	offline: boolean;
 	// The server wants a sign-in; this browser's cached copy is shown and nothing is saved.
@@ -36,10 +39,21 @@ export type LoadedViews = {
 	cacheWarning?: boolean;
 };
 
+/** The complete saved document that refused a write, and its revision. */
+export type LatestViews = { config: DashboardConfig | null; revision: string };
+
 export class ViewNetworkError extends Error {}
-export class ViewConflictError extends Error {}
+export class ViewConflictError extends Error {
+	constructor( readonly latest: LatestViews ) {
+		super( "The saved views changed since they were read." );
+	}
+}
+// The server answered, but not in a form that says what it did or what it holds.
+export class ViewResponseError extends Error {}
 export class ViewSignedOutError extends Error {}
 export class ViewForbiddenError extends Error {}
+/** The server read the views and will not take them: sending the same again cannot help. */
+export class ViewRejectedError extends Error {}
 export class ViewUpdateRequiredError extends Error {}
 
 class ReadRejectedError extends Error {
@@ -81,31 +95,26 @@ export async function loadViewConfig( datasets: DatasetDefinition[] ): Promise<L
 		const cacheWarning = !( await _writeServerCache( text, response.revision ?? "", before ) );
 		return _loaded( text, datasets, "server", response.revision ?? "", false, cacheWarning );
 	}
-	// An absent server copy is a conflict for an existing draft, never an invitation to restore its old base.
-	if ( hasOfflineViewDrafts() ) {
+	// An absent server copy is a conflict for an existing draft or kept edit, never an invitation to restore
+	// its old base. Views saved only in this browser were never there, so a kept edit does not hold them back.
+	if ( hasOfflineViewDrafts() || ( cache.mode === "server" && hasViewWorkingCopies() ) ) {
 		return _loaded( null, datasets, "server", response.revision ?? "", false, cache.warning );
 	}
 	return _seedServer( cache.text, datasets, response.revision ?? "", cache.warning );
 }
 
+/**
+ * Replaces the saved document with `config`, which holds every view to keep, hidden ones included. Only the
+ * revision `store` names is replaced; anything newer is refused with what is there now.
+ */
 export async function saveViewConfig( config: DashboardConfig, store: ViewStore ): Promise<ViewStore> {
 	if ( store.unreadable ) {
 		throw new ViewUpdateRequiredError();
 	}
-	const ids          = new Set( config.views.map( ( view ) => view.id ) );
-	if ( store.hiddenViews.some( ( view ) => ids.has( view.id ) ) ) {
-		throw new Error( "A view this device cannot open has the same id." );
-	}
-	const text         = serializeDashboardConfig( { ...config, views: [ ...config.views, ...store.hiddenViews ] } );
+	const text         = serializeDashboardConfig( config );
 	if ( store.mode === "local" ) {
-		const current = _readCache();
-		if ( current.warning ) {
-			throw new Error( "Could not read this browser’s saved views." );
-		}
-		if ( ( current.text ?? "" ) !== store.revision ) {
-			throw new ViewConflictError();
-		}
-		_writeLocalCache( text );
+		// The check and the write are one step, so two tabs cannot both pass the check.
+		await _withCacheLock( cacheKey, () => _replaceLocal( text, store.revision ) );
 		return { ...store, revision: text };
 	}
 	const scope        = pageWorkspaceScope();
@@ -131,15 +140,84 @@ export async function saveViewConfig( config: DashboardConfig, store: ViewStore 
 		throw new ViewForbiddenError();
 	}
 	if ( response.status === 409 ) {
-		const body = await response.json().catch( () => null );
-		throw body?.updateRequired ? new ViewUpdateRequiredError() : new ViewConflictError();
+		const latest = _latestViews( await _answer( response ) );
+		// The offline copy follows the server. A removed server copy leaves the last readable one.
+		if ( latest.config ) {
+			await _writeServerCache( serializeDashboardConfig( latest.config ), latest.revision, before );
+		}
+		throw new ViewConflictError( latest );
+	}
+	if ( response.status === 400 || response.status === 413 || response.status === 422 ) {
+		throw new ViewRejectedError();
 	}
 	if ( !response.ok ) {
 		throw new Error( "Saved views could not be written." );
 	}
-	const { revision } = ( await response.json() ) as { revision: string };
+	const revision     = ( await _answer( response ) )?.revision;
+	if ( typeof revision !== "string" ) {
+		throw new ViewResponseError();
+	}
 	const cacheWarning = !( await _writeServerCache( text, revision, before ) );
 	return { ...store, revision, cacheWarning };
+}
+
+async function _answer( response: Response ) {
+	try {
+		return await response.json();
+	} catch ( error ) {
+		// Anything but bad JSON is a connection that dropped mid-answer.
+		throw error instanceof SyntaxError ? new ViewResponseError() : new ViewNetworkError();
+	}
+}
+
+// The body of a 409: either the server needs a newer page, or what it holds now.
+function _latestViews( body: { updateRequired?: unknown; revision?: unknown; config?: unknown } | null ) {
+	if ( body?.updateRequired ) {
+		throw new ViewUpdateRequiredError();
+	}
+	if ( typeof body?.revision !== "string" || body.config === undefined ) {
+		throw new ViewResponseError();
+	}
+	const config = body.config === null ? null : parseDashboardConfig( body.config );
+	if ( body.config !== null && !config ) {
+		throw new ViewUpdateRequiredError();
+	}
+	return { config, revision: body.revision };
+}
+
+function _replaceLocal( text: string, revision: string ) {
+	const current = _readCache();
+	if ( current.warning ) {
+		throw new Error( "Could not read this browser’s saved views." );
+	}
+	if ( ( current.text ?? "" ) !== revision ) {
+		throw new ViewConflictError( _localViews( current.text ) );
+	}
+	_writeLocalCache( text );
+}
+
+function _localViews( text: string | null ): LatestViews {
+	if ( !text ) {
+		return { config: null, revision: "" };
+	}
+	let config: DashboardConfig | null = null;
+	try {
+		config = parseDashboardConfig( JSON.parse( text ) );
+	} catch {
+		// Not JSON: a build that stored something else, handled like any views this one cannot read.
+	}
+	if ( !config ) {
+		throw new ViewUpdateRequiredError();
+	}
+	return { config, revision: text };
+}
+
+async function _withCacheLock<T>( key: string, task: () => T ): Promise<T> {
+	if ( typeof navigator === "undefined" || !navigator.locks ) {
+		return task();
+	}
+	// Async, so a task that fails always releases the lock: Node keeps it after a synchronous throw.
+	return navigator.locks.request( scopedName( key ), async () => task() );
 }
 
 /**
@@ -273,7 +351,7 @@ async function _writeServerCache(
 	isCurrent = () => true
 ) {
 	try {
-		const commit = async () => {
+		const commit = () => {
 			const current = _cacheEnvelope();
 			if ( !isCurrent() || !scopeIsCurrent() || before === undefined || current === undefined ) {
 				return false;
@@ -285,10 +363,7 @@ async function _writeServerCache(
 			workspaceStorage.set( serverCacheKey, next );
 			return true;
 		};
-		if ( typeof navigator !== "undefined" && navigator.locks ) {
-			return await navigator.locks.request( scopedName( serverCacheKey ), commit );
-		}
-		return await commit();
+		return await _withCacheLock( serverCacheKey, commit );
 	} catch {
 		return false;
 	}
@@ -344,6 +419,7 @@ function _loaded(
 	const unreadable              = raw !== null && !parseDashboardConfig( raw );
 	return {
 		config,
+		document: raw ? parseDashboardConfig( raw ) : null,
 		store: { mode, revision, hiddenViews, ...( unreadable ? { unreadable } : {} ) },
 		offline,
 		signedOut: false,

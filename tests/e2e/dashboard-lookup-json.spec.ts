@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addFromMenu } from "../support/addMenu";
 
 const listJson = JSON.stringify( {
 	version: 1,
@@ -12,7 +13,7 @@ const listJson = JSON.stringify( {
 
 async function importRecords( page: Page, extra: { code: string; merchant: string }[] = [] ) {
 	await expect( page.getByRole( "button", { name: "Save view" } ) ).toBeEnabled();
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const dialog = page.getByRole( "dialog" );
 	await dialog
 		.getByLabel( "Choose JSON or SQLite file" )
@@ -301,7 +302,7 @@ test( "a custom rule from Create and assign updates the displayed chart and leav
 	await page.getByRole( "button", { name: "Overview", exact: true } ).click();
 	await addSmartField( page, table, "Shared type", false );
 	await addSmartField( page, table, "Own type", true );
-	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+	await addFromMenu( page, "Chart" );
 	const chartEditor = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 	for ( const [ label, name ] of [
 		[ "Dataset", "spend" ],

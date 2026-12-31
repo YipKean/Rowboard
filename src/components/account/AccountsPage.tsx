@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 import type { SessionState } from "@/lib/session/session";
@@ -23,9 +22,9 @@ function AccessNote( { session }: { session: SessionState } ) {
 		return (
 			<>
 				<p className={ styles.note }>{ t( "accounts.states.signedOut" ) }</p>
-				<Link className={ styles.backLink } href="/login?next=/accounts">
+				<a className={ styles.backLink } href="/login?next=/accounts">
 					{ t( "accounts.signIn" ) }
-				</Link>
+				</a>
 			</>
 		);
 	}
@@ -62,9 +61,10 @@ export default function AccountsPage() {
 				<p className={ styles.kicker }>{ t( "kicker" ) }</p>
 				<h1 id={ headingId }>{ t( "title" ) }</h1>
 				<AccessNote session={ session } />
-				<Link className={ styles.backLink } href="/">
+				{ /* eslint-disable-next-line @next/next/no-html-link-for-pages -- a page load, so Back from the dashboard can warn */ }
+				<a className={ styles.backLink } href="/">
 					{ t( "back" ) }
-				</Link>
+				</a>
 			</section>
 			{ isOwner && <AccountsManager owner={ session.username } onAccessChanged={ refreshSession } /> }
 		</main>

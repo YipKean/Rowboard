@@ -1,4 +1,4 @@
-import { parseLiveSources, type LiveSource } from "@/lib/datasets/liveSources";
+import { FIRST_SOURCE_ID, parseLiveSources, type LiveSource } from "@/lib/datasets/liveSources";
 import { workspaceStorage } from "@/lib/session/scopedStorage";
 
 const CACHE_KEY     = "general-data-dashboard.live-sources.v1";
@@ -24,19 +24,31 @@ function _store( sources: LiveSource[] ) {
 }
 
 /** The server's list, or the last one this browser saw when the server cannot be read or wants a sign-in. */
-export async function loadLiveSources(): Promise<LiveSource[]> {
-	const stored = _stored();
+export type LiveCatalogue = { sources: LiveSource[]; receivedOrder: string[] };
+
+export async function loadLiveSources(): Promise<LiveCatalogue> {
+	const stored   = _stored();
+	const fallback = { sources: stored ?? [], receivedOrder: [] };
 	try {
-		const response = await fetch( "/api/sources", {
+		const response      = await fetch( "/api/sources", {
 			cache: "no-store",
 			signal: AbortSignal.timeout( stored ? REFRESH_MS : FIRST_LOAD_MS ),
 		} );
-		const sources  = response.ok ? parseLiveSources( ( await response.json() )?.sources ) : null;
-		if ( sources ) {
-			_store( sources );
+		const value         = response.ok ? await response.json() : null;
+		const sources       = parseLiveSources( value?.sources );
+		if ( !sources ) {
+			return fallback;
 		}
-		return sources ?? stored ?? [];
+		_store( sources );
+		// A cached source list never carries a promise about a newly changed receiver.
+		const known         = new Set( [ FIRST_SOURCE_ID, ...sources.map( ( { id } ) => id ) ] );
+		const receivedOrder = Array.isArray( value.receivedOrder )
+			? value.receivedOrder.filter(
+					( id: unknown ): id is string => typeof id === "string" && known.has( id )
+				)
+			: [];
+		return { sources, receivedOrder };
 	} catch {
-		return stored ?? [];
+		return fallback;
 	}
 }

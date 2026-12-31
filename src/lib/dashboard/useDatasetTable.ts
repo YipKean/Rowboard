@@ -1,11 +1,19 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { DatasetBinding, FilterOptions, DatasetRecord, DatasetSession } from "../datasets/contracts";
+import type {
+	DatasetBinding,
+	DatasetPage,
+	FilterOptions,
+	DatasetRecord,
+	DatasetSession,
+} from "../datasets/contracts";
 import { DatasetReadError, isDatasetPage } from "../datasets/contracts";
 import { fetchLimitFor, type DashboardTableConfig } from "./contracts";
 
-type RequestMode  = "manual" | "older" | "background";
-type RefreshPause =
+import { readTableWindow, type TableReadMode as RequestMode } from "./readTableWindow";
+import type { ReadBound } from "./orderedRead";
+const emptyPage: DatasetPage = { records: [], nextCursor: null };
+type RefreshPause            =
 	| "datasetUnavailable"
 	| "connectionRequired"
 	| "savedRecords"
@@ -15,13 +23,19 @@ type RefreshPause =
 	| "viewingDetails"
 	| "viewingOlder"
 	| "viewingLaterPage"
-	| "backgroundRefresh";
+	| "backgroundRefresh"
+	| "refreshWindowFull";
 
 type DetailState = { value: DatasetRecord | null; error: DatasetReadError["code"] | null; loading: boolean };
 
 const emptyDetail: DetailState = { value: null, error: null, loading: false };
 
-export function useDatasetTable( adapter: DatasetBinding | undefined, table: DashboardTableConfig ) {
+export function useDatasetTable(
+	adapter: DatasetBinding | undefined,
+	table: DashboardTableConfig,
+	bound?: ReadBound,
+	demandKey = ""
+) {
 	const mounted                                        = useRef( true );
 	const sessionRef                                     = useRef<DatasetSession | null>( null );
 	const controller                                     = useRef<AbortController | null>( null );
@@ -30,8 +44,9 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 	const requestSequence                                = useRef( 0 );
 	const cursorRef                                      = useRef<string | null>( null );
 	const newestPageRef                                  = useRef( true );
-	const laterPageRef                                   = useRef( false );
-	const recordsRef                                     = useRef<DatasetRecord[]>( [] );
+	const currentPageRef                                 = useRef( 1 );
+	const refreshDeferredRef                             = useRef( false );
+	const pageRef                                        = useRef<DatasetPage>( emptyPage );
 	const expandedRef                                    = useRef( new Set<string>() );
 	const timer                                          = useRef<ReturnType<typeof setTimeout> | null>( null );
 	const lastSuccessfulAt                               = useRef<number | null>( null );
@@ -42,6 +57,8 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 	const [ records, setRecords ]                        = useState<DatasetRecord[]>( [] );
 	const [ expanded, setExpanded ]                      = useState<Set<string>>( new Set() );
 	const [ details, setDetails ]                        = useState<Record<string, DetailState>>( {} );
+	const [ refreshDeferred, setRefreshDeferred ]        = useState( false );
+	const [ sourcePartial, setSourcePartial ]            = useState( false );
 	const [ cursor, setCursor ]                          = useState<string | null>( null );
 	const [ newestPage, setNewestPage ]                  = useState( true );
 	const [ viewingLaterPage, setViewingLaterPageState ] = useState( false );
@@ -91,8 +108,11 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 			clearTimer();
 			if ( clearRecords ) {
 				setRecords( [] );
+				setSourcePartial( false );
+				refreshDeferredRef.current = false;
+				setRefreshDeferred( false );
 				setOptions( {} );
-				recordsRef.current = [];
+				pageRef.current            = emptyPage;
 			}
 			setCursor( null );
 			cursorRef.current        = null;
@@ -136,7 +156,8 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 				!visibleRef.current ||
 				!onlineRef.current ||
 				!newestPageRef.current ||
-				laterPageRef.current ||
+				currentPageRef.current > 1 ||
+				refreshDeferredRef.current ||
 				expandedRef.current.size > 0
 			) {
 				return;
@@ -147,7 +168,8 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 					!visibleRef.current ||
 					!onlineRef.current ||
 					!newestPageRef.current ||
-					laterPageRef.current ||
+					currentPageRef.current > 1 ||
+					refreshDeferredRef.current ||
 					expandedRef.current.size > 0 ||
 					requestMode.current
 				) {
@@ -165,8 +187,12 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 				return;
 			}
 			if (
-				mode === "background" &&
-				( !newestPageRef.current || laterPageRef.current || expandedRef.current.size )
+				( mode === "background" || mode === "fill" ) &&
+				( !visibleRef.current ||
+					!onlineRef.current ||
+					!newestPageRef.current ||
+					currentPageRef.current > 1 ||
+					expandedRef.current.size )
 			) {
 				return;
 			}
@@ -178,22 +204,24 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 			const previousNewest = newestPageRef.current;
 			controller.current   = active;
 			requestMode.current  = mode;
-			if ( mode === "background" ) {
-				setBackgroundLoading( true );
-			} else {
-				setLoading( true );
+			const automatic      = mode === "background" || mode === "fill";
+			setBackgroundLoading( automatic );
+			setLoading( !automatic );
+			if ( !automatic ) {
 				setError( null );
 			}
 			const before         = mode === "older" ? requestedCursor : null;
 			try {
 				const session            = ( sessionRef.current ??= adapter.createSession() );
-				const page               = await session.read(
+				const page               = await readTableWindow(
+					session,
+					adapter.dataset,
+					active.signal,
 					{ limit: fetchLimit, cursor: before, filters: allowedFilters, sort },
-					active.signal
+					mode,
+					pageRef.current,
+					bound
 				);
-				if ( !isDatasetPage( page, adapter.dataset ) ) {
-					throw new DatasetReadError( "invalid-response", "The dataset returned an invalid page." );
-				}
 				if (
 					!mounted.current ||
 					active.signal.aborted ||
@@ -202,9 +230,18 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 				) {
 					return;
 				}
-				const next               = mode === "older" ? [ ...recordsRef.current, ...page.records ] : page.records;
-				recordsRef.current       = next;
-				setRecords( next );
+				if ( !page ) {
+					refreshDeferredRef.current = true;
+					setRefreshDeferred( true );
+					return;
+				}
+				if ( mode === "manual" || mode === "background" ) {
+					refreshDeferredRef.current = false;
+					setRefreshDeferred( false );
+				}
+				pageRef.current          = page;
+				setRecords( page.records );
+				setSourcePartial( !!page.partial );
 				setOptions( page.options || {} );
 				cursorRef.current        = page.nextCursor;
 				setCursor( page.nextCursor );
@@ -251,7 +288,7 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 				}
 			}
 		},
-		[ adapter, allowedFilters, clearTimer, fetchLimit, lock, schedule, sort ]
+		[ adapter, bound, allowedFilters, clearTimer, fetchLimit, lock, schedule, sort ]
 	);
 	loadRef.current = load;
 
@@ -270,6 +307,26 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 			session?.close?.();
 		};
 	}, [ abortDetails, adapter, clearTimer, resetState ] );
+
+	// A different local filter can reuse the same loaded pages, but never an in-flight continuation.
+	const previousDemand = useRef( demandKey );
+	const bounded        = !!bound;
+	useEffect( () => {
+		if ( previousDemand.current === demandKey ) {
+			return;
+		}
+		previousDemand.current = demandKey;
+		controller.current?.abort();
+		if ( !lastSuccessfulAt.current ) {
+			if ( requestMode.current ) {
+				void loadRef.current( "manual" );
+			}
+			return;
+		}
+		if ( bounded && cursorRef.current && newestPageRef.current ) {
+			void loadRef.current( "fill" );
+		}
+	}, [ demandKey, bounded ] );
 
 	useEffect( () => {
 		if ( !adapter?.createSession ) {
@@ -309,10 +366,10 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 			!onlineRef.current ||
 			expanded.size > 0 ||
 			!newestPageRef.current ||
-			laterPageRef.current ||
+			currentPageRef.current > 1 ||
 			!lastSuccessfulAt.current
 		) {
-			if ( requestMode.current === "background" ) {
+			if ( requestMode.current === "background" || requestMode.current === "fill" ) {
 				controller.current?.abort();
 			}
 			clearTimer();
@@ -336,20 +393,15 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 		return loadRef.current( "manual", null );
 	}, [ abortDetails, clearTimer ] );
 
-	// Records on a later numbered page stay where they are: a refresh would
-	// shift them under the reader. Set during layout, so a background read
-	// already on its way is cancelled before its records can land.
-	const setViewingLaterPage = useCallback(
-		( value: boolean ) => {
-			if ( laterPageRef.current === value ) {
+	// Any numbered page change cancels a head read so its rows hold still.
+	const setTablePage = useCallback(
+		( page: number ) => {
+			if ( currentPageRef.current === page ) {
 				return;
 			}
-			laterPageRef.current = value;
-			setViewingLaterPageState( value );
-			if ( !value ) {
-				return;
-			}
-			if ( requestMode.current === "background" ) {
+			currentPageRef.current = page;
+			setViewingLaterPageState( page > 1 );
+			if ( requestMode.current !== "older" ) {
 				controller.current?.abort();
 			}
 			clearTimer();
@@ -452,6 +504,9 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 		if ( expanded.size > 0 ) {
 			return "viewingDetails";
 		}
+		if ( refreshDeferred ) {
+			return "refreshWindowFull";
+		}
 		if ( !newestPage ) {
 			return "viewingOlder";
 		}
@@ -469,6 +524,11 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 		expanded,
 		details,
 		cursor,
+		extent: {
+			cursor,
+			sourcePartial: sourcePartial || refreshDeferred,
+			stop: cursor !== null ? ( "page" as const ) : ( "end" as const ),
+		},
 		newestPage,
 		loading,
 		backgroundLoading,
@@ -477,7 +537,7 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 		pauseReason,
 		refresh,
 		loadOlder,
-		setViewingLaterPage,
+		setTablePage,
 		toggleExpanded,
 		lock,
 	};

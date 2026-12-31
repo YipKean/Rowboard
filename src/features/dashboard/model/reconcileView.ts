@@ -8,20 +8,20 @@ export function reconcileViewFields(
 ): DashboardViewConfig {
 	return {
 		...view,
-		items: view.items.map( ( table ) => {
-			if ( table.kind === "chart" ) {
-				return table;
+		items: view.items.map( ( item ) => {
+			if ( item.kind !== "table" ) {
+				return item;
 			}
-			const reviewIds = reviewFieldsByDataset.get( table.datasetId );
+			const reviewIds = reviewFieldsByDataset.get( item.datasetId );
 			const hasField  = ( id: string ) => !id.startsWith( "review-" ) || !!reviewIds?.has( id );
 			return {
-				...table,
-				reviewFieldIds: table.reviewFieldIds?.filter( hasField ),
-				reviewFieldOrder: table.reviewFieldOrder?.filter( hasField ),
-				preFilters: table.preFilters?.filter( ( filter ) =>
+				...item,
+				reviewFieldIds: item.reviewFieldIds?.filter( hasField ),
+				reviewFieldOrder: item.reviewFieldOrder?.filter( hasField ),
+				preFilters: item.preFilters?.filter( ( filter ) =>
 					filter.conditions.every( ( condition ) => hasField( condition.fieldId ) )
 				),
-				mobilePinnedFieldIds: table.mobilePinnedFieldIds?.filter( hasField ),
+				mobilePinnedFieldIds: item.mobilePinnedFieldIds?.filter( hasField ),
 			};
 		} ),
 	};

@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Button } from "@/components/ui/button/Button";
-import FilterConditionEditor from "@/components/review/FilterConditionEditor";
+import FilterConditionEditor, { type FilterEditorContext } from "@/components/review/FilterConditionEditor";
 import editorStyles from "@/components/review/reviewEditor.module.css";
 import { newCondition, type ConditionDraft } from "@/lib/dashboard/filterDraft";
 import { MAX_FILTER_CONDITIONS, type PreFilterField } from "@/lib/dashboard/preFilters";
@@ -13,10 +13,18 @@ type Props = {
 	fields: readonly PreFilterField[];
 	conditions: ConditionDraft[];
 	onChange: ( conditions: ConditionDraft[] ) => void;
-	copy?: "charts" | "review.negativeRule";
+	context?: FilterEditorContext;
+	copy?: "charts" | "cards";
 };
 
-export default function ChartFilterEditor( { fields, conditions, onChange, copy = "charts" }: Props ) {
+export default function ChartFilterEditor( {
+	fields,
+	conditions,
+	onChange,
+	context = "prototype",
+	copy: requestedCopy,
+}: Props ) {
+	const copy   = context === "negativeRule" ? "review.negativeRule" : ( requestedCopy ?? "charts" );
 	const t      = useTranslations( copy as "charts" );
 	const id     = useId();
 	const update = ( index: number, changes: Partial<ConditionDraft> ) =>
@@ -29,7 +37,7 @@ export default function ChartFilterEditor( { fields, conditions, onChange, copy 
 		onChange( conditions.filter( ( condition, position ) => position !== index ) );
 	const add    = () => {
 		if ( fields.length > 0 && conditions.length < MAX_FILTER_CONDITIONS ) {
-			onChange( [ ...conditions, newCondition( fields[ 0 ] ) ] );
+			onChange( [ ...conditions, newCondition( fields[ 0 ], context === "production" ) ] );
 		}
 	};
 
@@ -56,7 +64,7 @@ export default function ChartFilterEditor( { fields, conditions, onChange, copy 
 						removeLabel     ={ t( "removeFilter", position ) }
 						inputId         ={ `${ id }-${ index }` }
 						inputClassName  ={ styles.plainInput }
-						emptyChecks     ={ copy === "charts" }
+						context         ={ context }
 						onChange        ={ ( changes ) => update( index, changes ) }
 						onRemove        ={ () => remove( index ) }
 					/>

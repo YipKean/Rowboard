@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button/Button";
 import type { SourceConnections } from "@/lib/datasets/contracts";
+import SettingsSection from "./SettingsSection";
 import styles from "./dashboard.module.css";
 
 type Source = SourceConnections["sources"][number];
@@ -11,7 +12,6 @@ type Source = SourceConnections["sources"][number];
 /** The live sources this browser connects by itself, each with a way to stop that. */
 export default function RememberedSources( { connections }: { connections: SourceConnections } ) {
 	const t                       = useTranslations( "dashboard.workspace" );
-	const headingId               = useId();
 	const headingRef              = useRef<HTMLHeadingElement>( null );
 	const [ pending, setPending ] = useState( false );
 	const [ outcome, setOutcome ] = useState<{ source: string; forgotten: boolean } | null>( null );
@@ -37,32 +37,28 @@ export default function RememberedSources( { connections }: { connections: Sourc
 		return null;
 	}
 	return (
-		<section className={ styles.workspaceViewEditor } aria-labelledby={ headingId }>
-			<div className={ styles.workspaceViewHeader }>
-				<h3 id={ headingId } ref={ headingRef } tabIndex={ -1 }>
-					{ t( "rememberedSources" ) }
-				</h3>
-			</div>
+		<SettingsSection
+			title      ={ t( "rememberedSources" ) }
+			description={ sources.length > 0 ? t( "rememberedSourcesHint" ) : undefined }
+			headingRef ={ headingRef }
+		>
 			{ sources.length > 0 && (
-				<>
-					<ul className={ styles.rememberedSources }>
-						{ sources.map( ( source ) => (
-							<li key={ source.id }>
-								<span>{ source.label }</span>
-								<Button
-									variant      ="destructive"
-									type         ="button"
-									aria-disabled={ pending }
-									aria-label   ={ t( "forgetTokenFor", { source: source.label } ) }
-									onClick      ={ () => forget( source ) }
-								>
-									{ t( "forgetToken" ) }
-								</Button>
-							</li>
-						) ) }
-					</ul>
-					<p className={ styles.saveState }>{ t( "rememberedSourcesHint" ) }</p>
-				</>
+				<ul className={ styles.rememberedSources }>
+					{ sources.map( ( source ) => (
+						<li key={ source.id }>
+							<span>{ source.label }</span>
+							<Button
+								variant      ="destructive"
+								type         ="button"
+								aria-disabled={ pending }
+								aria-label   ={ t( "forgetTokenFor", { source: source.label } ) }
+								onClick      ={ () => forget( source ) }
+							>
+								{ t( "forgetToken" ) }
+							</Button>
+						</li>
+					) ) }
+				</ul>
 			) }
 			{ outcome?.forgotten && (
 				<p className={ styles.saveState } role="status">
@@ -74,6 +70,6 @@ export default function RememberedSources( { connections }: { connections: Sourc
 					{ t( "forgetTokenFailed", { source: outcome.source } ) }
 				</p>
 			) }
-		</section>
+		</SettingsSection>
 	);
 }

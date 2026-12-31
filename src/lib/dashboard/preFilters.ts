@@ -1,3 +1,4 @@
+import { validDays, type Period, type PeriodRule } from "./periods";
 export type PreFilterField = {
 	id: string;
 	label: string;
@@ -8,9 +9,11 @@ export type PreFilterField = {
 export type EmptyOperator = "empty" | "notEmpty";
 
 export type PreFilterCondition =
+	| ( { fieldId: string } & PeriodRule )
 	| { fieldId: string; operator: EmptyOperator }
 	| { fieldId: string; operator: "in"; values: string[] }
-	| { fieldId: string; operator: "contains"; value: string }
+	| { fieldId: string; operator: "notIn"; values: string[] }
+	| { fieldId: string; operator: "contains" | "equals"; value: string }
 	| { fieldId: string; operator: "before" | "after"; value: string }
 	| { fieldId: string; operator: "is"; value: boolean }
 	| { fieldId: string; operator: ">" | "<" | ">=" | "<=" | "="; value: number };
@@ -84,11 +87,19 @@ export function validateCondition( item: unknown, fields?: PreFilterField[] ): P
 	if ( fields && !field ) {
 		throw new PreFilterError( "fieldUnavailable", "A filter field is no longer available." );
 	}
+	if ( !field || field.type === "date" ) {
+		if ( item.operator === "pastDays" && validDays( item.value ) ) {
+			return { fieldId: item.fieldId, operator: item.operator, value: item.value };
+		}
+		if ( item.operator === "thisMonth" || item.operator === "lastMonth" ) {
+			return { fieldId: item.fieldId, operator: item.operator };
+		}
+	}
 	if ( isEmptyOperator( item.operator ) ) {
 		return { fieldId: item.fieldId, operator: item.operator };
 	}
 	if (
-		item.operator === "in" &&
+		( item.operator === "in" || item.operator === "notIn" ) &&
 		Array.isArray( item.values ) &&
 		item.values.length > 0 &&
 		item.values.length <= 100 &&
@@ -99,16 +110,16 @@ export function validateCondition( item: unknown, fields?: PreFilterField[] ): P
 		) &&
 		new Set( item.values ).size === item.values.length
 	) {
-		return { fieldId: item.fieldId, operator: "in", values: item.values as string[] };
+		return { fieldId: item.fieldId, operator: item.operator, values: item.values as string[] };
 	}
 	if (
-		item.operator === "contains" &&
+		( item.operator === "contains" || item.operator === "equals" ) &&
 		typeof item.value === "string" &&
 		item.value.trim().length > 0 &&
 		item.value.length <= 500 &&
 		( !field || field.type === "text" )
 	) {
-		return { fieldId: item.fieldId, operator: "contains", value: item.value.trim() };
+		return { fieldId: item.fieldId, operator: item.operator, value: item.value.trim() };
 	}
 	if (
 		( item.operator === "before" || item.operator === "after" ) &&
@@ -194,28 +205,48 @@ export function restorePreFilters(
 	return result;
 }
 
-export function matchesPreFilter( filter: PreFilter, valueFor: ( fieldId: string ) => unknown ): boolean {
-	return matchesConditions( filter.conditions, valueFor );
+export function matchesPreFilter(
+	filter: PreFilter,
+	valueFor: ( fieldId: string ) => unknown,
+	periods?: ReadonlyMap<PreFilterCondition, Period>
+): boolean {
+	return matchesConditions( filter.conditions, valueFor, periods );
 }
 
 export function matchesConditions(
 	conditions: PreFilterCondition[],
-	valueFor: ( fieldId: string ) => unknown
+	valueFor: ( fieldId: string ) => unknown,
+	periods?: ReadonlyMap<PreFilterCondition, Period>
 ): boolean {
 	return conditions.every( ( condition ) => {
 		const value = valueFor( condition.fieldId );
+		if (
+			condition.operator === "pastDays" ||
+			condition.operator === "thisMonth" ||
+			condition.operator === "lastMonth"
+		) {
+			const range = periods?.get( condition );
+			return !!range && validFilterDate( value ) && value >= range.start && value < range.end;
+		}
 		if ( condition.operator === "empty" || condition.operator === "notEmpty" ) {
 			return isEmptyValue( value ) === ( condition.operator === "empty" );
 		}
-		if ( condition.operator === "in" ) {
-			return ( Array.isArray( value ) ? value : [ value ] ).some(
+		if ( condition.operator === "in" || condition.operator === "notIn" ) {
+			const overlaps = ( Array.isArray( value ) ? value : [ value ] ).some(
 				( item ) => typeof item === "string" && condition.values.includes( item )
 			);
+			return condition.operator === "in" ? overlaps : isEmptyValue( value ) || !overlaps;
 		}
 		if ( condition.operator === "contains" ) {
 			return (
 				typeof value === "string" &&
 				value.toLocaleLowerCase().includes( condition.value.toLocaleLowerCase() )
+			);
+		}
+		if ( condition.operator === "equals" ) {
+			return (
+				typeof value === "string" &&
+				value.trim().toLocaleLowerCase() === condition.value.trim().toLocaleLowerCase()
 			);
 		}
 		if ( condition.operator === "is" ) {

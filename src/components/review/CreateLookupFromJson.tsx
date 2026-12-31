@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button/Button";
 import SettingsDisclosure from "@/components/ui/disclosure/SettingsDisclosure";
 import ExpandingActionButton from "@/components/ui/expanding-button/ExpandingActionButton";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { parseLookupListJson, type LookupListImport } from "@/lib/review/lookupListJson";
@@ -33,6 +34,7 @@ export function CreateLookupFromJson( {
 	const [ created, setCreated ] = useState( "" );
 	const fileRef                 = useRef<HTMLInputElement>( null );
 	const rules                   = preview?.imported.settings.rules ?? [];
+	useUnsavedEditor( !!json.trim() );
 	const readJson                = ( value: string ) => {
 		setJson( value );
 		setPreview( null );

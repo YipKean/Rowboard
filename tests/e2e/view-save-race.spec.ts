@@ -70,7 +70,7 @@ test( "a late save keeps newer edits and does not show its notice on another vie
 	await expect( settings.getByRole( "textbox", { name: "View name" } ) ).toHaveValue( "Second view" );
 	await selectView( settings, "Pending save with newer edit" );
 	await expect( name ).toHaveValue( "Pending save with newer edit" );
-	await expect( settings.getByRole( "status" ) ).toHaveText( "Unsaved view changes" );
+	await expect( settings.getByRole( "status" ) ).toHaveText( "Unsaved changes" );
 	await context.close();
 } );
 

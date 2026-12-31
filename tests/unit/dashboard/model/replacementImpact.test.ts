@@ -88,6 +88,52 @@ test( "chart field references for another dataset are ignored", () => {
 	assert.deepEqual( impacts, { references: {}, items: [] } );
 } );
 
+test( "cards report per-card measures and filters, including Count-only cards", () => {
+	const row     = {
+		kind: "cards" as const,
+		id: "money-row",
+		title: "Monthly summary",
+		span: "full" as const,
+		cards: [
+			{
+				id: "spent",
+				name: "Spent",
+				datasetId: "inventory",
+				measure: { calc: "sum" as const, fieldId: "amount" },
+				money: "out" as const,
+				filters: [ { fieldId: "category", operator: "notIn" as const, values: [ "Transfer" ] } ],
+			},
+			{
+				id: "receipt-count",
+				name: "Receipts",
+				datasetId: "inventory",
+				measure: { calc: "count" as const },
+				filters: [],
+			},
+			{
+				id: "other-count",
+				name: "Other source",
+				datasetId: "other-dataset",
+				measure: { calc: "count" as const },
+				filters: [ { fieldId: "unrelated", operator: "is" as const, value: true } ],
+			},
+		],
+	};
+	const impacts = replacementImpactsFor( [ view( "saved", [ row ] ) ], [], "inventory", labels );
+
+	assert.deepEqual( impacts.items, [
+		"Inventory (savedView) \u00b7 Monthly summary / Spent",
+		"Inventory (savedView) \u00b7 Monthly summary / Receipts",
+	] );
+	assert.deepEqual( impacts.references.amount, [
+		"Inventory (savedView) \u00b7 Monthly summary / Spent: impactCardMeasure",
+	] );
+	assert.deepEqual( impacts.references.category, [
+		"Inventory (savedView) \u00b7 Monthly summary / Spent: impactCardFilter",
+	] );
+	assert.equal( impacts.references.unrelated, undefined );
+} );
+
 test( "table field, filter, sort, pre-filter, and pin references keep their impact labels", () => {
 	const table   = tableItem( {
 		id: "items",

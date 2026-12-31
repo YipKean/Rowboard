@@ -1,5 +1,11 @@
 "use client";
 
+import { planPeriods } from "@/lib/dashboard/periods";
+import { readBound, orderedWindow } from "@/lib/dashboard/orderedRead";
+import { MAX_IMPORT_RECORDS } from "@/lib/datasets/contracts";
+import { coverageFor } from "@/lib/dashboard/coverage";
+import { dayReader } from "@/lib/dashboard/days";
+import { useZone } from "@/lib/dashboard/useTimeZone";
 import { Button } from "@/components/ui/button/Button";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
@@ -19,7 +25,6 @@ import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
 import Pager from "@/components/ui/pager/Pager";
 import { formatTimestamp } from "@/lib/i18n/format";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
-import ExpandingActionButton from "@/components/ui/expanding-button/ExpandingActionButton";
 import ExpandingButton from "@/components/ui/expanding-button/ExpandingButton";
 import editorStyles from "@/components/review/reviewEditor.module.css";
 import MobileRecordCard, { type MobileRecordField } from "./MobileRecordCard";
@@ -40,6 +45,7 @@ type DashboardTableProps = {
 	table: DashboardTableConfig;
 	onConnect?: ( event: MouseEvent<HTMLButtonElement> ) => void;
 	onManageLookups?: () => void;
+	onReaderPause?: ( id: string, paused: boolean ) => void;
 	isShowingLookups?: boolean;
 	settings?: ( options: FilterOptions, reviewSettings: ReviewTableSettings | null ) => ReactNode;
 	review?: DashboardReview;
@@ -73,6 +79,7 @@ function LoadedDashboardTable( {
 	table,
 	onConnect,
 	onManageLookups,
+	onReaderPause,
 	isShowingLookups,
 	settings,
 	review,
@@ -81,18 +88,17 @@ function LoadedDashboardTable( {
 }: Omit<DashboardTableProps, "adapter"> & { adapter: DatasetBinding } ) {
 	const dataset                                   = effectiveDataset ?? adapter.dataset;
 	const t                                         = useTranslations( "dashboard.table" );
+	const { zone, today }                           = useZone();
 	const readError                                 = useTranslations( "dashboard.readErrors" );
 	const reviewValueLabel                          = useReviewValueLabel();
 	const detailsId                                 = useId();
 	const needsCredential                           = adapter.authentication === "read-token";
-	const state                                     = useDatasetTable( adapter, table );
-	const { expanded, toggleExpanded }              = state;
 	const [ activeFilterId, setActiveFilterId ]     = useState( "all" );
 	const [ reviewExpandedId, setReviewExpandedId ] = useState<string | null>( null );
 	const [ popoutId, setPopoutId ]                 = useState<string | null>( null );
 	const [ popoutOpener, setPopoutOpener ]         = useState<HTMLElement | null>( null );
 	const [ editOpener, setEditOpener ]             = useState<HTMLButtonElement | null>( null );
-	const [ actionPreview, setActionPreview ]       = useState<"add" | "undo" | null>( null );
+	const [ addPreview, setAddPreview ]             = useState( false );
 	const [ refreshPreview, setRefreshPreview ]     = useState( false );
 	const [ manualRefresh, setManualRefresh ]       = useState<"idle" | "loading" | "complete">( "idle" );
 	const manualRefreshing                          = manualRefresh === "loading";
@@ -162,6 +168,71 @@ function LoadedDashboardTable( {
 		}
 	}
 
+	const day                           = dayReader( zone );
+	const active                        = validFilters.filters.find( ( item ) => item.fieldId === activeFilterId )?.filter;
+	const periods                       = planPeriods(
+		validFilters.filters.flatMap( ( item ) => item.filter.conditions ),
+		today
+	);
+	const selectedPeriods               = new Map(
+		[ ...periods ].filter( ( [ condition ] ) => active?.conditions.includes( condition ) )
+	);
+	const bound                         = table.sort ? undefined : readBound( adapter, active?.conditions ?? [], zone, today );
+	const demandKey                     = JSON.stringify( [
+		active?.id,
+		active?.conditions,
+		zone,
+		selectedPeriods.size ? today : null,
+	] );
+	const state                         = useDatasetTable( adapter, table, bound, demandKey );
+	const { expanded, toggleExpanded }  = state;
+	const readerPaused                  =
+		state.pauseReason === "viewingLaterPage" ||
+		state.pauseReason === "viewingOlder" ||
+		state.pauseReason === "viewingDetails" ||
+		state.pauseReason === "refreshWindowFull";
+	useEffect( () => {
+		if ( !readerPaused || !onReaderPause ) {
+			return;
+		}
+		onReaderPause( table.id, true );
+		return () => onReaderPause( table.id, false );
+	}, [ onReaderPause, readerPaused, table.id ] );
+	const extent                        = state.extent;
+	const order                         = orderedWindow( dataset, bound )( state.records );
+	const covered                       = order === "boundary" && !extent.sourcePartial;
+	const capped                        = bound && state.cursor && state.records.length >= MAX_IMPORT_RECORDS;
+	function valueFor( record: DatasetRecord, fieldId: string ) {
+		if ( !review ) {
+			return undefined;
+		}
+		return reviewValueForFilter(
+			review,
+			availableReviewFields,
+			dataset.fields,
+			dataset.id,
+			fieldId,
+			state.recordId( record ),
+			record,
+			day
+		);
+	}
+	const coverage                      = coverageFor(
+		{
+			...extent,
+			sourcePartial: extent.sourcePartial || order === "invalid" || !!state.error,
+			stop: covered ? "boundary" : capped ? "cap" : extent.stop,
+		},
+		state.records,
+		selectedPeriods,
+		{ fields: descriptors, defaultField: dataset.fields.find( ( field ) => field.type === "date" )?.id },
+		valueFor
+	);
+	const emptyMessage                  = coverage.notReached
+		? t( "notReached" )
+		: coverage.incomplete
+			? t( "noneLoaded" )
+			: t( "empty" );
 	const rowsForFilter                 = ( filterId: string ) => {
 		if ( !review || filterId === "all" ) {
 			return state.records;
@@ -171,26 +242,22 @@ function LoadedDashboardTable( {
 			return state.records;
 		}
 		return state.records.filter( ( record ) =>
-			matchesPreFilter( filter, ( fieldId ) =>
-				reviewValueForFilter(
-					review,
-					availableReviewFields,
-					dataset.fields,
-					dataset.id,
-					fieldId,
-					state.recordId( record ),
-					record
-				)
-			)
+			matchesPreFilter( filter, ( fieldId ) => valueFor( record, fieldId ), periods )
 		);
 	};
 	const filterTabs: ReviewFilterTab[] = review
 		? [
-				{ id: "all", label: t( "all" ), count: state.records.length },
+				{
+					id: "all",
+					label: t( "all" ),
+					count: state.records.length,
+					incomplete: !!state.cursor || coverage.incomplete,
+				},
 				...validFilters.filters.map( ( { filter } ) => ( {
 					id: filter.id,
 					label: filter.label,
 					count: rowsForFilter( filter.id ).length,
+					incomplete: coverage.incomplete || ( !!state.cursor && filter.id !== active?.id ),
 				} ) ),
 			]
 		: [];
@@ -215,7 +282,7 @@ function LoadedDashboardTable( {
 		resetKey: pagingKey,
 		loading: state.loading,
 		hasOlder: !!state.cursor && dataset.capabilities.pagination,
-		setViewingLaterPage: state.setViewingLaterPage,
+		setTablePage: state.setTablePage,
 		loadOlder: () => state.loadOlder(),
 		resetManualRefresh: () => setManualRefresh( "idle" ),
 	} );
@@ -324,7 +391,9 @@ function LoadedDashboardTable( {
 	}
 
 	function labelFor( record: DatasetRecord ) {
-		const label = primaryField ? tableValueFrom( record, primaryField.field, primaryField.setting ) : "";
+		const label = primaryField
+			? tableValueFrom( record, primaryField.field, primaryField.setting, zone )
+			: "";
 		return label && label !== "—" ? label : state.recordId( record );
 	}
 
@@ -406,7 +475,8 @@ function LoadedDashboardTable( {
 								{ tableValueFrom(
 									detail?.value ?? record,
 									field,
-									table.fields.find( ( setting ) => setting.fieldId === field.id )
+									table.fields.find( ( setting ) => setting.fieldId === field.id ),
+									zone
 								) }
 							</dd>
 						</div>
@@ -443,7 +513,7 @@ function LoadedDashboardTable( {
 		return (
 			<div key={ item.field.id }>
 				<dt>{ item.setting.label || item.field.label }</dt>
-				<dd>{ tableValueFrom( record, item.field, item.setting ) }</dd>
+				<dd>{ tableValueFrom( record, item.field, item.setting, zone ) }</dd>
 			</div>
 		);
 	}
@@ -456,7 +526,9 @@ function LoadedDashboardTable( {
 				id                  ={ id }
 				recordLabel         ={ labelFor( record ) }
 				reviewPanelId       ={ `${ detailsId }-review-${ id }` }
-				date                ={ dateField ? tableValueFrom( record, dateField.field, dateField.setting ) : undefined }
+				date                ={
+					dateField ? tableValueFrom( record, dateField.field, dateField.setting, zone ) : undefined
+				}
 				sourceDetailsOpen   ={ expanded.has( id ) && table.detailsMode !== "popout" }
 				sourceDetailsLoading={ Boolean( state.details[ id ]?.loading ) }
 				reviewFieldsOpen    ={ reviewExpandedId === id }
@@ -466,7 +538,7 @@ function LoadedDashboardTable( {
 					label: item.kind === "source" ? item.setting.label || item.field.label : item.field.label,
 					value:
 						item.kind === "source"
-							? tableValueFrom( record, item.field, item.setting )
+							? tableValueFrom( record, item.field, item.setting, zone )
 							: reviewValueLabel(
 									review?.resolve( item.field, id, record ).value ?? null,
 									item.field
@@ -516,20 +588,17 @@ function LoadedDashboardTable( {
 						</Button>
 					) }
 					{ review && (
-						<ExpandingActionButton
-							label          ={ t( "undo" ) }
-							icon           ={ <ActionIcon action="undo" /> }
-							expandedWidth  ={ 194 }
-							anchorEnd
-							preview        ={ actionPreview === "undo" }
-							onPreviewChange={ ( preview ) =>
-								setActionPreview( ( current ) =>
-									preview ? "undo" : current === "undo" ? null : current
-								)
-							}
-							disabled       ={ !review.canUndo }
-							onClick        ={ review.undo }
-						/>
+						<Button
+							type      ="button"
+							className ={ styles.undoButton }
+							aria-label={ t( "undo" ) }
+							title     ={ t( "undo" ) }
+							disabled  ={ !review.canUndo }
+							onClick   ={ review.undo }
+						>
+							<ActionIcon action="undo" />
+							{ t( "undoShort" ) }
+						</Button>
 					) }
 				</div>
 			</header>
@@ -546,7 +615,7 @@ function LoadedDashboardTable( {
 				<>
 					{ adapter.savedAt && (
 						<div className={ styles.connectionEmpty } data-saved-records>
-							<p>{ t( "savedSnapshot", { time: formatTimestamp( adapter.savedAt ) } ) }</p>
+							<p>{ t( "savedSnapshot", { time: formatTimestamp( adapter.savedAt, zone ) } ) }</p>
 							{ onConnect && (
 								<Button type="button" onClick={ onConnect }>
 									{ t( "connect" ) }
@@ -637,7 +706,7 @@ function LoadedDashboardTable( {
 								{ hasLoadedRows && !state.loading && shownRecords.length === 0 && (
 									<tr>
 										<td colSpan={ detailColumns } className={ styles.emptyCell }>
-											<span className={ styles.emptyMessage }>{ t( "empty" ) }</span>
+											<span className={ styles.emptyMessage }>{ emptyMessage }</span>
 										</td>
 									</tr>
 								) }
@@ -653,7 +722,8 @@ function LoadedDashboardTable( {
 							{ shownRecords.map( renderMobileRecord ) }
 						</ul>
 					) : (
-						hasLoadedRows && !state.loading && <p className={ styles.mobileEmpty }>{ t( "empty" ) }</p>
+						hasLoadedRows &&
+						!state.loading && <p className={ styles.mobileEmpty }>{ emptyMessage }</p>
 					) }
 					{ paging.pageCount > 1 && (
 						<Pager
@@ -672,7 +742,7 @@ function LoadedDashboardTable( {
 							</p>
 							<p className={ styles.tableHint }>
 								{ state.refreshedAt
-									? t( "refreshedAt", { time: formatTimestamp( state.refreshedAt ) } )
+									? t( "refreshedAt", { time: formatTimestamp( state.refreshedAt, zone ) } )
 									: t( "waiting" ) }
 								<br />
 								{ state.pauseReason
@@ -739,7 +809,7 @@ function LoadedDashboardTable( {
 							</span>
 							<span className={ styles.mobileWarning }>
 								{ state.error === "unavailable" ? t( "updateFailed" ) : readError( state.error ) }{ " " }
-								{ t( "retainedRecords", { time: formatTimestamp( state.refreshedAt ) } ) }
+								{ t( "retainedRecords", { time: formatTimestamp( state.refreshedAt, zone ) } ) }
 							</span>
 						</>
 					) : (
@@ -804,12 +874,11 @@ function LoadedDashboardTable( {
 			filterTabs              ={ filterTabs }
 			activeFilterId          ={ activeFilterExists ? activeFilterId : "all" }
 			unavailableFilterCount  ={ validFilters.unavailable }
+			coverage                ={ coverage }
 			hasMore                 ={ Boolean( state.cursor && dataset.capabilities.pagination ) }
 			mobilePinSourceIds      ={ mobileFields.map( ( { field } ) => field.id ) }
-			addActionPreview        ={ actionPreview === "add" }
-			onAddActionPreviewChange={ ( preview ) =>
-				setActionPreview( ( current ) => ( preview ? "add" : current === "add" ? null : current ) )
-			}
+			addActionPreview        ={ addPreview }
+			onAddActionPreviewChange={ setAddPreview }
 			onFilterChange          ={ changeFilter }
 			onManageLookups         ={ onManageLookups }
 			isShowingLookups        ={ isShowingLookups }

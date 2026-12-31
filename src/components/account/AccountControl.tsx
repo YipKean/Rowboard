@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState, type MouseEvent } from "react";
 import { Button } from "@/components/ui/button/Button";
@@ -31,9 +30,10 @@ export default function AccountControl( {
 
 	if ( session.status === "signedOut" && !signOut.hidesWorkspace ) {
 		return (
-			<Link className={ styles.signInLink } href="/login?next=/">
+			// A document link: leaving the dashboard then gets the unsaved-changes warning.
+			<a className={ styles.signInLink } href="/login?next=/">
 				{ t( "control.signIn" ) }
-			</Link>
+			</a>
 		);
 	}
 	if ( session.status !== "signedIn" ) {

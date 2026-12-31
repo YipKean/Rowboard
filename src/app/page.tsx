@@ -2,7 +2,9 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSignOut, type KeptImports } from "@/components/account/useSignOut";
 import SignedOutPanel from "@/components/account/SignedOutPanel";
+import { createUnsavedEditors, UnsavedEditorsContext } from "@/components/ui/unsaved/unsavedEditors";
 import { offlineViewDraftIds } from "@/features/dashboard/persistence/offlineViewDrafts";
+import { viewWorkingCopyEntries } from "@/features/dashboard/persistence/viewWorkingCopy";
 import { hasPendingReview } from "@/features/dashboard/review/persistence/reviewStorage";
 import { setAsideReviewIds } from "@/features/dashboard/review/persistence/setAsideReviews";
 import { useSourceFieldDiscovery } from "@/features/sources/useSourceFieldDiscovery";
@@ -10,6 +12,7 @@ import { useRememberedTokens } from "@/features/sources/useRememberedTokens";
 import { useSourceConnections } from "@/features/sources/useSourceConnections";
 import { useSavedLiveRecords } from "@/features/sources/useSavedLiveRecords";
 import { useLiveSources } from "@/features/sources/useLiveSources";
+import { ZoneContext, useTimeZone } from "@/lib/dashboard/useTimeZone";
 import { useImportedSnapshots } from "@/features/imports/useImportedSnapshots";
 import ImportDatasetWizard from "@/features/imports/ImportDatasetWizard";
 import Dashboard from "@/features/dashboard/Dashboard";
@@ -25,28 +28,31 @@ import ServiceWorkerRegistration from "./ServiceWorkerRegistration";
 import { useWorkspaceScopeReady } from "./useWorkspaceScopeReady";
 
 export default function Page() {
+	const [ editors ]     = useState( createUnsavedEditors );
 	const scopeReady      = useWorkspaceScopeReady();
 	const liveSources     = useLiveSources( scopeReady.ready );
 	const [ formatDesk ]  = useState( createFormatDesk );
 	const sourceAdapters  = useMemo(
-		() => liveSources && dashboardAdapters( liveSources, formatDesk ),
+		() => liveSources && dashboardAdapters( liveSources.sources, formatDesk, liveSources.receivedOrder ),
 		[ liveSources, formatDesk ]
 	);
 	const pendingEditsRef = useRef( false );
 	const keptImportsRef  = useRef<KeptImports>( { account: 0, device: 0 } );
 	const signOut         = useSignOut( {
-		// Each stored draft is its own entry, so one saved after the confirmation asks again.
+		// Each stored draft and kept view edit is its own entry, so one saved after the confirmation asks again.
 		unsyncedEdits: () => [
 			...( pendingEditsRef.current ? [ "view" ] : [] ),
 			...( hasPendingReview() ? [ "review" ] : [] ),
 			...setAsideReviewIds().map( ( id ) => `set-aside:${ id }` ),
 			...offlineViewDraftIds().map( ( id ) => `draft:${ id }` ),
+			...viewWorkingCopyEntries().map( ( id ) => `working:${ id }` ),
+			...editors.entries(),
 		],
 		keptImports: () => keptImportsRef.current,
 		clearWorkspace: clearAccountWorkspace,
 	} );
 	return (
-		<>
+		<UnsavedEditorsContext value={ editors }>
 			<ServiceWorkerRegistration />
 			{ scopeReady.failed && !signOut.hidesWorkspace && (
 				<SignedOutPanel failed unconfirmed={ scopeReady.unconfirmed } onRetry={ scopeReady.retry } />
@@ -67,7 +73,7 @@ export default function Page() {
 					onRetry    ={ signOut.retry }
 				/>
 			) }
-		</>
+		</UnsavedEditorsContext>
 	);
 }
 
@@ -115,11 +121,12 @@ function Workspace( {
 	signOut: ReturnType<typeof useSignOut>;
 } ) {
 	const discovery       = useSourceFieldDiscovery( sourceAdapters );
-	const savedRecords    = useSavedLiveRecords();
+	const preference      = useTimeZone();
+	const savedRecords    = useSavedLiveRecords( preference.zone );
 	const liveConnections = useRememberedTokens(
 		useSourceConnections( sourceAdapters, discovery.observer, savedRecords )
 	);
-	const imports         = useImportedSnapshots();
+	const imports         = useImportedSnapshots( preference.zone );
 	const formats         = useMessageFormats( formatDesk );
 	useLayoutEffect( () => {
 		keptImportsRef.current = imports.keptHere;
@@ -152,43 +159,45 @@ function Workspace( {
 	);
 	const knownTypes      = useMemo( () => customFieldTypes( discovery.adapters ), [ discovery.adapters ] );
 	return (
-		<Dashboard
-			adapters          ={ adapters }
-			pendingEditsRef   ={ pendingEditsRef }
-			signOut           ={ signOut }
-			connections       ={ connections }
-			imports           ={ imports }
-			fieldsReady       ={ discovery.ready }
-			fieldLimitReached ={ discovery.limitReached }
-			savedRecordHours  ={ savedRecords.hours }
-			onSavedRecordHours={ savedRecords.setHours }
-			onOpenFormats     ={ formats.refresh }
-			renderFormats     ={ ( { onShowFields, ...props } ) => (
-				<MessageFormatsScreen
-					{ ...props }
-					formats     ={ formats }
-					desk        ={ formatDesk }
-					knownTypes  ={ knownTypes }
-					onNewFields ={ newFields }
-					onShowFields={ ( types ) =>
-						onShowFields(
-							Object.entries( types ).map( ( [ key, type ] ) => ( {
-								id: customFieldId( key ),
-								label: sourceKeyLabel( key ),
-								type,
-							} ) )
-						)
-					}
-				/>
-			) }
-			renderImport      ={ ( props ) => (
-				<ImportDatasetWizard
-					{ ...props }
-					ready     ={ imports.ready }
-					loadFailed={ imports.loadFailed }
-					uploads   ={ imports.uploads }
-				/>
-			) }
-		/>
+		<ZoneContext.Provider value={ preference }>
+			<Dashboard
+				adapters          ={ adapters }
+				pendingEditsRef   ={ pendingEditsRef }
+				signOut           ={ signOut }
+				connections       ={ connections }
+				imports           ={ imports }
+				fieldsReady       ={ discovery.ready }
+				fieldLimitReached ={ discovery.limitReached }
+				savedRecordHours  ={ savedRecords.hours }
+				onSavedRecordHours={ savedRecords.setHours }
+				onOpenFormats     ={ formats.refresh }
+				renderFormats     ={ ( { onShowFields, ...props } ) => (
+					<MessageFormatsScreen
+						{ ...props }
+						formats     ={ formats }
+						desk        ={ formatDesk }
+						knownTypes  ={ knownTypes }
+						onNewFields ={ newFields }
+						onShowFields={ ( types ) =>
+							onShowFields(
+								Object.entries( types ).map( ( [ key, type ] ) => ( {
+									id: customFieldId( key ),
+									label: sourceKeyLabel( key ),
+									type,
+								} ) )
+							)
+						}
+					/>
+				) }
+				renderImport      ={ ( props ) => (
+					<ImportDatasetWizard
+						{ ...props }
+						ready     ={ imports.ready }
+						loadFailed={ imports.loadFailed }
+						uploads   ={ imports.uploads }
+					/>
+				) }
+			/>
+		</ZoneContext.Provider>
 	);
 }

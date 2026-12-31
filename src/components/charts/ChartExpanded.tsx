@@ -17,13 +17,23 @@ type Props = {
 	records: readonly ChartRecord[];
 	result: ChartResult;
 	matching: number;
+	coverage?: React.ReactNode;
 	opener: HTMLElement | null;
 	onClose: () => void;
 };
 
 // Expansion and the selected bar are interface state only; nothing here is
 // saved with the view.
-export default function ChartExpanded( { chart, dataset, records, result, matching, opener, onClose }: Props ) {
+export default function ChartExpanded( {
+	chart,
+	dataset,
+	records,
+	result,
+	matching,
+	coverage,
+	opener,
+	onClose,
+}: Props ) {
 	const t                               = useTranslations( "charts" );
 	const labels                          = useChartLabels( [ dataset ] );
 	const [ selectedKey, setSelectedKey ] = useState<string | null>( null );
@@ -93,7 +103,10 @@ export default function ChartExpanded( { chart, dataset, records, result, matchi
 
 	return (
 		<Modal title={ chart.title } opener={ opener } onClose={ onClose } className={ styles.expandedModal }>
-			<p className={ styles.meta }>{ t( "datasetSummary", { dataset: dataset.label, count: matching } ) }</p>
+			<p className={ styles.meta }>
+				{ t( "datasetSummary", { dataset: dataset.label, count: matching } ) }
+				{ coverage && <> · { coverage }</> }
+			</p>
 			<div ref={ graphicRef }>
 				<ChartGraphic
 					dataset    ={ dataset }

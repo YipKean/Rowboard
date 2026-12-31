@@ -20,7 +20,12 @@ const OPERATOR_TYPES: Record<PreFilterCondition["operator"], PreFilterField["typ
 	empty: null,
 	notEmpty: null,
 	in: "lookup",
+	notIn: null,
 	contains: "text",
+	equals: null,
+	pastDays: null,
+	thisMonth: null,
+	lastMonth: null,
 	before: "date",
 	after: "date",
 	is: "boolean",
@@ -159,8 +164,8 @@ export function negativeRuleFrom( candidates: unknown[], ruleFields: PreFilterFi
 
 export function copyConditions( conditions: PreFilterCondition[] ): PreFilterCondition[] {
 	return conditions.map( ( condition ) =>
-		condition.operator === "in"
-			? { fieldId: condition.fieldId, operator: "in", values: [ ...condition.values ] }
+		condition.operator === "in" || condition.operator === "notIn"
+			? { fieldId: condition.fieldId, operator: condition.operator, values: [ ...condition.values ] }
 			: { ...condition }
 	);
 }

@@ -5,11 +5,14 @@ import SaveLookupRuleDialog from "./SaveLookupRuleDialog";
 import { pageWorkspaceScope } from "@/lib/session/workspaceScope";
 import { canDraftOffline } from "./persistence/offlineViewDrafts";
 import OfflineViewDrafts from "./OfflineViewDrafts";
+import ViewConflicts from "./ViewConflicts";
+import LeftViewEdits from "./LeftViewEdits";
 import RefusedReviewEdits from "./review/components/RefusedReviewEdits";
 import AccountControl from "@/components/account/AccountControl";
 import { useSession } from "@/components/account/useSession";
 import type { useSignOut } from "@/components/account/useSignOut";
 import { useWorkspaceScope } from "@/components/account/useWorkspaceScope";
+import { useHasUnsavedEditors } from "@/components/ui/unsaved/unsavedEditors";
 import { useTranslations } from "next-intl";
 import {
 	useCallback,
@@ -37,6 +40,11 @@ import {
 	type DashboardTableConfig,
 } from "@/lib/dashboard/contracts";
 import ChartEditor from "@/components/charts/ChartEditor";
+import AddMenu from "./AddMenu";
+import SummaryCards from "./cards/SummaryCards";
+import CardEditor from "./cards/CardEditor";
+import type { SummaryCard } from "@/lib/cards/summaryCards";
+import { useViewCards } from "./cards/useViewCards";
 import DashboardChart from "./charts/DashboardChart";
 import { useViewCharts } from "./charts/useViewCharts";
 import {
@@ -52,7 +60,10 @@ import { replacementImpactsFor, type ReplacementImpactLabelKey } from "./model/r
 import { SharedLookupLibrary } from "@/components/review/SharedLookupLibrary";
 import SortableTableGrid from "@/components/review/SortableTableGrid";
 import { useViewDrafts } from "./controllers/useViewDrafts";
+import { usePinnedViews, useShownPins } from "./controllers/usePinnedViews";
+import { useLeaveWarning } from "./controllers/useLeaveWarning";
 import { AddTableDialog, WorkspaceSettingsDialog } from "./WorkspaceDialogs";
+import { ViewSaveControls } from "./ViewSaveControls";
 import ConnectionDialog, { type SourceFieldList } from "./ConnectionDialog";
 import { discoveredPath } from "@/lib/datasets/fieldDiscovery";
 import DashboardTable from "./DashboardTable";
@@ -160,6 +171,9 @@ export default function Dashboard( {
 	savedRecordHours,
 	onSavedRecordHours,
 }: DashboardProps ) {
+	const cardText                                    = useTranslations( "cards" );
+	const cardFallback                                = useRef<HTMLElement | null>( null );
+	const addButton                                   = useRef<HTMLButtonElement>( null );
 	const sourceCopy                                  = useTranslations( "sources.connection" );
 	const t                                           = useTranslations( "dashboard.workspace" );
 	const importT                                     = useTranslations( "dashboard.imports" );
@@ -191,9 +205,7 @@ export default function Dashboard( {
 		opener: HTMLButtonElement;
 	} | null>( null );
 	const [ newTableDatasetId, setNewTableDatasetId ] = useState( datasets[ 0 ]?.id || "" );
-	const addTableButton                              = useRef<HTMLButtonElement>( null );
-	const addChartButton                              = useRef<HTMLButtonElement>( null );
-	const [ pinnedIds, setPinnedIds ]                 = useState( () => initialConfig.views.slice( 0, 2 ).map( ( view ) => view.id ) );
+	const pins                                        = usePinnedViews( () => initialConfig.views.slice( 0, 2 ).map( ( view ) => view.id ) );
 
 	const {
 		activeView,
@@ -201,7 +213,7 @@ export default function Dashboard( {
 		recentIds,
 		hydrated,
 		dirty,
-		hasUnsavedEdits,
+		editsAtRisk,
 		isSavedView,
 		canDeleteView,
 		views,
@@ -211,6 +223,15 @@ export default function Dashboard( {
 		updateTable,
 		saveView,
 		discardViewChanges,
+		canDiscard,
+		canUndo,
+		undoViewChange,
+		unsentEdits,
+		autosaveOn,
+		setAutosave,
+		autosavePending,
+		autosaveMessage,
+		autosaveRefused,
 		deleteView,
 		duplicateView,
 		saveError,
@@ -219,28 +240,75 @@ export default function Dashboard( {
 		hiddenViewCount,
 		savedOnServer,
 		offlinePanel,
+		conflictPanel,
+		pausedReason,
+		saving,
+		viewsStoppedReason,
+		copyOutcomes,
+		leftCopies,
 		offline,
 		signedOut,
 		addView: addDraft,
-	} = useViewDrafts( datasets, definitions, initialConfig, review, session, restoreReady );
+	} = useViewDrafts( datasets, definitions, initialConfig, review, session, restoreReady, pins );
+	const [ pinnedIds, setPinnedIds ] = useShownPins(
+		pins,
+		views.map( ( view ) => view.id )
+	);
+	// An unsaved view this browser could not keep is in this page only.
+	const copyFailed                  = [ ...copyOutcomes.values() ].includes( "failed" );
 	useWorkspaceScope( session );
 	// Keep draft state current; Page reads pending review edits directly when sign-out is requested.
 	useLayoutEffect( () => {
 		if ( pendingEditsRef ) {
-			pendingEditsRef.current = !viewerReadOnly && hydrated && hasUnsavedEdits;
+			pendingEditsRef.current = !viewerReadOnly && hydrated && unsentEdits;
 		}
-	}, [ hasUnsavedEdits, hydrated, pendingEditsRef, viewerReadOnly ] );
+	}, [ unsentEdits, hydrated, pendingEditsRef, viewerReadOnly ] );
+	// Everything a reload would lose: view edits not saved, and editors with a draft of their own.
+	const editorsChanged              = useHasUnsavedEditors();
+	useLeaveWarning( hydrated && ( ( !viewerReadOnly && editsAtRisk ) || editorsChanged ) );
 	// A refusal means the session ended or changed, so the account shown may be stale.
 	useEffect( () => {
-		if ( signedOut || review.refused ) {
+		if ( signedOut || review.refused || autosaveRefused ) {
 			refreshSession();
 		}
-	}, [ signedOut, review.refused, refreshSession ] );
-	const charts                = useViewCharts( activeView, datasets, connections.bindings, review, updateActiveView );
-	const editingChartId        = charts.editing?.id;
-	const replacementSnapshot   =
+	}, [ signedOut, review.refused, autosaveRefused, refreshSession ] );
+	const cards                       = useViewCards( activeView, datasets, review.fields, updateActiveView );
+	const charts                      = useViewCharts(
+		activeView,
+		datasets,
+		connections.bindings,
+		review,
+		updateActiveView,
+		cards.preview,
+		screen === "view" && !signedOut
+	);
+	const editingRow                  = cards.rows.find( ( row ) => row.id === cards.editor?.rowId );
+	const editingIndex                = editingRow?.cards.findIndex( ( card ) => card.id === cards.editor?.cardId ) ?? -1;
+	const cardData                    = {
+		chartDatasets: charts.chartDatasets,
+		reviewFields: review.fields,
+		source: charts.cardSource,
+	};
+	function removeCard() {
+		if (
+			!editingRow ||
+			editingIndex < 0 ||
+			!window.confirm( cardText( "removeCardConfirm", { name: editingRow.cards[ editingIndex ].name } ) )
+		) {
+			return;
+		}
+		const neighbor       = editingRow.cards[ editingIndex + 1 ] ?? editingRow.cards[ editingIndex - 1 ];
+		const row            = document.querySelector( `[data-cards-id="${ CSS.escape( editingRow.id ) }"]` );
+		cardFallback.current = neighbor
+			? ( row?.querySelector<HTMLElement>( `[data-card-id="${ CSS.escape( neighbor.id ) }"]` ) ?? null )
+			: null;
+		cards.remove( editingRow.id, editingRow.cards[ editingIndex ].id );
+		cards.close();
+	}
+	const editingChartId              = charts.editing?.id;
+	const replacementSnapshot         =
 		imports?.snapshots.find( ( snapshot ) => snapshot.dataset.id === newTableDatasetId ) ?? null;
-	const replacementImpacts    = useMemo(
+	const replacementImpacts          = useMemo(
 		() =>
 			replacementSnapshot
 				? replacementImpactsFor(
@@ -252,31 +320,38 @@ export default function Dashboard( {
 				: { references: {}, items: [] },
 		[ viewsForImpact, review.fields, replacementSnapshot, importT ]
 	);
-	const replacementReferences = replacementImpacts.references;
-	const replacementItems      = replacementImpacts.items;
-	const annotatedRecordIds    = replacementSnapshot
+	const replacementReferences       = replacementImpacts.references;
+	const replacementItems            = replacementImpacts.items;
+	const annotatedRecordIds          = replacementSnapshot
 		? [ ...review.recordIdsWithReviewData( replacementSnapshot.dataset.id ) ]
 		: [];
-	const viewReadOnlyReason    = _viewReadOnlyReason();
+	const viewReadOnlyReason          = _viewReadOnlyReason();
+	// With autosave on there is no Save view button. A page that cannot save keeps the disabled one and why.
+	const automatic                   = autosaveOn && !viewReadOnlyReason;
+	// Why the view on screen is not getting saved by itself.
+	const saveProblem                 = pausedReason || autosaveMessage;
 	// Views this page cannot read may use fields the replacement drops.
-	const replacementReady      =
+	const replacementReady            =
 		!!replacementSnapshot && !!imports?.ready && hydrated && review.available && !viewsUnreadable;
 
 	function _viewReadOnlyReason() {
-		if ( viewerReadOnly ) {
-			return t( "viewerReadOnly" );
+		return viewerReadOnly ? t( "viewerReadOnly" ) : viewsStoppedReason;
+	}
+
+	// What saving is doing, or last said, about the view on screen. Empty when there is nothing to say.
+	function viewSaveStatus() {
+		if ( automatic ) {
+			return saveProblem || ( autosavePending || saving ? t( "savingView" ) : saveNotice );
 		}
-		return viewsUnreadable ? t( "viewUpdateRequired" ) : "";
+		if ( saving ) {
+			return t( "savingView" );
+		}
+		return pausedReason || saveNotice;
 	}
 
 	function saveStateText() {
-		if ( viewReadOnlyReason ) {
-			return viewReadOnlyReason;
-		}
-		if ( saveNotice ) {
-			return saveNotice;
-		}
-		return dirty ? t( "unsavedView" ) : t( reviewStorageLabel );
+		const unsaved = dirty && !automatic;
+		return viewReadOnlyReason || viewSaveStatus() || t( unsaved ? "unsavedView" : reviewStorageLabel );
 	}
 
 	function selectView( id: string ) {
@@ -299,7 +374,7 @@ export default function Dashboard( {
 		adapters.filter( ( adapter ) => adapter.discoversFields ).map( ( adapter ) => adapter.dataset.id )
 	);
 	const liveTables   = ( activeView?.items ?? [] ).flatMap( ( item ) =>
-		item.kind !== "chart" && liveDatasets.has( item.datasetId ) ? [ item ] : []
+		item.kind === "table" && liveDatasets.has( item.datasetId ) ? [ item ] : []
 	);
 
 	function showInLiveTables( fields: DatasetField[] ) {
@@ -313,10 +388,8 @@ export default function Dashboard( {
 	}
 
 	async function deleteActiveView() {
-		const deletedId = activeViewId;
-		const deleted   = await deleteView();
+		const deleted = await deleteView();
 		if ( deleted ) {
-			setPinnedIds( ( ids ) => ids.filter( ( id ) => id !== deletedId ) );
 			setScreen( "view" );
 		}
 		return deleted;
@@ -389,14 +462,28 @@ export default function Dashboard( {
 	// Tables and charts leave a view the same way. The last item has no remove.
 	function removeItem( itemId: string ) {
 		const item = activeView.items.find( ( entry ) => entry.id === itemId );
-		if ( !item || !canRemoveItem( activeView ) || !window.confirm( t( "removeTable", { title: item.title } ) ) ) {
+		if (
+			!item ||
+			!canRemoveItem( activeView ) ||
+			!window.confirm(
+				item.kind === "cards"
+					? cardText( "removeRowConfirm", { title: item.title } )
+					: t( "removeTable", { title: item.title } )
+			)
+		) {
 			return false;
 		}
 		updateActiveView( ( view ) => withoutItem( view, itemId ) );
-		window.requestAnimationFrame( () =>
-			( item.kind === "chart" ? addChartButton : addTableButton ).current?.focus( { preventScroll: true } )
-		);
+		window.requestAnimationFrame( () => addButton.current?.focus( { preventScroll: true } ) );
 		return true;
+	}
+
+	// The fifth card takes the add buttons away, so focus needs a card to land on.
+	function saveCard( card: SummaryCard ) {
+		const row            = document.querySelector( `[data-cards-id="${ CSS.escape( editingRow?.id ?? "" ) }"]` );
+		cardFallback.current =
+			[ ...( row?.querySelectorAll<HTMLElement>( "[data-card-id]" ) ?? [] ) ].at( -1 ) ?? null;
+		cards.save( card );
 	}
 
 	function moveTable( tableId: string, direction: -1 | 1 ) {
@@ -422,28 +509,31 @@ export default function Dashboard( {
 				onShowFormats    ={ renderFormats && openFormats }
 				onShowSettings   ={ ( opener ) => setUtility( { kind: "workspace", opener } ) }
 				viewAction       ={
-					<div className={ styles.viewActions }>
-						<Button
-							ref      ={ addTableButton }
-							type     ="button"
-							className={ styles.addTable }
-							disabled ={ !canAddItem( activeView ) }
-							onClick  ={ ( event ) =>
-								setUtility( { kind: "add-table", opener: event.currentTarget } )
-							}
-						>
-							{ t( "addTable" ) }
-						</Button>
-						<Button
-							ref      ={ addChartButton }
-							type     ="button"
-							className={ styles.addTable }
-							disabled ={ !canAddItem( activeView ) }
-							onClick  ={ ( event ) => charts.openEditor( null, event.currentTarget ) }
-						>
-							{ t( "addChart" ) }
-						</Button>
-					</div>
+					<AddMenu
+						label     ={ t( "add" ) }
+						disabled  ={ !canAddItem( activeView ) && !cards.canAddCard }
+						triggerRef={ addButton }
+						choices   ={ [
+							{
+								icon: "card",
+								label: t( "addCardChoice" ),
+								disabled: !hydrated || !cards.canAddCard,
+								onSelect: cards.addCard,
+							},
+							{
+								icon: "chart",
+								label: t( "addChartChoice" ),
+								disabled: !canAddItem( activeView ),
+								onSelect: ( opener ) => charts.openEditor( null, opener ),
+							},
+							{
+								icon: "table",
+								label: t( "addTableChoice" ),
+								disabled: !canAddItem( activeView ),
+								onSelect: ( opener ) => setUtility( { kind: "add-table", opener } ),
+							},
+						] }
+					/>
 				}
 				utilityActions   ={
 					<div className={ styles.utilityActions }>
@@ -457,20 +547,19 @@ export default function Dashboard( {
 							<h1>{ t( "heading" ) }</h1>
 							<p className={ styles.headerDescription }>{ t( "description" ) }</p>
 						</div>
-						<div className={ styles.headerActions }>
-							<p id={ saveStateId } className={ styles.saveState } data-dirty={ dirty } role="status">
-								{ saveStateText() }
-							</p>
-							<Button
-								variant         ="primary"
-								type            ="button"
-								onClick         ={ saveView }
-								disabled        ={ !hydrated || !!viewReadOnlyReason }
-								aria-describedby={ viewReadOnlyReason ? saveStateId : undefined }
-							>
-								{ t( "saveView" ) }
-							</Button>
-						</div>
+						<ViewSaveControls
+							statusId    ={ saveStateId }
+							status      ={ saveStateText() }
+							problem     ={ saveProblem }
+							dirty       ={ dirty }
+							automatic   ={ automatic }
+							canUndo     ={ canUndo }
+							saveDisabled={ !hydrated || !!viewReadOnlyReason }
+							saveBlocked ={ !!pausedReason }
+							describeSave={ !!( viewReadOnlyReason || pausedReason ) }
+							onUndo      ={ undoViewChange }
+							onSave      ={ saveView }
+						/>
 					</header>
 				}
 				lookups          ={
@@ -523,6 +612,7 @@ export default function Dashboard( {
 						{ review.lookupRuleNotice }
 					</p>
 				) }
+				{ !viewerReadOnly && <ViewConflicts { ...conflictPanel } /> }
 				{ saveError && (
 					<div className={ styles.tableError } role="alert">
 						{ saveError }
@@ -540,9 +630,15 @@ export default function Dashboard( {
 					</p>
 				) }
 				<OfflineViewDrafts { ...offlinePanel } />
+				<LeftViewEdits { ...leftCopies } />
+				{ copyFailed && (
+					<p className={ styles.tableError } role="alert">
+						{ t( automatic ? "copyNotKeptAuto" : "copyNotKept" ) }
+					</p>
+				) }
 				{ offline && savedOnServer && (
 					<p className={ styles.saveState } role="status">
-						{ t( "viewsOffline" ) }
+						{ t( automatic ? "viewsOfflineAuto" : "viewsOffline" ) }
 					</p>
 				) }
 				{ signedOut && (
@@ -564,7 +660,25 @@ export default function Dashboard( {
 						onReorder={ reorderTable }
 					>
 						{ ( table, handle ) =>
-							table.kind === "chart" ? (
+							table.kind === "cards" ? (
+								<SummaryCards
+									{ ...cardData }
+									item     ={ table }
+									handle   ={ handle }
+									itemCount={ activeView.items.length }
+									onRemove ={ () => removeItem( table.id ) }
+									onEdit   ={ ( cardId, opener ) => cards.openEditor( table.id, cardId, opener ) }
+									onReorder={ ( from, to ) => cards.reorder( table.id, from, to ) }
+									onReload ={ charts.reload }
+									onConnect={ ( datasetId, opener ) =>
+										setUtility( {
+											kind: "connection",
+											sourceId: connections.bindings.get( datasetId )?.sourceId,
+											opener,
+										} )
+									}
+								/>
+							) : table.kind === "chart" ? (
 								<DashboardChart
 									chart    ={ table }
 									datasets ={ charts.chartDatasets }
@@ -582,6 +696,7 @@ export default function Dashboard( {
 								/>
 							) : (
 								<DashboardTable
+									onReaderPause   ={ charts.pauseTable }
 									adapter         ={ connections.bindings.get( table.datasetId ) }
 									dataset         ={ definitions.get( table.datasetId ) }
 									table           ={ table }
@@ -622,6 +737,25 @@ export default function Dashboard( {
 				</section>
 			</WorkspaceNavigation>
 			<ModalPresence>
+				{ cards.editor && cards.editing && editingRow && (
+					<CardEditor
+						key          ={ JSON.stringify( [ activeView.id, editingRow.id, cards.editor.cardId ] ) }
+						{ ...cardData }
+						mode         ={ cards.editor.cardId ? "edit" : "create" }
+						initial      ={ cards.editing }
+						opener       ={ cards.editor.opener }
+						onPreview    ={ cards.onPreview }
+						onSave       ={ saveCard }
+						onClose      ={ cards.close }
+						canRemove    ={
+							editingIndex >= 0 && ( editingRow.cards.length > 1 || canRemoveItem( activeView ) )
+						}
+						onRemove     ={ removeCard }
+						fallbackFocus={ editingRow.cards.length === 1 ? addButton : cardFallback }
+					/>
+				) }
+			</ModalPresence>
+			<ModalPresence>
 				{ charts.editor && (
 					<ChartEditor
 						key            ={ charts.editor.chartId ?? "new" }
@@ -643,6 +777,7 @@ export default function Dashboard( {
 						}
 						onClose        ={ charts.close }
 						onDatasetChange={ charts.onDatasetChange }
+						filterContext  ="production"
 					/>
 				) }
 			</ModalPresence>
@@ -667,8 +802,14 @@ export default function Dashboard( {
 						ready             ={ hydrated }
 						dirty             ={ dirty }
 						isSavedView       ={ isSavedView }
+						canDiscard        ={ canDiscard }
 						canDeleteView     ={ canDeleteView }
-						saveNotice        ={ saveNotice }
+						automatic         ={ automatic }
+						autosaveOn        ={ autosaveOn }
+						onAutosave        ={ setAutosave }
+						saveProblem       ={ saveProblem }
+						saveNotice        ={ viewSaveStatus() }
+						saveBlocked       ={ !!pausedReason }
 						saveError         ={ saveError }
 						savedOnServer     ={ savedOnServer }
 						readOnlyReason    ={ viewReadOnlyReason }

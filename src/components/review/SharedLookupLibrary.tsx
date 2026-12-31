@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/dialog/Modal";
 import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 import type { LookupDefinition, LookupEdit } from "@/lib/review/types";
@@ -62,6 +63,7 @@ export function SharedLookupLibrary( {
 	const titleRef                            = useRef<HTMLHeadingElement>( null );
 	const idPrefix                            = useId();
 	const atListLimit                         = limits !== undefined && limits.userLookupCount >= limits.maxUserLookups;
+	useUnsavedEditor( !!newName.trim() );
 
 	function keywordCount( lookup: LookupDefinition ) {
 		return ( lookup.rules ?? [] ).reduce( ( count, rule ) => count + rule.keywords.length, 0 );

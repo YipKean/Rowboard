@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { addFromMenu } from "../support/addMenu";
 
 function jsonFile( name: string, body: unknown ) {
 	return {
@@ -19,7 +20,7 @@ function parts( count: number ) {
 
 async function openAddTable( page: Page ) {
 	await expect( page.getByRole( "button", { name: "Save view" } ) ).toBeEnabled();
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	return page.getByRole( "dialog", { name: "Add table", exact: true } );
 }
 

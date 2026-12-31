@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addFromMenu } from "../support/addMenu";
 import { waitForSavedRecords } from "../support/savedLiveRecords";
 
 const liveCard   = ( page: Page ) => page.locator( 'section[data-dataset-id="notifications"]' );
@@ -124,7 +125,7 @@ test( "saved records expire after the hours set in Workspace settings", async ( 
 
 test( "a chart reads the saved records and says so", async ( { page } ) => {
 	await loadLiveRecords( page );
-	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+	await addFromMenu( page, "Chart" );
 	const dialog = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 	for ( const [ label, option ] of [
 		[ "Dataset", "Notifications (live)" ],
@@ -146,6 +147,8 @@ test( "a chart reads the saved records and says so", async ( { page } ) => {
 	await page.reload();
 	await expect( chart.getByText( "53 records match" ) ).toBeVisible();
 	await expect( chart.locator( "[data-chart-partial]" ) ).toContainText( "Saved records, last" );
+	await expect( chart.locator( "[data-chart-partial]" ) ).toContainText( "53 loaded" );
+	await expect( liveCard( page ).getByRole( "button", { name: /^All\s*53\+/ } ) ).toBeVisible();
 
 	await chart.getByRole( "button", { name: "Connect live source", exact: true } ).click();
 	await page.getByLabel( "Live source token", { exact: true } ).fill( "browser-test" );

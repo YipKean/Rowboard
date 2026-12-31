@@ -413,18 +413,50 @@
 }
 .preFilterCondition {
 	display: grid;
-	gap: 12px;
+	gap: 16px;
 	min-width: 0;
 	margin: 0;
-	padding: 12px;
+	padding: 16px;
 	border: 1px solid var(--line);
 	border-radius: 12px;
 }
 .preFilterCondition legend {
-	padding: 0 5px;
+	padding: 0 6px;
 	font-size: 12px;
 	font-weight: 600;
 	color: var(--muted);
+}
+.preFilterGroup {
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+}
+.preFilterDays {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.preFilterDays input {
+	width: 96px;
+	min-height: 44px;
+	padding: 9px 11px;
+}
+.preFilterDays button[aria-pressed="true"] {
+	--button-border: #6546d7;
+	--button-fill: #f0ebff;
+	--button-ink: #4d32b0;
+	--button-hover: #f0ebff;
+}
+.preFilterHint {
+	margin: 0;
+	color: var(--muted);
+	font-size: 12px;
+}
+/* Pulls the button's padding and border outward so its text shares the fields' left edge. */
+.preFilterRemove {
+	justify-self: start;
+	margin-left: -15px;
 }
 .preFilterDraftActions {
 	display: flex;

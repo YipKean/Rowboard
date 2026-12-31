@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { usePaging } from "@/components/ui/pager/usePaging";
 
 type Props = {
@@ -9,7 +9,7 @@ type Props = {
 	resetKey: string;
 	loading: boolean;
 	hasOlder: boolean;
-	setViewingLaterPage: ( viewing: boolean ) => void;
+	setTablePage: ( page: number ) => void;
 	loadOlder: () => void;
 	resetManualRefresh: () => void;
 };
@@ -20,7 +20,7 @@ export function useTablePaging( {
 	resetKey,
 	loading,
 	hasOlder,
-	setViewingLaterPage,
+	setTablePage,
 	loadOlder,
 	resetManualRefresh,
 }: Props ) {
@@ -29,6 +29,17 @@ export function useTablePaging( {
 	const viewportRef                          = useRef<HTMLDivElement>( null );
 	const cardsRef                             = useRef<HTMLUListElement>( null );
 	const loadOlderRef                         = useRef<HTMLButtonElement>( null );
+	const lostOlderFocus                       = useRef( false );
+	const setLoadOlderRef                      = useCallback( ( button: HTMLButtonElement | null ) => {
+		if ( !button ) {
+			return;
+		}
+		loadOlderRef.current = button;
+		return () => {
+			lostOlderFocus.current = button.ownerDocument.activeElement === button;
+			loadOlderRef.current   = null;
+		};
+	}, [] );
 	const refreshSlotRef                       = useRef<HTMLDivElement>( null );
 	// Choosing a page cancels the jump, but leaves the fetched records in place.
 	const olderJumpRef                         = useRef<{ from: number; key: string } | null>( null );
@@ -36,13 +47,14 @@ export function useTablePaging( {
 	const canLoadOlder                         = hasOlder && currentPage === pageCount;
 
 	useLayoutEffect( () => {
-		setViewingLaterPage( currentPage > 1 );
-	}, [ currentPage, setViewingLaterPage ] );
+		setTablePage( currentPage );
+	}, [ currentPage, setTablePage ] );
 
 	const goToPage = ( page: number ) => {
 		if ( !paging.goToPage( page ) ) {
 			return false;
 		}
+		setTablePage( page );
 		resetManualRefresh();
 		for ( const list of [ viewportRef.current, cardsRef.current ] ) {
 			if ( list ) {
@@ -68,6 +80,15 @@ export function useTablePaging( {
 			refreshSlotRef.current?.querySelector<HTMLElement>( "button" )
 		)?.focus();
 	};
+
+	useLayoutEffect( () => {
+		if ( lostOlderFocus.current ) {
+			lostOlderFocus.current = false;
+			if ( !loadOlderRef.current && olderJumpRef.current === null ) {
+				restoreLostFocus();
+			}
+		}
+	} );
 
 	useEffect( () => {
 		if ( !focusAfterPageRef.current ) {
@@ -102,7 +123,7 @@ export function useTablePaging( {
 		...paging,
 		viewportRef,
 		cardsRef,
-		loadOlderRef,
+		loadOlderRef: setLoadOlderRef,
 		refreshSlotRef,
 		canLoadOlder,
 		choosePage,

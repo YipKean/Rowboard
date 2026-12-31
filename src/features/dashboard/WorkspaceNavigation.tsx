@@ -1,7 +1,6 @@
 "use client";
 
 import { lockPageScroll } from "@/components/ui/dialog/scrollLock";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import {
 	useEffect,
@@ -144,12 +143,6 @@ function WorkspaceNavigationList( {
 					<WorkspaceIcon name="settings" />
 					<span>{ t( "settings" ) }</span>
 				</button>
-				{ showAccounts && (
-					<Link href="/accounts">
-						<WorkspaceIcon name="accounts" />
-						<span>{ t( "accounts" ) }</span>
-					</Link>
-				) }
 			</div>
 			{ viewGroups.map( ( { key, views, hint } ) => (
 				<div key={ key } className={ styles.navGroup } role="group" aria-labelledby={ `${ id }-${ key }` }>
@@ -173,6 +166,19 @@ function WorkspaceNavigationList( {
 					) }
 				</div>
 			) ) }
+			{ showAccounts && (
+				<div
+					className ={ `${ styles.navGroup } ${ styles.accountsGroup }` }
+					role      ="group"
+					aria-label={ t( "accounts" ) }
+				>
+					{ /* A document link: leaving the dashboard then gets the unsaved-changes warning. */ }
+					<a href="/accounts">
+						<WorkspaceIcon name="accounts" />
+						<span>{ t( "accounts" ) }</span>
+					</a>
+				</div>
+			) }
 		</nav>
 	);
 }
@@ -321,8 +327,8 @@ export default function WorkspaceNavigation( {
 			>
 				<WorkspaceIcon name="menu" />
 			</button>
-			<div className={ styles.utilityBar }>{ utilityActions }</div>
 			<div className={ styles.appLayout } data-sidebar-open={ sidebarOpen }>
+				<div className={ styles.utilityBar }>{ utilityActions }</div>
 				<button
 					className    ={ styles.sidebarToggle }
 					type         ="button"
@@ -370,6 +376,7 @@ export default function WorkspaceNavigation( {
 								recentIds        ={ recentIds }
 								onSelectView     ={ navigateToView }
 								action           ={ viewAction }
+								inlineMore
 							/>
 						) }
 					</div>

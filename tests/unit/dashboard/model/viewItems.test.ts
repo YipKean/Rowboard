@@ -8,17 +8,24 @@ import {
 } from "@/lib/dashboard/contracts";
 import { reconcileViewFields } from "@/features/dashboard/model/reconcileView";
 import {
+	canAddCardsRow,
 	canAddItem,
 	canRemoveItem,
 	chartItems,
+	cardsItems,
 	tableItems,
 	withAddedItem,
+	withAddedCardsRow,
+	withAddedSummaryCard,
 	withDuplicatedTable,
 	withMovedItem,
+	withMovedSummaryCard,
 	withNewItemIds,
 	withReorderedItem,
+	withReorderedSummaryCard,
 	withUpdatedChart,
 	withUpdatedTable,
+	withoutSummaryCard,
 	withoutItem,
 } from "@/features/dashboard/model/viewItems";
 
@@ -58,6 +65,14 @@ function view( ...items: DashboardViewConfig["items"] ): DashboardViewConfig {
 }
 
 const ids = ( config: DashboardViewConfig ) => config.items.map( ( item ) => item.id );
+
+function card( id: string ) {
+	return { id, name: id, datasetId: "demo", measure: { calc: "count" as const }, filters: [] };
+}
+
+function cardsRow( id: string, cards = [ card( `${ id }-1` ) ] ) {
+	return { kind: "cards" as const, id, title: "Summary cards", span: "full" as const, cards };
+}
 
 test( "items keep their order and a chart can sit before a table", () => {
 	const mixed = view( table( "t1" ), chart( "c1" ), table( "t2" ) );
@@ -118,11 +133,63 @@ test( "a duplicated table follows its original and duplicated views get new ids"
 	assert.deepEqual( ids( mixed ), [ "a", "b" ] );
 } );
 
-test( "reconciling a view leaves charts alone and prunes tables", () => {
-	const mixed            = view( table( "t" ), chart( "c" ) );
-	const reconciled       = reconcileViewFields( mixed, new Map() );
-	const [ pruned, same ] = reconciled.items;
+test( "summary cards keep one row, cap at five, and remove the final row only when the view stays nonempty", () => {
+	const start     = view( table( "t" ) );
+	const row       = cardsRow( "cards" );
+	assert.equal( canAddCardsRow( start ), true );
+	const added     = withAddedCardsRow( start, row );
+	assert.deepEqual(
+		cardsItems( added ).map( ( item ) => item.id ),
+		[ "cards" ]
+	);
+	assert.equal( withAddedCardsRow( added, cardsRow( "extra" ) ), added );
+	let full        = added;
+	for ( let index = 2; index <= 5; index++ ) {
+		full = withAddedSummaryCard( full, "cards", card( `cards-${ index }` ) );
+	}
+	const fullRow   = cardsItems( full )[ 0 ];
+	assert.equal( fullRow.cards.length, 5 );
+	assert.equal( withAddedSummaryCard( full, "cards", card( "six" ) ), full );
+	const reordered = withReorderedSummaryCard( full, "cards", "cards-5", "cards-1" );
+	assert.equal( cardsItems( reordered )[ 0 ].cards[ 0 ].id, "cards-5" );
+	assert.equal( withMovedSummaryCard( full, "cards", "cards-1", -1 ), full );
+	assert.equal( cardsItems( withoutSummaryCard( full, "cards", "cards-2" ) )[ 0 ].cards.length, 4 );
+	assert.equal( withoutSummaryCard( view( cardsRow( "only" ) ), "only", "only-1" ).items.length, 1 );
+	assert.equal( withoutSummaryCard( view( table( "t" ), cardsRow( "only" ) ), "only", "only-1" ).items.length, 1 );
+} );
+
+test( "adding an item guards malformed or duplicate cards rows and duplicated views renew nested ids", () => {
+	const emptyCards = cardsRow( "empty", [] );
+	const start      = view( table( "t" ) );
+	assert.equal( withAddedItem( start, emptyCards ), start );
+	const existing   = view( cardsRow( "cards" ) );
+	assert.equal( withAddedItem( existing, cardsRow( "cards" ) ), existing );
+	let counter      = 0;
+	const copied     = withNewItemIds(
+		[ cardsRow( "cards", [ card( "a" ), card( "b" ) ] ) ],
+		( kind ) => `${ kind }-${ ++counter }`
+	);
+	assert.deepEqual(
+		copied[ 0 ].kind === "cards" ? [ copied[ 0 ].id, ...copied[ 0 ].cards.map( ( item ) => item.id ) ] : [],
+		[ "cards-1", "card-2", "card-3" ]
+	);
+} );
+
+test( "reconciling a view leaves charts and cards alone and prunes tables", () => {
+	const row                     = {
+		kind: "cards" as const,
+		id: "row",
+		title: "Summary",
+		span: "full" as const,
+		cards: [
+			{ id: "card", name: "Count", datasetId: "d", measure: { calc: "count" as const }, filters: [] },
+		],
+	};
+	const mixed                   = view( table( "t" ), chart( "c" ), row );
+	const reconciled              = reconcileViewFields( mixed, new Map() );
+	const [ pruned, same, cards ] = reconciled.items;
 	assert.ok( pruned.kind === "table" );
 	assert.deepEqual( pruned.reviewFieldIds, [] );
 	assert.equal( same, mixed.items[ 1 ] );
+	assert.equal( cards, row );
 } );

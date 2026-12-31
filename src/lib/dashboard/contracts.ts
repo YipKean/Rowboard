@@ -6,6 +6,7 @@ import {
 	type DatasetFilter,
 	type DatasetSort,
 } from "../datasets/contracts";
+import { checkSummaryCardShape, type SummaryCard } from "../cards/summaryCards";
 import { checkChartConfigShape } from "../charts/chartConfig";
 import { MAX_CHART_TITLE_LENGTH, type ChartConfig } from "../charts/chartTypes";
 import { MAX_PRE_FILTERS, parsePreFilter, type PreFilter } from "./preFilters";
@@ -51,7 +52,14 @@ export type DashboardChartConfig = { id: string; title: string; span: "half" | "
 
 export type DashboardTableItem = { kind: "table" } & DashboardTableConfig;
 export type DashboardChartItem = { kind: "chart" } & DashboardChartConfig;
-export type DashboardViewItem  = DashboardTableItem | DashboardChartItem;
+export type DashboardCardsItem = {
+	kind: "cards";
+	id: string;
+	title: string;
+	span: "full";
+	cards: SummaryCard[];
+};
+export type DashboardViewItem  = DashboardTableItem | DashboardChartItem | DashboardCardsItem;
 
 export type DashboardViewConfig = { id: string; name: string; items: DashboardViewItem[] };
 
@@ -168,8 +176,38 @@ function isChartItem( value: unknown ): value is DashboardChartItem {
 	);
 }
 
+function _cardsItem( value: unknown ): DashboardCardsItem | null {
+	if (
+		!object( value ) ||
+		value.kind !== "cards" ||
+		!nonEmptyString( value.id ) ||
+		!nonEmptyString( value.title ) ||
+		value.title.length > MAX_CHART_TITLE_LENGTH ||
+		value.span !== "full" ||
+		!Array.isArray( value.cards ) ||
+		!value.cards.length
+	) {
+		return null;
+	}
+	const cards: SummaryCard[] = [];
+	const ids                  = new Set<string>();
+	for ( const raw of value.cards ) {
+		const checked = checkSummaryCardShape( raw );
+		if ( !checked.ok || ids.has( checked.card.id ) ) {
+			return null;
+		}
+		ids.add( checked.card.id );
+		cards.push( checked.card );
+	}
+	return { kind: "cards", id: value.id, title: value.title, span: "full", cards };
+}
+
 function isViewItem( value: unknown ): value is DashboardViewItem {
-	return isChartItem( value ) || ( object( value ) && value.kind === "table" && isTableConfig( value ) );
+	return (
+		isChartItem( value ) ||
+		!!_cardsItem( value ) ||
+		( object( value ) && value.kind === "table" && isTableConfig( value ) )
+	);
 }
 
 function isViewConfig( value: unknown ): value is DashboardViewConfig {
@@ -276,9 +314,16 @@ export function serializeDashboardConfig( config: DashboardConfig ): string {
 		views: config.views.map( ( view ) => ( {
 			id: view.id,
 			name: view.name,
-			items: view.items.map( ( item ) =>
-				item.kind === "chart" ? serializeChart( item ) : serializeTable( item )
-			),
+			items: view.items.map( ( item ) => {
+				if ( item.kind === "cards" ) {
+					const row = _cardsItem( item );
+					if ( !row ) {
+						throw new Error( "Invalid summary cards." );
+					}
+					return row;
+				}
+				return item.kind === "chart" ? serializeChart( item ) : serializeTable( item );
+			} ),
 		} ) ),
 	};
 	return JSON.stringify( clean );

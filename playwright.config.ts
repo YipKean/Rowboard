@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { manualSaveState } from "./tests/support/manualSave";
 import { serverViewsDir } from "./tests/support/serverViews";
 import { postgresReviewOrigin, postgresReviewUrl } from "./tests/support/postgresReview";
 export default defineConfig( {
@@ -13,6 +14,7 @@ export default defineConfig( {
 	use: {
 		baseURL: "http://127.0.0.1:3101",
 		headless: true,
+		storageState: manualSaveState,
 		channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
 	},
 	webServer: [

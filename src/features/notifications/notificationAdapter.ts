@@ -166,6 +166,7 @@ function sourceError( failure: unknown, signal: AbortSignal ): never {
 
 // The source and the token come from the same connection, so a token only goes to its own source.
 function session( sourceId: string, credential: SourceCredential, desk: FormatDesk ): DatasetSession {
+	let cachedApps: { items: AppSource[] } | undefined;
 	const read    = ( item: ReceiptItem ) => toRecord( applyFormats( item, desk.active() ) as ReceiptItem );
 	const missing = typeof credential === "string" && !credential.trim();
 	const url     = ( path: string, params = new URLSearchParams() ) => {
@@ -181,6 +182,9 @@ function session( sourceId: string, credential: SourceCredential, desk: FormatDe
 				throw new DatasetReadError( "authentication-required", "Connect this source to load records." );
 			}
 			checkDatasetRequest( request, notificationSchema.capabilities );
+			if ( !request.cursor ) {
+				cachedApps = undefined;
+			}
 			const sibling = new AbortController();
 			const signal  = AbortSignal.any( [ parentSignal, sibling.signal ] );
 			try {
@@ -199,14 +203,16 @@ function session( sourceId: string, credential: SourceCredential, desk: FormatDe
 						signal,
 						isReceiptPage
 					),
-					notificationRead<{ items: AppSource[] }>(
-						url( "/api/notification-apps" ),
-						credential,
-						signal,
-						isAppPage
-					),
+					cachedApps ??
+						notificationRead<{ items: AppSource[] }>(
+							url( "/api/notification-apps" ),
+							credential,
+							signal,
+							isAppPage
+						),
 				] );
 				signal.throwIfAborted();
+				cachedApps            = apps;
 				desk.add(
 					value.items.map( ( item ) => _recent( sourceId, item ) ),
 					apps.items

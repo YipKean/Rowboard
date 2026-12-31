@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button/Button";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
-import FilterConditionEditor from "@/components/review/FilterConditionEditor";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
+import FilterConditionEditor, { type FilterEditorContext } from "@/components/review/FilterConditionEditor";
 import { conditionDraft, conditionOf, newCondition, type ConditionDraft } from "@/lib/dashboard/filterDraft";
 import {
 	MAX_FILTER_CONDITIONS,
@@ -23,18 +24,22 @@ export default function PreFilterSettingsEditor( {
 	filters,
 	onChange,
 	filterNamePlaceholder,
+	context = "prototype",
 }: {
 	fields: PreFilterField[];
 	filters: PreFilter[];
 	onChange: ( filters: PreFilter[] ) => void;
 	filterNamePlaceholder?: string;
+	context?: FilterEditorContext;
 } ) {
-	const t                   = useTranslations( "review.preFilters" );
-	const id                  = useId();
-	const [ draft, setDraft ] = useState<FilterDraft | null>( null );
-	const [ error, setError ] = useState( "" );
-	const nameInput           = useRef<HTMLInputElement>( null );
-	const draftId             = draft?.id;
+	const t                     = useTranslations( "review.preFilters" );
+	const id                    = useId();
+	const [ draft, setDraft ]   = useState<FilterDraft | null>( null );
+	const [ opened, setOpened ] = useState<FilterDraft | null>( null );
+	useUnsavedEditor( !!draft && JSON.stringify( draft ) !== JSON.stringify( opened ) );
+	const [ error, setError ]   = useState( "" );
+	const nameInput             = useRef<HTMLInputElement>( null );
+	const draftId               = draft?.id;
 	useEffect( () => {
 		if ( draftId ) {
 			nameInput.current?.focus( { preventScroll: true } );
@@ -45,7 +50,7 @@ export default function PreFilterSettingsEditor( {
 			}
 		}
 	}, [ draftId ] );
-	const updateCondition     = ( index: number, changes: Partial<ConditionDraft> ) => {
+	const updateCondition       = ( index: number, changes: Partial<ConditionDraft> ) => {
 		setError( "" );
 		setDraft( ( current ) =>
 			current
@@ -58,25 +63,28 @@ export default function PreFilterSettingsEditor( {
 				: null
 		);
 	};
-	const startDraft          = ( filter?: PreFilter ) => {
+	const startDraft            = ( filter?: PreFilter ) => {
 		if ( fields.length === 0 ) {
 			return;
 		}
 		setError( "" );
-		setDraft(
-			filter
-				? { ...filter, conditions: filter.conditions.map( conditionDraft ) }
-				: {
-						id: `filter-${ Date.now().toString( 36 ) }-${ Math.random().toString( 36 ).slice( 2, 8 ) }`,
-						label: "",
-						enabled: true,
-						conditions: [
-							newCondition( fields.find( ( field ) => field.id === "category" ) ?? fields[ 0 ] ),
-						],
-					}
-		);
+		const next: FilterDraft = filter
+			? { ...filter, conditions: filter.conditions.map( conditionDraft ) }
+			: {
+					id: `filter-${ Date.now().toString( 36 ) }-${ Math.random().toString( 36 ).slice( 2, 8 ) }`,
+					label: "",
+					enabled: true,
+					conditions: [
+						newCondition(
+							fields.find( ( field ) => field.id === "category" ) ?? fields[ 0 ],
+							context === "production"
+						),
+					],
+				};
+		setDraft( next );
+		setOpened( next );
 	};
-	const save                = () => {
+	const save                  = () => {
 		if ( !draft ) {
 			return;
 		}
@@ -110,7 +118,7 @@ export default function PreFilterSettingsEditor( {
 			}
 		}
 	};
-	const setEnabled          = ( filterId: string, enabled: boolean ) =>
+	const setEnabled            = ( filterId: string, enabled: boolean ) =>
 		onChange( filters.map( ( item ) => ( item.id === filterId ? { ...item, enabled } : item ) ) );
 	return (
 		<section className={ styles.preFilterSettings } aria-label={ t( "title" ) }>
@@ -200,7 +208,7 @@ export default function PreFilterSettingsEditor( {
 								containsLabel   ={ t( "contains" ) }
 								removeLabel     ={ t( "removeNamedCondition", number ) }
 								inputId         ={ `${ id }-${ index }` }
-								emptyChecks
+								context         ={ context }
 								removeDisabled  ={ draft.conditions.length === 1 }
 								onChange        ={ ( changes ) => updateCondition( index, changes ) }
 								onRemove        ={ () =>
@@ -218,7 +226,13 @@ export default function PreFilterSettingsEditor( {
 						type    ="button"
 						disabled={ draft.conditions.length >= MAX_FILTER_CONDITIONS }
 						onClick ={ () =>
-							setDraft( { ...draft, conditions: [ ...draft.conditions, newCondition( fields[ 0 ] ) ] } )
+							setDraft( {
+								...draft,
+								conditions: [
+									...draft.conditions,
+									newCondition( fields[ 0 ], context === "production" ),
+								],
+							} )
 						}
 					>
 						{ t( "addCondition" ) }

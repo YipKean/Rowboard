@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { defaultZone } from "@/lib/dashboard/days";
 import type { DatasetAdapter, DatasetBinding } from "@/lib/datasets/contracts";
 import { adapterForSnapshot } from "./snapshotAdapter";
 import { ImportDataError, type ImportSnapshot } from "./model";
@@ -71,7 +72,7 @@ function _replaceRefusal( status: Exclude<WorkspaceUpload["status"], "saved"> ) 
 	return new ImportDataError( status === "refused" ? "workspaceReplaceRefused" : "workspaceUnavailable" );
 }
 
-export function useImportedSnapshots() {
+export function useImportedSnapshots( zone: string ) {
 	const [ catalogue, setCatalogue ] = useState<Catalogue>( () => new Map() );
 	const [ state, setState ]         = useState<LoadState>( "loading" );
 	// Whether new imports go to the workspace, from the last sync that reached it.
@@ -192,10 +193,14 @@ export function useImportedSnapshots() {
 		return {
 			snapshots: entries.map( ( item ) => item.snapshot ),
 			adapters: entries.map( ( item ) => item.adapter ),
-			bindings: entries.map( ( item ) => item.binding ),
+			bindings: entries.map( ( item ) =>
+				zone === defaultZone
+					? item.binding
+					: bindingForAdapter( adapterForSnapshot( item.snapshot, zone ) )
+			),
 			/** How many imports no server has confirmed. They stay in this browser when the account signs out. */
 			keptHere: { account: local.length - device, device },
 		};
-	}, [ catalogue ] );
+	}, [ catalogue, zone ] );
 	return { ...bindings, ready: state === "ready", loadFailed: state === "error", uploads, add, replace };
 }

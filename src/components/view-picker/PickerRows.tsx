@@ -13,16 +13,20 @@ type ViewPickerMessages = ReturnType<typeof useTranslations<"common.viewPicker">
 export function viewSummary( view: ViewPickerItem, t: ViewPickerMessages ) {
 	const tableCount      = view.tableCount ?? 1;
 	const chartCount      = view.chartCount ?? 0;
+	const cardCount       = view.cardCount ?? 0;
 	const parts: string[] = [];
 	if ( view.count !== undefined ) {
 		parts.push( t( "records", { count: view.count } ) );
 	}
 	// A chart-only view has no tables to count.
-	if ( tableCount > 0 || chartCount === 0 ) {
+	if ( tableCount > 0 || ( chartCount === 0 && cardCount === 0 ) ) {
 		parts.push( t( "tables", { count: tableCount } ) );
 	}
 	if ( chartCount > 0 ) {
 		parts.push( t( "charts", { count: chartCount } ) );
+	}
+	if ( cardCount > 0 ) {
+		parts.push( t( "cards", { count: cardCount } ) );
 	}
 	return parts.join( " · " );
 }

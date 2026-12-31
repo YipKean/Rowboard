@@ -51,7 +51,11 @@ test( "a view saved on one device opens on another and a stale save is refused",
 	await expect( phone.settings.getByRole( "status" ) ).toHaveText( /^Saved\./ );
 
 	await rename( laptop.page, "Laptop overview" );
-	await expect( laptop.settings.getByRole( "alert" ) ).toContainText( "Views changed on another device" );
+	await expect( laptop.settings.getByRole( "status" ) ).toHaveText(
+		"Not saved. This view changed on another device or tab."
+	);
+	// The edit stays on the refused device, to keep as a copy or to give up.
+	await expect( laptop.name ).toHaveValue( "Laptop overview" );
 	const kept = JSON.parse( await readFile( path.join( serverViewsDir, "views.json" ), "utf8" ) );
 	expect( kept.views[ 0 ].name ).toBe( "Phone overview" );
 
@@ -198,19 +202,29 @@ test( "a desktop save racing the draft PUT wins without losing the draft", async
 } );
 
 for ( const place of [ "table", "chart" ] as const ) {
-	test( `an older page cannot replace views with empty checks in a ${ place }`, async ( { browser } ) => {
+	test( `an older page cannot replace views with empty checks, Equals, relative dates or exclusions in a ${ place }`, async ( {
+		browser,
+	} ) => {
 		const { page, settings } = await openDevice( browser );
 		await rename( page, "Shared overview" );
 		await expect( settings.getByRole( "status" ) ).toHaveText( /^Saved\./ );
 		const { request }        = page.context();
 		const views              = `${ origin }/api/views`;
-		const current            = { "X-View-Format": "2" };
-		for ( const operator of [ "empty", "notEmpty" ] ) {
+		const current            = { "X-View-Format": "6" };
+		// Equals came with format 3, so a page that reads format 2 is refused there too.
+		for ( const { operator, value, older } of [
+			{ operator: "notIn", older: [ "", "1", "2", "3", "4", "unknown" ] },
+			{ operator: "empty", older: [ "", "1", "unknown" ] },
+			{ operator: "notEmpty", older: [ "", "1", "unknown" ] },
+			{ operator: "lastMonth", older: [ "", "1", "2", "3", "unknown" ] },
+			{ operator: "equals", value: "Grab", older: [ "", "1", "2", "unknown" ] },
+		] ) {
 			const base         = await ( await request.get( views ) ).json();
 			const config       = withFilteredView(
 				{ ...base.config, views: [ base.config.views[ 0 ] ] },
 				operator,
-				place
+				place,
+				value
 			);
 			const saved        = await request.put( views, {
 				headers: current,
@@ -222,7 +236,7 @@ for ( const place of [ "table", "chart" ] as const ) {
 			const fallback     = { ...base.config, views: [ { ...base.config.views[ 0 ], name: "Fallback" } ] };
 
 			// The revision is right, so only the format the page can read stops these.
-			for ( const format of [ "", "1", "unknown" ] ) {
+			for ( const format of older ) {
 				const refused = await request.put( views, {
 					headers: format ? { "X-View-Format": format } : undefined,
 					data: { baseRevision: revision, config: fallback },

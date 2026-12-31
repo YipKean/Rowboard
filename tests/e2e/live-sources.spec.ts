@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addFromMenu } from "../support/addMenu";
 import { waitForSavedRecords } from "../support/savedLiveRecords";
 
 // Port 3104 lists a second receiver, "Shop phone" on 3103, beside the first one on 3100.
@@ -22,7 +23,7 @@ async function connect( page: Page, card: ReturnType<typeof firstCard>, source: 
 }
 
 async function addShopTable( page: Page ) {
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const dialog = page.getByRole( "dialog", { name: "Add table", exact: true } );
 	await dialog.getByRole( "button", { name: /^Dataset:/ } ).click();
 	await dialog.getByRole( "menuitemradio", { name: "Shop phone", exact: true } ).click();

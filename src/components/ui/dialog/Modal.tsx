@@ -26,7 +26,7 @@ export function Modal( {
 }: {
 	title: string;
 	opener: HTMLElement | null;
-	// Focused after closing when the opener has left the page and focus went nowhere else.
+	// Focused after closing when the opener is gone or disabled and focus went nowhere else.
 	fallbackFocus?: RefObject<HTMLElement | null>;
 	onClose: () => void;
 	back?: { label: string; onClick: () => void };
@@ -61,7 +61,7 @@ export function Modal( {
 		return () => {
 			dialog.close();
 			unlockPageScroll();
-			if ( opener?.isConnected ) {
+			if ( opener?.isConnected && !opener.matches( ":disabled" ) ) {
 				opener.focus( { preventScroll: true } );
 			} else if ( document.activeElement === document.body ) {
 				fallbackFocus?.current?.focus();

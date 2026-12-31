@@ -79,6 +79,23 @@
 	flex-wrap: wrap;
 	gap: 8px;
 }
+/* Changes a closed page left. The amber edge sets them apart from the saved drafts above. */
+.left {
+	padding-left: 12px;
+	border-left: 3px solid #b7791f;
+}
+.failure {
+	margin: 4px 0 0;
+	color: var(--error, #a22620);
+	font-size: 12px;
+	line-height: 1.4;
+}
+.leftName {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 650;
+	overflow-wrap: anywhere;
+}
 .dialog {
 	--modal-desktop-width: min(760px, calc(100vw - 32px));
 }
@@ -202,6 +219,14 @@
 	.settings {
 		grid-template-columns: minmax(0, 1fr);
 	}
+}
+.restoredNotice {
+	position: fixed;
+	z-index: 6;
+	right: max(16px, env(safe-area-inset-right));
+	bottom: max(16px, env(safe-area-inset-bottom));
+	width: min(340px, calc(100vw - 32px));
+	box-shadow: 0 12px 32px rgb(55 39 100 / 18%);
 }
 .notice {
 	margin: 12px 0 0;

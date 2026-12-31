@@ -22,6 +22,7 @@ import {
 	ViewUpdateRequiredError,
 } from "../persistence/viewConfigStorage";
 import type { DashboardViewConfig } from "@/lib/dashboard/contracts";
+import { withView } from "../model/viewSave";
 
 type Base  = Awaited<ReturnType<typeof readDraftBase>>;
 // Each reason the server version could not be checked has its own way back.
@@ -65,7 +66,11 @@ export function useOfflineViews(
 	session: SessionState,
 	hydrated: boolean,
 	revision: string,
-	unsavedEdits: RefObject<boolean>
+	unsavedEdits: RefObject<boolean>,
+	// A publish takes its turn with the page's other writes.
+	queue: <T>( write: () => Promise<T> ) => Promise<T>,
+	// Tells later whether a write ran since, which makes a read begun now stale.
+	watch: () => () => boolean
 ) {
 	const [ drafts, setDrafts ]     = useState<OfflineViewDraft[]>( [] );
 	const [ check, setCheck ]       = useState<Check>( "checking" );
@@ -79,37 +84,62 @@ export function useOfflineViews(
 		sequence.current++;
 	}, [] );
 
-	const refresh = useCallback( async ( recoverCache = false ) => {
+	const refresh = useCallback(
+		async ( recoverCache = false ) => {
+			if ( publishing.current ) {
+				return;
+			}
+			const request = ++sequence.current;
+			const wrote   = watch();
+			try {
+				const copies = readOfflineViewDrafts();
+				setDrafts( copies );
+				if ( ( !recoverCache && !copies.length ) || !navigator.onLine ) {
+					setCheck( "offline" );
+					return;
+				}
+				setCheck( "checking" );
+				const base   = await _authorizedBase( () => request === sequence.current );
+				if ( request === sequence.current && scopeIsCurrent() ) {
+					setCheck( base );
+					if ( !base.cacheWarning ) {
+						setNotice( ( current ) =>
+							current?.cacheWarning ? { ...current, cacheWarning: false } : current
+						);
+					}
+					if ( !wrote() && ( recoverCache || copies.some( ( draft ) => !_matches( base, draft ) ) ) ) {
+						setSnapshot( { ...base, published: false } );
+					}
+				}
+			} catch ( error ) {
+				if ( request === sequence.current ) {
+					setCheck( _failure( error ) );
+				}
+			}
+		},
+		[ watch ]
+	);
+
+	/**
+	 * Reads the newest saved views for a tab shown again. Viewers read them too, so this is not the draft
+	 * check above, which only an editor passes. Applied only when nothing on the page is unsaved.
+	 */
+	const catchUp = useCallback( async () => {
 		if ( publishing.current ) {
 			return;
 		}
-		const request = ++sequence.current;
+		const request = sequence.current;
+		const wrote   = watch();
+		const current = () => request === sequence.current && !wrote();
 		try {
-			const copies = readOfflineViewDrafts();
-			setDrafts( copies );
-			if ( ( !recoverCache && !copies.length ) || !navigator.onLine ) {
-				setCheck( "offline" );
-				return;
+			const base = await readDraftBase( current );
+			if ( current() && scopeIsCurrent() ) {
+				setSnapshot( { ...base, published: false } );
 			}
-			setCheck( "checking" );
-			const base   = await _authorizedBase( () => request === sequence.current );
-			if ( request === sequence.current && scopeIsCurrent() ) {
-				setCheck( base );
-				if ( !base.cacheWarning ) {
-					setNotice( ( current ) =>
-						current?.cacheWarning ? { ...current, cacheWarning: false } : current
-					);
-				}
-				if ( recoverCache || copies.some( ( draft ) => !_matches( base, draft ) ) ) {
-					setSnapshot( { ...base, published: false } );
-				}
-			}
-		} catch ( error ) {
-			if ( request === sequence.current ) {
-				setCheck( _failure( error ) );
-			}
+		} catch {
+			// The page keeps what it shows until it is shown again.
 		}
-	}, [] );
+	}, [ watch ] );
 
 	useEffect( () => {
 		if ( !hydrated || pageWorkspaceScope().kind !== "account" ) {
@@ -166,26 +196,7 @@ export function useOfflineViews(
 		setBusy( true );
 		setNotice( null );
 		try {
-			const base   = await _authorizedBase( () => publishing.current );
-			// Checked again after the read: an edit made meanwhile would conflict once the revision moves.
-			if ( !_matches( base, draft ) || !base.config || unsavedEdits.current ) {
-				setCheck( base );
-				setSnapshot( { ...base, published: false } );
-				return;
-			}
-			// Use only the reviewed view. Other views, including hidden ones, come from the verified base.
-			const config = {
-				...base.config,
-				views: base.config.views.map( ( view ) => ( view.id === draft.view.id ? draft.view : view ) ),
-			};
-			const saved  = await saveViewConfig( config, {
-				mode: "server",
-				revision: draft.revision,
-				hiddenViews: [],
-			} );
-			if ( scopeIsCurrent() ) {
-				_published( draft, { config, revision: saved.revision, cacheWarning: !!saved.cacheWarning } );
-			}
+			await queue( () => _send( draft ) );
 		} catch ( error ) {
 			if ( error instanceof ViewConflictError ) {
 				publishing.current = false;
@@ -196,6 +207,26 @@ export function useOfflineViews(
 		} finally {
 			publishing.current = false;
 			setBusy( false );
+		}
+	}
+
+	async function _send( draft: OfflineViewDraft ) {
+		const base   = await _authorizedBase( () => publishing.current );
+		// Checked again after the read: an edit made meanwhile would conflict once the revision moves.
+		if ( !_matches( base, draft ) || !base.config || unsavedEdits.current ) {
+			setCheck( base );
+			setSnapshot( { ...base, published: false } );
+			return;
+		}
+		// Use only the reviewed view. Other views, including hidden ones, come from the verified base.
+		const config = { ...base.config, views: withView( base.config.views, draft.view ) };
+		const saved  = await saveViewConfig( config, {
+			mode: "server",
+			revision: draft.revision,
+			hiddenViews: [],
+		} );
+		if ( scopeIsCurrent() ) {
+			_published( draft, { config, revision: saved.revision, cacheWarning: !!saved.cacheWarning } );
 		}
 	}
 
@@ -221,6 +252,7 @@ export function useOfflineViews(
 
 	return {
 		retain,
+		catchUp,
 		snapshot,
 		panel: {
 			drafts,
