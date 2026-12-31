@@ -317,7 +317,8 @@ test( "an import older than accounts stays the browser's: every account sees it 
 test( "an owner's import that never reached the server waits for the owner and uploads then", async ( {
 	browser,
 } ) => {
-	const context = await browser.newContext( { baseURL: origin } );
+	// A service worker taking over mid-test can send requests past page.route.
+	const context = await browser.newContext( { baseURL: origin, serviceWorkers: "block" } );
 	const page    = await openAs( context, "owner" );
 	const failed  = page.waitForEvent(
 		"requestfailed",

@@ -18,8 +18,8 @@ async function openPage( context: BrowserContext ) {
 	return page;
 }
 
-async function openAs( browser: Browser, role: TestRole ) {
-	const context = await browser.newContext( { baseURL: origin } );
+async function openAs( browser: Browser, role: TestRole, serviceWorkers: "allow" | "block" = "allow" ) {
+	const context = await browser.newContext( { baseURL: origin, serviceWorkers } );
 	await signInAs( context.request, role );
 	const page    = await openPage( context );
 	await expect( page.getByRole( "button", { name: "Sign out", exact: true } ) ).toBeVisible();
@@ -151,7 +151,8 @@ test( "sign-out removes this account's copy, keeps its imports and the device's 
 test( "unsynced edits ask first: Cancel keeps the session and the edits, discarding removes them", async ( {
 	browser,
 } ) => {
-	const { context, page, scope } = await openAs( browser, "editor" );
+	// A service worker taking over mid-test can send requests past page.route.
+	const { context, page, scope } = await openAs( browser, "editor", "block" );
 	await page.route( "**/api/review", ( route ) =>
 		route.request().method() === "PUT"
 			? route.fulfill( { status: 503, body: "Unavailable" } )
