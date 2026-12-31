@@ -398,15 +398,16 @@ test( "of two closed pages' copies of a view, saves the newest and lists the oth
 	const { context, page } = await open( browser );
 	await saveAlpha( page );
 	const second            = await visit( context );
-	await dropWrites( page );
-	await dropWrites( second );
-	await renameUnsent( page, "Older" );
-	await expect.poll( () => keptNames( page ) ).toEqual( [ "Older" ] );
-	await renameUnsent( second, "Newer" );
-	await expect.poll( () => keptNames( second ) ).toEqual( [ "Newer", "Older" ] );
-	// Closing a page and releasing its browser lock are separate events.
 	const observer          = await context.newPage();
 	await observer.goto( "/api/health" );
+	// Keep the context offline through closure, including any last save sent with keepalive.
+	await context.setOffline( true );
+	await rename( page, "Older" );
+	await expect.poll( () => keptNames( page ) ).toEqual( [ "Older" ] );
+	await rename( second, "Newer" );
+	await expect.poll( () => keptNames( second ) ).toEqual( [ "Newer", "Older" ] );
+
+	// Closing a page and releasing its browser lock are separate events.
 	await page.close();
 	await second.close();
 	await expect
@@ -419,7 +420,9 @@ test( "of two closed pages' copies of a view, saves the newest and lists the oth
 		)
 		.toBe( 0 );
 	await observer.close();
-	const next              = await visit( context );
+	await expect.poll( names ).toEqual( [ "Alpha" ] );
+	await context.setOffline( false );
+	const next = await visit( context );
 	await expect.poll( async () => ( await names() )[ 0 ] ).toBe( "Newer" );
 	await expect( leftList( next ).getByRole( "heading", { name: "Older", exact: true } ) ).toBeVisible();
 	await expect( leftList( next ).getByRole( "listitem" ) ).toHaveCount( 1 );
