@@ -84,6 +84,12 @@
 	padding-left: 12px;
 	border-left: 3px solid #b7791f;
 }
+.failure {
+	margin: 4px 0 0;
+	color: var(--error, #a22620);
+	font-size: 12px;
+	line-height: 1.4;
+}
 .leftName {
 	margin: 0;
 	font-size: 14px;

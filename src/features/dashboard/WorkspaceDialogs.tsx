@@ -20,8 +20,14 @@ export function WorkspaceSettingsDialog( {
 	ready,
 	dirty,
 	isSavedView,
+	canDiscard,
 	canDeleteView,
+	automatic,
+	autosaveOn,
+	onAutosave,
+	saveProblem,
 	saveNotice,
+	saveBlocked,
 	saveError,
 	savedOnServer,
 	readOnlyReason,
@@ -44,8 +50,17 @@ export function WorkspaceSettingsDialog( {
 	ready: boolean;
 	dirty: boolean;
 	isSavedView: boolean;
+	canDiscard: boolean;
 	canDeleteView: boolean;
+	// Autosave is on for someone who may save, so there is no Save view button.
+	automatic: boolean;
+	autosaveOn: boolean;
+	onAutosave: ( on: boolean ) => void;
+	// Why the view is not getting saved; empty while all is well.
+	saveProblem: string;
 	saveNotice: string;
+	// Another device changed the view, so it is not sent until the user chooses what to keep.
+	saveBlocked: boolean;
 	saveError: string;
 	savedOnServer: boolean;
 	// Why views can be opened and arranged here but not saved. Empty when they can be saved.
@@ -70,6 +85,7 @@ export function WorkspaceSettingsDialog( {
 	const readOnly                          = !!readOnlyReason;
 	const headingId                         = useId();
 	const errorId                           = useId();
+	const statusId                          = useId();
 	const savedRecordsId                    = useId();
 	const nameRef                           = useRef<HTMLInputElement>( null );
 	const [ confirmation, setConfirmation ] = useState<"discard" | "delete" | null>( null );
@@ -78,6 +94,11 @@ export function WorkspaceSettingsDialog( {
 	const discardButtonRef                  = useRef<HTMLButtonElement>( null );
 	const deleteButtonRef                   = useRef<HTMLButtonElement>( null );
 	const viewName                          = name.trim() || t( "untitledView" );
+	const nameMissing                       = !name.trim() && ( automatic || !!saveError );
+	const nameHelpId                        = automatic ? statusId : errorId;
+
+	// With autosave on, what was changed is saved already: discarding saves the opening version over it.
+	const discardQuestion = automatic ? "confirmRevertView" : "confirmDiscardView";
 
 	function createDraft( action: () => void ) {
 		action();
@@ -89,7 +110,7 @@ export function WorkspaceSettingsDialog( {
 		if ( !isSavedView ) {
 			return "viewDraft";
 		}
-		return dirty ? "unsavedView" : "viewUpToDate";
+		return dirty && !automatic ? "unsavedView" : "viewUpToDate";
 	}
 
 	async function confirmChange() {
@@ -124,10 +145,12 @@ export function WorkspaceSettingsDialog( {
 
 	function submitView( event: FormEvent<HTMLFormElement> ) {
 		event.preventDefault();
-		if ( confirmation || readOnly ) {
+		if ( confirmation || readOnly || saveBlocked ) {
 			return;
 		}
-		onSaveView();
+		if ( !automatic ) {
+			onSaveView();
+		}
 		if ( !name.trim() ) {
 			nameRef.current?.focus();
 		}
@@ -151,15 +174,19 @@ export function WorkspaceSettingsDialog( {
 						<Button type="button" onClick={ onClose }>
 							{ t( "done" ) }
 						</Button>
+						{ !automatic && (
 						<Button
 							variant         ="primary"
 							type            ="submit"
 							form            ={ formId }
+							className       ={ styles.blockedSave }
 							disabled        ={ !ready || !!confirmation || readOnly }
+							aria-disabled   ={ saveBlocked || undefined }
 							aria-describedby={ readOnly ? readOnlyId : undefined }
 						>
 							{ t( "saveView" ) }
 						</Button>
+						) }
 					</div>
 				</>
 			}
@@ -169,6 +196,22 @@ export function WorkspaceSettingsDialog( {
 				<p id={ readOnlyId } className={ styles.saveState }>
 					{ readOnlyReason }
 				</p>
+			) }
+			{ !readOnly && (
+				<>
+					<label className={ styles.workspaceToggle }>
+						<input
+							type    ="checkbox"
+							checked ={ autosaveOn }
+							disabled={ !ready || !!confirmation }
+							onChange={ ( event ) => onAutosave( event.target.checked ) }
+						/>
+						{ t( "autosaveSetting" ) }
+					</label>
+					<p className={ styles.saveState }>
+						{ t( savedOnServer ? "autosaveHintServer" : "autosaveHintLocal" ) }
+					</p>
+				</>
 			) }
 			<form
 				id       ={ formId }
@@ -195,9 +238,14 @@ export function WorkspaceSettingsDialog( {
 				<section className={ styles.workspaceViewEditor } aria-labelledby={ headingId }>
 					<div className={ styles.workspaceViewHeader }>
 						<h3 id={ headingId }>{ t( "viewSettings" ) }</h3>
-						<p className={ styles.saveState } role="status">
+						<p id={ statusId } className={ styles.saveState } role={ automatic ? undefined : "status" }>
 							{ saveNotice || t( viewStateKey() ) }
 						</p>
+						{ automatic && (
+							<span role="status" className={ styles.visuallyHidden }>
+								{ saveProblem }
+							</span>
+						) }
 					</div>
 					<label>
 						{ t( "viewName" ) }
@@ -205,8 +253,8 @@ export function WorkspaceSettingsDialog( {
 							ref             ={ nameRef }
 							value           ={ name }
 							disabled        ={ !ready || !!confirmation }
-							aria-invalid    ={ ( !!saveError && !name.trim() ) || undefined }
-							aria-describedby={ saveError && !name.trim() ? errorId : undefined }
+							aria-invalid    ={ nameMissing || undefined }
+							aria-describedby={ nameMissing ? nameHelpId : undefined }
 							onChange        ={ ( event ) => onNameChange( event.target.value ) }
 						/>
 					</label>
@@ -218,7 +266,7 @@ export function WorkspaceSettingsDialog( {
 					{ confirmation ? (
 						<div className={ styles.workspaceConfirmation }>
 							<p>
-								{ t( confirmingDelete ? "confirmDeleteView" : "confirmDiscardView", {
+								{ t( confirmingDelete ? "confirmDeleteView" : discardQuestion, {
 									name: viewName,
 								} ) }
 							</p>
@@ -248,7 +296,7 @@ export function WorkspaceSettingsDialog( {
 								variant ="destructive"
 								ref     ={ discardButtonRef }
 								type    ="button"
-								disabled={ !ready || !isSavedView || !dirty }
+								disabled={ !ready || !canDiscard }
 								onClick ={ () => requestConfirmation( "discard" ) }
 							>
 								{ t( "discardView" ) }

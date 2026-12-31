@@ -195,7 +195,8 @@ test( "a new view saves while the only saved view is hidden, and leaves nothing 
 	await settings.getByRole( "button", { name: "Done", exact: true } ).click();
 	await saveView( owner );
 	const { config } = await ( await owner.request.get( `${ origin }/api/views` ) ).json();
-	expect( config.views.map( ( view: { name: string } ) => view.name ) ).toEqual( [ "Owner's view", "Overview" ] );
+	// The new view goes after the hidden one, which keeps its place in the saved list.
+	expect( config.views.map( ( view: { name: string } ) => view.name ) ).toEqual( [ "Overview", "Owner's view" ] );
 	await owner.getByRole( "button", { name: "Sign out", exact: true } ).click();
 	await expect( owner.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();
 	await second.close();

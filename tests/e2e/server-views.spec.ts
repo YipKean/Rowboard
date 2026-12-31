@@ -51,7 +51,11 @@ test( "a view saved on one device opens on another and a stale save is refused",
 	await expect( phone.settings.getByRole( "status" ) ).toHaveText( /^Saved\./ );
 
 	await rename( laptop.page, "Laptop overview" );
-	await expect( laptop.settings.getByRole( "alert" ) ).toContainText( "Views changed on another device" );
+	await expect( laptop.settings.getByRole( "status" ) ).toHaveText(
+		"Not saved. This view changed on another device or tab."
+	);
+	// The edit stays on the refused device, to keep as a copy or to give up.
+	await expect( laptop.name ).toHaveValue( "Laptop overview" );
 	const kept = JSON.parse( await readFile( path.join( serverViewsDir, "views.json" ), "utf8" ) );
 	expect( kept.views[ 0 ].name ).toBe( "Phone overview" );
 

@@ -5,7 +5,7 @@ import type { DashboardViewConfig } from "@/lib/dashboard/contracts";
 import type { DatasetDefinition } from "@/lib/datasets/contracts";
 import type { SessionState } from "@/lib/session/session";
 import { asNewView, restoresInPlace } from "../model/restoreView";
-import { canOpenView } from "../model/viewStructure";
+import { canOpenView, validatedView } from "../model/viewStructure";
 import { isRememberedViewer } from "../persistence/offlineViewDrafts";
 import {
 	hasViewWorkingCopy,
@@ -36,13 +36,31 @@ type Options = {
 	copyName: ( name: string ) => string;
 	/** Puts a restored view in the page's drafts and selects it. */
 	open: ( view: DashboardViewConfig ) => void;
+	/** A copy that can go back in place does so by itself. */
+	autoRestore: boolean;
+	/** Puts a view restored by itself in the page's drafts; the view on screen stays. */
+	place: ( view: DashboardViewConfig ) => void;
 };
 
-function _isViewer( session: SessionState ) {
+export function isViewer( session: SessionState ) {
 	if ( session.status === "signedIn" ) {
 		return session.role === "viewer";
 	}
 	return session.status === "unavailable" && isRememberedViewer();
+}
+
+// What this page has under a kept view's id.
+function _viewsHere(
+	id: string,
+	{ drafts, shown, persisted, hidden }: Pick<Options, "drafts" | "shown" | "persisted" | "hidden">
+) {
+	const current = shown.find( ( view ) => view.id === id );
+	return {
+		draft: drafts[ id ],
+		shown: current,
+		saved: persisted.has( id ) ? current : undefined,
+		hidden: hidden.some( ( view ) => view.id === id ),
+	};
 }
 
 /** Keeps a copy of every view this page edits and has not saved, and offers those closed pages left. */
@@ -53,7 +71,7 @@ export function useWorkingCopies( options: Options ) {
 	// Queued as state, so an id can move while the page renders.
 	const [ moves, setMoves ]                                                         = useState<[string, string][]>( [] );
 	const moved                                                                       = useRef( 0 );
-	const viewer                                                                      = _isViewer( session );
+	const viewer                                                                      = isViewer( session );
 	// Until the session is read, a viewer cannot be told from an editor. Touched views wait.
 	const known                                                                       = hydrated && session.status !== "loading";
 	const saved                                                                       = useMemo(
@@ -71,6 +89,34 @@ export function useWorkingCopies( options: Options ) {
 			keeper.sync( { drafts, shown, persisted, revision, mayKeep: !viewer } );
 		}
 	}, [ keeper, moves, known, viewer, drafts, shown, persisted, revision ] );
+
+	const { autoRestore, place }   = options;
+	const { copies: listed, take } = left;
+	// The newest copy met of each view. Only that one may go back by itself.
+	const newest                   = useRef( new Map<string, ViewWorkingCopy>() );
+	// After the sync above: a copy taken over must not be compared with the draft it is about to replace.
+	useEffect( () => {
+		// Without Web Locks the page that wrote a copy may still be open.
+		if ( !autoRestore || !navigator.locks ) {
+			return;
+		}
+		for ( const copy of listed ) {
+			const { id }  = copy.view;
+			const met     = newest.current.get( id );
+			if ( met && met.editId !== copy.editId && copy.savedAt <= met.savedAt ) {
+				continue;
+			}
+			newest.current.set( id, copy );
+			// A blank name or column label cannot be saved, so that copy waits to be looked at.
+			const savable = !!validatedView( copy.view ) && canOpenView( copy.view, datasets );
+			const here    = _viewsHere( id, { drafts, shown, persisted, hidden } );
+			if ( savable && restoresInPlace( copy.base, here ) && hasViewWorkingCopy( copy ) ) {
+				keeper.adopt( id, copy.base, revision, { key: copy.key, editId: copy.editId } );
+				take( copy );
+				place( copy.view );
+			}
+		}
+	}, [ autoRestore, datasets, drafts, hidden, keeper, listed, persisted, place, revision, shown, take ] );
 
 	useEffect( () => {
 		void holdViewWriter();
@@ -93,13 +139,7 @@ export function useWorkingCopies( options: Options ) {
 			void left.refresh();
 			return { kind: "gone", name };
 		}
-		const current      = shown.find( ( view ) => view.id === id );
-		const inPlace      = restoresInPlace( copy.base, {
-			draft: drafts[ id ],
-			shown: current,
-			saved: persisted.has( id ) ? current : undefined,
-			hidden: hidden.some( ( view ) => view.id === id ),
-		} );
+		const inPlace      = restoresInPlace( copy.base, _viewsHere( id, { drafts, shown, persisted, hidden } ) );
 		const newName      = name.trim() ? options.copyName( name ) : name;
 		const view         = inPlace ? copy.view : asNewView( copy.view, newName );
 		keeper.adopt( view.id, inPlace ? copy.base : null, revision, { key: copy.key, editId: copy.editId } );
@@ -119,8 +159,12 @@ export function useWorkingCopies( options: Options ) {
 
 	return {
 		touch: keeper.touch,
+		holds: keeper.holds,
+		baseOf: keeper.baseOf,
 		saved: keeper.saved,
 		drop: keeper.drop,
+		onEdit: keeper.onEdit,
+		held: keeper.held,
 		move,
 		outcomes,
 		panel: {

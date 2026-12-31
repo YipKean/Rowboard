@@ -5,6 +5,7 @@ import SaveLookupRuleDialog from "./SaveLookupRuleDialog";
 import { pageWorkspaceScope } from "@/lib/session/workspaceScope";
 import { canDraftOffline } from "./persistence/offlineViewDrafts";
 import OfflineViewDrafts from "./OfflineViewDrafts";
+import ViewConflicts from "./ViewConflicts";
 import LeftViewEdits from "./LeftViewEdits";
 import RefusedReviewEdits from "./review/components/RefusedReviewEdits";
 import AccountControl from "@/components/account/AccountControl";
@@ -57,6 +58,7 @@ import { useViewDrafts } from "./controllers/useViewDrafts";
 import { usePinnedViews, useShownPins } from "./controllers/usePinnedViews";
 import { useLeaveWarning } from "./controllers/useLeaveWarning";
 import { AddTableDialog, WorkspaceSettingsDialog } from "./WorkspaceDialogs";
+import { ViewSaveControls } from "./ViewSaveControls";
 import ConnectionDialog, { type SourceFieldList } from "./ConnectionDialog";
 import { discoveredPath } from "@/lib/datasets/fieldDiscovery";
 import DashboardTable from "./DashboardTable";
@@ -205,7 +207,6 @@ export default function Dashboard( {
 		recentIds,
 		hydrated,
 		dirty,
-		hasUnsavedEdits,
 		editsAtRisk,
 		isSavedView,
 		canDeleteView,
@@ -216,6 +217,15 @@ export default function Dashboard( {
 		updateTable,
 		saveView,
 		discardViewChanges,
+		canDiscard,
+		canUndo,
+		undoViewChange,
+		unsentEdits,
+		autosaveOn,
+		setAutosave,
+		autosavePending,
+		autosaveMessage,
+		autosaveRefused,
 		deleteView,
 		duplicateView,
 		saveError,
@@ -224,6 +234,10 @@ export default function Dashboard( {
 		hiddenViewCount,
 		savedOnServer,
 		offlinePanel,
+		conflictPanel,
+		pausedReason,
+		saving,
+		viewsStoppedReason,
 		copyOutcomes,
 		leftCopies,
 		offline,
@@ -240,18 +254,18 @@ export default function Dashboard( {
 	// Keep draft state current; Page reads pending review edits directly when sign-out is requested.
 	useLayoutEffect( () => {
 		if ( pendingEditsRef ) {
-			pendingEditsRef.current = !viewerReadOnly && hydrated && hasUnsavedEdits;
+			pendingEditsRef.current = !viewerReadOnly && hydrated && unsentEdits;
 		}
-	}, [ hasUnsavedEdits, hydrated, pendingEditsRef, viewerReadOnly ] );
+	}, [ unsentEdits, hydrated, pendingEditsRef, viewerReadOnly ] );
 	// Everything a reload would lose: view edits not saved, and editors with a draft of their own.
 	const editorsChanged              = useHasUnsavedEditors();
 	useLeaveWarning( hydrated && ( ( !viewerReadOnly && editsAtRisk ) || editorsChanged ) );
 	// A refusal means the session ended or changed, so the account shown may be stale.
 	useEffect( () => {
-		if ( signedOut || review.refused ) {
+		if ( signedOut || review.refused || autosaveRefused ) {
 			refreshSession();
 		}
-	}, [ signedOut, review.refused, refreshSession ] );
+	}, [ signedOut, review.refused, autosaveRefused, refreshSession ] );
 	const charts                      = useViewCharts( activeView, datasets, connections.bindings, review, updateActiveView );
 	const editingChartId              = charts.editing?.id;
 	const replacementSnapshot         =
@@ -274,25 +288,32 @@ export default function Dashboard( {
 		? [ ...review.recordIdsWithReviewData( replacementSnapshot.dataset.id ) ]
 		: [];
 	const viewReadOnlyReason          = _viewReadOnlyReason();
+	// With autosave on there is no Save view button. A page that cannot save keeps the disabled one and why.
+	const automatic                   = autosaveOn && !viewReadOnlyReason;
+	// Why the view on screen is not getting saved by itself.
+	const saveProblem                 = pausedReason || autosaveMessage;
 	// Views this page cannot read may use fields the replacement drops.
 	const replacementReady            =
 		!!replacementSnapshot && !!imports?.ready && hydrated && review.available && !viewsUnreadable;
 
 	function _viewReadOnlyReason() {
-		if ( viewerReadOnly ) {
-			return t( "viewerReadOnly" );
+		return viewerReadOnly ? t( "viewerReadOnly" ) : viewsStoppedReason;
+	}
+
+	// What saving is doing, or last said, about the view on screen. Empty when there is nothing to say.
+	function viewSaveStatus() {
+		if ( automatic ) {
+			return saveProblem || ( autosavePending || saving ? t( "savingView" ) : saveNotice );
 		}
-		return viewsUnreadable ? t( "viewUpdateRequired" ) : "";
+		if ( saving ) {
+			return t( "savingView" );
+		}
+		return pausedReason || saveNotice;
 	}
 
 	function saveStateText() {
-		if ( viewReadOnlyReason ) {
-			return viewReadOnlyReason;
-		}
-		if ( saveNotice ) {
-			return saveNotice;
-		}
-		return dirty ? t( "unsavedView" ) : t( reviewStorageLabel );
+		const unsaved = dirty && !automatic;
+		return viewReadOnlyReason || viewSaveStatus() || t( unsaved ? "unsavedView" : reviewStorageLabel );
 	}
 
 	function selectView( id: string ) {
@@ -471,20 +492,19 @@ export default function Dashboard( {
 							<h1>{ t( "heading" ) }</h1>
 							<p className={ styles.headerDescription }>{ t( "description" ) }</p>
 						</div>
-						<div className={ styles.headerActions }>
-							<p id={ saveStateId } className={ styles.saveState } data-dirty={ dirty } role="status">
-								{ saveStateText() }
-							</p>
-							<Button
-								variant         ="primary"
-								type            ="button"
-								onClick         ={ saveView }
-								disabled        ={ !hydrated || !!viewReadOnlyReason }
-								aria-describedby={ viewReadOnlyReason ? saveStateId : undefined }
-							>
-								{ t( "saveView" ) }
-							</Button>
-						</div>
+						<ViewSaveControls
+							statusId    ={ saveStateId }
+							status      ={ saveStateText() }
+							problem     ={ saveProblem }
+							dirty       ={ dirty }
+							automatic   ={ automatic }
+							canUndo     ={ canUndo }
+							saveDisabled={ !hydrated || !!viewReadOnlyReason }
+							saveBlocked ={ !!pausedReason }
+							describeSave={ !!( viewReadOnlyReason || pausedReason ) }
+							onUndo      ={ undoViewChange }
+							onSave      ={ saveView }
+						/>
 					</header>
 				}
 				lookups          ={
@@ -537,6 +557,7 @@ export default function Dashboard( {
 						{ review.lookupRuleNotice }
 					</p>
 				) }
+				{ !viewerReadOnly && <ViewConflicts { ...conflictPanel } /> }
 				{ saveError && (
 					<div className={ styles.tableError } role="alert">
 						{ saveError }
@@ -557,12 +578,12 @@ export default function Dashboard( {
 				<LeftViewEdits { ...leftCopies } />
 				{ copyFailed && (
 					<p className={ styles.tableError } role="alert">
-						{ t( "copyNotKept" ) }
+						{ t( automatic ? "copyNotKeptAuto" : "copyNotKept" ) }
 					</p>
 				) }
 				{ offline && savedOnServer && (
 					<p className={ styles.saveState } role="status">
-						{ t( "viewsOffline" ) }
+						{ t( automatic ? "viewsOfflineAuto" : "viewsOffline" ) }
 					</p>
 				) }
 				{ signedOut && (
@@ -687,8 +708,14 @@ export default function Dashboard( {
 						ready             ={ hydrated }
 						dirty             ={ dirty }
 						isSavedView       ={ isSavedView }
+						canDiscard        ={ canDiscard }
 						canDeleteView     ={ canDeleteView }
-						saveNotice        ={ saveNotice }
+						automatic         ={ automatic }
+						autosaveOn        ={ autosaveOn }
+						onAutosave        ={ setAutosave }
+						saveProblem       ={ saveProblem }
+						saveNotice        ={ viewSaveStatus() }
+						saveBlocked       ={ !!pausedReason }
 						saveError         ={ saveError }
 						savedOnServer     ={ savedOnServer }
 						readOnlyReason    ={ viewReadOnlyReason }

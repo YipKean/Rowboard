@@ -1244,7 +1244,7 @@ export const messages = {
 			cancel: "Cancel",
 			saved: "Format saved.",
 			savedColumn:
-				"Format saved, and its new column is in this view. Choose Save view to keep the column.",
+				"Format saved, and its new column is in this view. The column is kept when the view is saved.",
 			openView: "Open the view",
 		},
 		wording: {
@@ -1352,7 +1352,20 @@ export const messages = {
 			addChart: "Add chart",
 			dataset: "Dataset",
 			saveView: "Save view",
-			unsavedView: "Unsaved view changes",
+			undoViewChange: "Undo view change",
+			autosaveSetting: "Autosave view changes",
+			autosaveHintServer: "Saved changes are what everyone on this workspace sees next time.",
+			autosaveHintLocal: "Changes are saved in this browser as you make them.",
+			autosaveOffline: "Offline. Saves when you are back online.",
+			autosaveOfflineKept: "Offline. Kept on this device, saves when you are back online.",
+			autosaveSignedOut: "Sign in to save.",
+			autosaveSignedOutKept: "Sign in to save. Kept on this device.",
+			autosaveFailed: "Could not save. Trying again.",
+			confirmRevertView:
+				"Put {name} back as it was when you opened this page? The saved view changes with it.",
+			copyNotKeptAuto:
+				"This browser could not keep a copy of your unsaved view changes. Keep this page open until they are saved.",
+			unsavedView: "Unsaved changes",
 			reviewStorage: "Review edits save in this browser",
 			reviewStorageServer: "Review edits save to the dashboard server",
 			invalidView:
@@ -1362,10 +1375,46 @@ export const messages = {
 			viewCacheWarning: "Could not read or update this browser’s offline copy of the views.",
 			viewSavedServer: "Saved. Other devices get it the next time they open the dashboard.",
 			viewSaveFailed: "Could not save the view. Check the connection and try again.",
-			viewSaveConflict:
-				"Views changed on another device or tab since this page opened. Reload to get them, then make this change again.",
+			savingView: "Saving…",
+			viewSaveBusy:
+				"Could not save. Other changes kept arriving. Your changes are still here; try again.",
+			viewSaveUnreadable:
+				"The server’s answer could not be read, so saving views is off here. Your changes are still here. Reload the page before saving again.",
+			viewPausedChanged: "Not saved. This view changed on another device or tab.",
+			viewPausedDeleted: "Not saved. This view was deleted on another device or tab.",
+			viewChangedElsewhere:
+				"This view changed on another device or tab. It now shows the newer version.",
+			viewDeletedElsewhere: "That view was deleted on another device or tab.",
+			viewDeleteChanged:
+				"Not deleted. This view changed on another device or tab. Check it, then delete it again if you still want to.",
+			viewDeleteLast: "Not deleted. The other saved views are gone, so this is the last one.",
+			viewDeleteBusy: "Could not delete the view. Other changes kept arriving. Try again.",
+			conflicts: {
+				title: "Not saved",
+				changed:
+					"This view was changed on another device or tab. Nothing was overwritten, and your changes are still here.",
+				deleted:
+					"This view was deleted on another device or tab. Nothing was overwritten, and your changes are still here.",
+				idTaken:
+					"Another device or tab already saved this view. Nothing was overwritten, and your changes are still here.",
+				keepMine: "Keep mine as a copy",
+				useNewer: "Use the newer one",
+				saving: "Saving…",
+				cancel: "Cancel",
+				confirmTitle: "Use the newer one?",
+				confirmChanged:
+					"Your unsaved changes to “{name}” will be lost. The view shows the newer saved version.",
+				confirmDeleted:
+					"Your unsaved changes to “{name}” will be lost, and the view is removed here too.",
+				results: {
+					copied: "Saved your changes as “{name}”.",
+					newer: "Your changes to “{name}” were discarded. The view now shows the newer version.",
+					removed: "Your changes to “{name}” were discarded, and the view was removed.",
+				},
+			},
 			viewsOffline:
 				"Offline. Showing the last saved views. Editors can save changes to existing views as drafts on this device.",
+			viewsOfflineAuto: "Offline. Showing the last saved views.",
 			viewsSignedOut:
 				"Signed out. Showing the views this browser saw last; sign in to save to the workspace.",
 			viewSaveSignedOut: "Sign in to save views to the workspace.",
@@ -1706,7 +1755,7 @@ export const messages = {
 			detailUnavailable: "Unable to load record details.",
 		},
 		settings: {
-			intro: "Choose fields shown in {title}. Review fields are shared across tables using this dataset. Use Save view to keep table settings.",
+			intro: "Choose fields shown in {title}. Review fields are shared across tables using this dataset. Table settings are kept when the view is saved.",
 			title: "Table title",
 			width: "Table width",
 			half: "Half width",

@@ -47,7 +47,7 @@ test( "a chart is added, saved with the view, drilled into and reordered past a 
 	await expect( panel.locator( "[data-chart-key]" ).first() ).toBeVisible();
 	await expect( panel.getByText( "12 records match" ) ).toBeVisible();
 	await expect( page.getByRole( "button", { name: "Save view", exact: true } ) ).toBeVisible();
-	await expect( page.getByText( "Unsaved view changes" ) ).toBeVisible();
+	await expect( page.getByText( "Unsaved changes" ) ).toBeVisible();
 	await page.getByRole( "button", { name: "Save view", exact: true } ).click();
 	await expect( page.getByText( "Saved this view in this browser." ) ).toBeVisible();
 

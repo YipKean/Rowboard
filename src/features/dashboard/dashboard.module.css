@@ -148,6 +148,22 @@
 .workspaceViewHeader {
 	justify-content: space-between;
 }
+.workspaceToggle {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	font-size: 14px;
+	cursor: pointer;
+}
+.workspaceToggle input {
+	flex: none;
+	width: 18px;
+	height: 18px;
+	min-height: 18px;
+	margin: 0;
+	accent-color: var(--accent);
+}
 .workspaceViewHeader h3 {
 	margin: 0;
 	font-size: 14px;
@@ -198,6 +214,16 @@
 	border: 1px solid var(--line);
 	border-radius: 999px;
 	background: #fff;
+}
+/* A paused view's Save stays focusable, so the choices are the next thing to tab to. */
+.blockedSave[aria-disabled="true"] {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+/* Wide enough that Saving… and Saved take the same room. */
+.headerActions .saveState[data-automatic] {
+	min-width: 9em;
+	text-align: center;
 }
 .saveState[data-dirty="true"] {
 	color: var(--ink);

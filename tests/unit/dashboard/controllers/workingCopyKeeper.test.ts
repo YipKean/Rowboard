@@ -203,3 +203,55 @@ test( "this page's entry is written again when something else removed it", async
 	assert.deepEqual( kept(), [ [ "Edited", "Orders" ] ] );
 	keeper.drop( "orders" );
 } );
+
+test( "the first edit fixes the saved version it started from", ( context ) => {
+	fakeBrowser( context );
+	const keeper = new WorkingCopyKeeper();
+	assert.equal( keeper.holds( "orders" ), false );
+	assert.equal( keeper.baseOf( "orders" ), undefined );
+
+	keeper.touch( "orders", saved, "r1" );
+	// The page has since taken over a newer saved version.
+	keeper.touch( "orders", view( "orders", "Theirs" ), "r2" );
+	keeper.touch( "new", null );
+	assert.equal( keeper.holds( "orders" ), true );
+	assert.equal( keeper.baseOf( "orders" ), saved );
+	assert.equal( keeper.baseOf( "new" ), null );
+} );
+
+test( "a viewer's edit is never stored, also after storage is cleared", async ( context ) => {
+	fakeBrowser( context );
+	const keeper = new WorkingCopyKeeper();
+	keeper.touch( "orders", saved, "r1" );
+	keeper.sync( page( view( "orders", "Viewer's" ), false ) );
+	keeper.recover( null );
+	await settled();
+	assert.deepEqual( kept(), [] );
+	assert.equal( keeper.outcomes().size, 0 );
+} );
+
+test( "a stand-in's edit keeps its base when a recovered view takes its id", async ( context ) => {
+	fakeBrowser( context );
+	const keeper = new WorkingCopyKeeper();
+	const fresh  = { persisted: new Set<string>(), revision: "r1", mayKeep: true };
+	const draft  = view( "overview", "Edited stand-in" );
+	keeper.touch( "overview", null, "r1" );
+	keeper.sync( { ...fresh, drafts: { overview: draft }, shown: [ view( "overview" ) ] } );
+	await settled();
+
+	// The hidden saved view becomes openable and takes its id back; the edit moves to a new one.
+	const recovered = view( "overview", "Recovered" );
+	const moved     = { ...draft, id: "spare" };
+	keeper.move( "overview", "spare" );
+	keeper.sync( {
+		...fresh,
+		persisted: new Set( [ "overview" ] ),
+		drafts: { overview: recovered, spare: moved },
+		shown: [ recovered ],
+	} );
+	await settled();
+	assert.equal( keeper.baseOf( "spare" ), null );
+	assert.equal( keeper.holds( "overview" ), false );
+	assert.deepEqual( kept(), [ [ "Edited stand-in", null ] ] );
+	keeper.drop( "spare" );
+} );
