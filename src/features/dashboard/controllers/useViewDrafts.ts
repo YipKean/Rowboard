@@ -35,7 +35,8 @@ import { losesViewEdits } from "../model/unsavedViews";
 import { adoptedDrafts, type WrittenView } from "../model/viewSave";
 import { sameView } from "../model/viewStructure";
 import { savedAutosave, storeAutosave, watchAutosave } from "../persistence/autosavePreference";
-import { chartItems, tableItems, withNewItemIds, withUpdatedTable } from "../model/viewItems";
+import { withNewItemIds, withUpdatedTable } from "../model/viewItems";
+import { countViewItems } from "../model/viewCounts";
 import {
 	canReadServerViews,
 	loadViewConfig,
@@ -338,14 +339,25 @@ export function useViewDrafts(
 	const views          = viewIds.map( ( id ) => {
 		const view         = draftViews[ id ] ?? savedConfig.views.find( ( item ) => item.id === id );
 		const sourceLabels = new Set(
-			view && tableItems( view ).map( ( table ) => definitions.get( table.datasetId )?.label )
+			view?.items.flatMap( ( item ) => {
+				if ( item.kind === "table" ) {
+					return [ definitions.get( item.datasetId )?.label ];
+				}
+				if ( item.kind === "chart" ) {
+					return [ definitions.get( item.config.datasetId )?.label ];
+				}
+				return item.cards.map( ( card ) => definitions.get( card.datasetId )?.label );
+			} ) ?? []
 		);
+		const counts       = view ? countViewItems( view.items ) : countViewItems( [] );
 		return {
 			id,
 			name: view?.name.trim() || t( "untitledView" ),
 			description: [ ...sourceLabels ].filter( Boolean ).join( " · " ),
-			tableCount: view ? tableItems( view ).length : 0,
-			chartCount: view ? chartItems( view ).length : 0,
+			tableCount: counts.tableCount,
+			chartCount: counts.chartCount,
+			cardCount: counts.cardCount,
+			itemCount: counts.itemCount,
 		};
 	} );
 	// The view on screen can leave: deleted on another device, or here while it was being edited.

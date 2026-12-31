@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { addFromMenu } from "../support/addMenu";
 
 const FIXTURE = "http://127.0.0.1:3100/__test/";
 
@@ -33,7 +34,7 @@ async function addParsedField( page: Page, table: Locator ) {
 }
 
 async function addPaidChart( page: Page ) {
-	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+	await addFromMenu( page, "Chart" );
 	const dialog = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 	await choose( page, dialog, "Dataset", "Notifications (live)" );
 	await choose( page, dialog, "X axis", "App" );

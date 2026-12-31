@@ -13,6 +13,9 @@ function _layout( items: DashboardViewItem[] ): DashboardViewConfig {
 		id: "layout",
 		name: "-",
 		items: items.map( ( item ) => {
+			if ( item.kind === "cards" ) {
+				return { ...item, title: "-", cards: item.cards.map( ( card ) => ( { ...card, name: "-" } ) ) };
+			}
 			if ( item.kind === "chart" ) {
 				return { ...item, title: "-" };
 			}
@@ -28,7 +31,15 @@ function _withNames( items: DashboardViewItem[], now: DashboardViewItem[] ): Das
 		if ( !current ) {
 			return item;
 		}
-		if ( item.kind === "chart" || current.kind === "chart" ) {
+		if ( item.kind === "cards" && current.kind === "cards" ) {
+			const names = new Map( current.cards.map( ( card ) => [ card.id, card.name ] ) );
+			return {
+				...item,
+				title: current.title,
+				cards: item.cards.map( ( card ) => ( { ...card, name: names.get( card.id ) ?? card.name } ) ),
+			};
+		}
+		if ( item.kind !== "table" || current.kind !== "table" ) {
 			return { ...item, title: current.title };
 		}
 		const labels  = new Map( current.fields.map( ( field ) => [ field.fieldId, field.label ] ) );

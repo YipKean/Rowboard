@@ -45,6 +45,7 @@ type DashboardTableProps = {
 	table: DashboardTableConfig;
 	onConnect?: ( event: MouseEvent<HTMLButtonElement> ) => void;
 	onManageLookups?: () => void;
+	onReaderPause?: ( id: string, paused: boolean ) => void;
 	isShowingLookups?: boolean;
 	settings?: ( options: FilterOptions, reviewSettings: ReviewTableSettings | null ) => ReactNode;
 	review?: DashboardReview;
@@ -78,6 +79,7 @@ function LoadedDashboardTable( {
 	table,
 	onConnect,
 	onManageLookups,
+	onReaderPause,
 	isShowingLookups,
 	settings,
 	review,
@@ -184,6 +186,18 @@ function LoadedDashboardTable( {
 	] );
 	const state                         = useDatasetTable( adapter, table, bound, demandKey );
 	const { expanded, toggleExpanded }  = state;
+	const readerPaused                  =
+		state.pauseReason === "viewingLaterPage" ||
+		state.pauseReason === "viewingOlder" ||
+		state.pauseReason === "viewingDetails" ||
+		state.pauseReason === "refreshWindowFull";
+	useEffect( () => {
+		if ( !readerPaused || !onReaderPause ) {
+			return;
+		}
+		onReaderPause( table.id, true );
+		return () => onReaderPause( table.id, false );
+	}, [ onReaderPause, readerPaused, table.id ] );
 	const extent                        = state.extent;
 	const order                         = orderedWindow( dataset, bound )( state.records );
 	const covered                       = order === "boundary" && !extent.sourcePartial;

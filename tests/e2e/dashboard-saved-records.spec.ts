@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addFromMenu } from "../support/addMenu";
 import { waitForSavedRecords } from "../support/savedLiveRecords";
 
 const liveCard   = ( page: Page ) => page.locator( 'section[data-dataset-id="notifications"]' );
@@ -124,7 +125,7 @@ test( "saved records expire after the hours set in Workspace settings", async ( 
 
 test( "a chart reads the saved records and says so", async ( { page } ) => {
 	await loadLiveRecords( page );
-	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+	await addFromMenu( page, "Chart" );
 	const dialog = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 	for ( const [ label, option ] of [
 		[ "Dataset", "Notifications (live)" ],

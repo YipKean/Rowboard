@@ -196,6 +196,21 @@
 	white-space: nowrap;
 }
 
+.shortcutRow[data-empty] {
+	min-height: 0;
+	margin-top: 0;
+}
+
+.moreButton.moreDots {
+	justify-content: center;
+	min-width: 48px;
+	font-size: 20px;
+}
+
+.moreButton.moreBeside {
+	border-radius: 16px;
+}
+
 .measureStrip {
 	position: absolute;
 	left: 0;

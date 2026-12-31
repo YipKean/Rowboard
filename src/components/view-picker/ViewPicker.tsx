@@ -64,6 +64,8 @@ type ViewPickerProps = {
 	onPinnedIdsChange?: Dispatch<SetStateAction<string[]>>;
 	recentIds?: readonly string[];
 	action?: ReactNode;
+	// With no shortcuts to show, More sits beside the action instead of alone on its own row.
+	inlineMore?: boolean;
 };
 
 type SortableKind  = "picker" | "shortcut";
@@ -158,6 +160,7 @@ export default function ViewPicker( {
 	onPinnedIdsChange,
 	recentIds: controlledRecentIds,
 	action,
+	inlineMore = false,
 }: ViewPickerProps ) {
 	const t                                                                                      = useTranslations( "common.viewPicker" );
 	const idPrefix                                                                               = useId();
@@ -201,6 +204,11 @@ export default function ViewPicker( {
 	const searchRef                                                                              = useRef<HTMLInputElement | null>( null );
 	const activeDragRef                                                                          = useRef<ActiveDragRef | null>( null );
 	const cancelledDragRef                                                                       = useRef( false );
+
+	const focusOpener = useCallback( () => {
+		const opener = openerRef.current;
+		( opener?.isConnected ? opener : moreButtonRef.current )?.focus();
+	}, [] );
 
 	const finishDrag = useCallback( () => {
 		activeDragRef.current    = null;
@@ -299,8 +307,8 @@ export default function ViewPicker( {
 			pickerDialogRef.current.close();
 		}
 		setOpen( false );
-		window.requestAnimationFrame( () => openerRef.current?.focus() );
-	}, [] );
+		window.requestAnimationFrame( focusOpener );
+	}, [ focusOpener ] );
 
 	const closePicker = useCallback( () => {
 		cancelActiveDrag();
@@ -318,14 +326,14 @@ export default function ViewPicker( {
 		}
 		closingRef.current      = true;
 		setClosing( true );
-		window.requestAnimationFrame( () => openerRef.current?.focus() );
+		window.requestAnimationFrame( focusOpener );
 		closeTimeoutRef.current = window.setTimeout( () => {
 			closeTimeoutRef.current = null;
 			closingRef.current      = false;
 			setClosing( false );
 			setOpen( false );
 		}, pickerExitDurationMs );
-	}, [ cancelActiveDrag, mobile ] );
+	}, [ cancelActiveDrag, focusOpener, mobile ] );
 
 	const openPicker = useCallback( ( opener: HTMLElement ) => {
 		if ( closeTimeoutRef.current !== null ) {
@@ -729,6 +737,24 @@ export default function ViewPicker( {
 		</div>
 	);
 
+	const moreBeside = inlineMore && !visiblePinnedIds.length;
+	const moreClass  = [ styles.moreButton, inlineMore && styles.moreDots, moreBeside && styles.moreBeside ]
+		.filter( Boolean )
+		.join( " " );
+	const moreButton = (
+		<button
+			ref          ={ moreButtonRef }
+			className    ={ moreClass }
+			type         ="button"
+			aria-label   ={ inlineMore ? t( "more" ) : undefined }
+			aria-expanded={ open && !closing }
+			aria-controls={ panelId }
+			onClick      ={ ( event ) => togglePicker( event.currentTarget ) }
+		>
+			{ inlineMore ? "⋯" : t( "more" ) }
+		</button>
+	);
+
 	return (
 		<nav className={ styles.pickerRoot } aria-label={ t( "savedViews" ) }>
 			<div className={ styles.activeRow } data-has-action={ !!action }>
@@ -750,8 +776,14 @@ export default function ViewPicker( {
 					<ChevronIcon />
 				</button>
 				{ action }
+				{ moreBeside && moreButton }
 			</div>
-			<div className={ styles.shortcutRow } ref={ shortcutRowRef } aria-label={ t( "shortcuts" ) }>
+			<div
+				className ={ styles.shortcutRow }
+				data-empty={ moreBeside || undefined }
+				ref       ={ shortcutRowRef }
+				aria-label={ t( "shortcuts" ) }
+			>
 				<DndContext
 					sensors           ={ sensors }
 					collisionDetection={ collisionDetection }
@@ -798,16 +830,7 @@ export default function ViewPicker( {
 							overlayTarget
 						) }
 				</DndContext>
-				<button
-					ref          ={ moreButtonRef }
-					className    ={ styles.moreButton }
-					type         ="button"
-					aria-expanded={ open && !closing }
-					aria-controls={ panelId }
-					onClick      ={ ( event ) => togglePicker( event.currentTarget ) }
-				>
-					{ t( "more" ) }
-				</button>
+				{ !moreBeside && moreButton }
 			</div>
 			<div className={ styles.measureStrip } aria-hidden="true">
 				{ pinnedIds

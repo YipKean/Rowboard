@@ -4,6 +4,8 @@ import { useZone } from "@/lib/dashboard/useTimeZone";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button/Button";
+import ActionIcon from "@/components/ui/icons/ActionIcon";
+import toast from "./updateToast.module.css";
 import { Modal } from "@/components/ui/dialog/Modal";
 import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
 import type { LeftViewCopy, RestoreResult } from "./controllers/useWorkingCopies";
@@ -34,7 +36,7 @@ export default function LeftViewEdits( {
 	const { zone }                  = useZone();
 	const locale                    = useLocale();
 	const headingId                 = useId();
-	const resultRef                 = useRef<HTMLParagraphElement>( null );
+	const resultRef                 = useRef<HTMLDivElement>( null );
 	const [ question, setQuestion ] = useState<Question | null>( null );
 	const [ result, setResult ]     = useState<Result | null>( null );
 	const count                     = copies.length + unreadable;
@@ -43,6 +45,10 @@ export default function LeftViewEdits( {
 	useEffect( () => {
 		if ( result ) {
 			resultRef.current?.focus();
+		}
+		if ( result?.kind === "restored" ) {
+			const timer = window.setTimeout( () => setResult( null ), 6000 );
+			return () => window.clearTimeout( timer );
 		}
 	}, [ result ] );
 
@@ -71,10 +77,32 @@ export default function LeftViewEdits( {
 
 	return (
 		<>
-			{ result && (
-				<p ref={ resultRef } tabIndex={ -1 } role="status" className={ styles.notice }>
+			<div
+				role     ="status"
+				ref      ={ result?.kind === "restored" ? resultRef : null }
+				tabIndex ={ -1 }
+				className={ result?.kind === "restored" ? toast.toast : undefined }
+			>
+				{ result?.kind === "restored" && (
+					<>
+						<strong className={ toast.message }>
+							{ t( "results.restored", { name: result.name } ) }
+						</strong>
+						<Button
+							variant   ="quiet"
+							iconOnly
+							aria-label={ t( "dismiss" ) }
+							onClick   ={ () => setResult( null ) }
+						>
+							<ActionIcon action="close" />
+						</Button>
+					</>
+				) }
+			</div>
+			{ result && result.kind !== "restored" && (
+				<div ref={ resultRef } tabIndex={ -1 } role="status" className={ styles.notice }>
 					{ t( `results.${ result.kind }`, { name: result.name } ) }
-				</p>
+				</div>
 			) }
 			{ count > 0 && (
 				<section className={ `${ styles.drafts } ${ styles.left }` } aria-labelledby={ headingId }>

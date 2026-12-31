@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { testAccounts, type TestRole } from "../support/accounts";
 import { resetServerData, serverOrigin as origin, serverViewsDir, signInAs } from "../support/serverViews";
+import { addFromMenu } from "../support/addMenu";
 
 const inventoryFile = {
 	name: "inventory.json",
@@ -96,7 +97,7 @@ test( "sign-out removes this account's copy, keeps its imports and the device's 
 	browser,
 } ) => {
 	const { context, page, scope } = await openAs( browser, "editor" );
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const dialog                   = page.getByRole( "dialog", { name: "Add table", exact: true } );
 	await dialog.getByLabel( "Choose JSON or SQLite file" ).setInputFiles( inventoryFile );
 	await dialog.getByRole( "button", { name: "Import and add table" } ).click();

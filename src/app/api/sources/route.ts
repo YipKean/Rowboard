@@ -6,8 +6,8 @@ import { liveSources } from "@/server/liveSources";
 import { currentWorkspace } from "@/server/workspace";
 export const dynamic = "force-dynamic";
 export async function GET( request: Request ) {
-	const workspace  = currentWorkspace();
-	const authorized = workspace && ( await authorize( workspace, request, "viewer" ) );
+	const workspace     = currentWorkspace();
+	const authorized    = workspace && ( await authorize( workspace, request, "viewer" ) );
 	if ( authorized && "response" in authorized ) {
 		return authorized.response;
 	}
@@ -16,5 +16,5 @@ export async function GET( request: Request ) {
 	if ( isBuiltInSource( null ) ) {
 		receivedOrder.push( FIRST_SOURCE_ID );
 	}
-	return jsonResponse( { sources, receivedOrder } );
+	return jsonResponse( receivedOrder.length ? { sources, receivedOrder } : { sources } );
 }

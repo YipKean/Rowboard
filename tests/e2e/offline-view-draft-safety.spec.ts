@@ -14,6 +14,7 @@ import {
 	saveViewName,
 	viewsFile,
 } from "../support/viewDrafts";
+import { addFromMenu } from "../support/addMenu";
 
 const draftSaved = "Draft saved on this device. Review it before publishing.";
 
@@ -514,7 +515,7 @@ test( "a returning dataset separates an edited fallback from the restored server
 		await signInAs( owner.request, "owner" );
 		const setup  = await owner.newPage();
 		await setup.goto( "/" );
-		await setup.getByRole( "button", { name: "Add table", exact: true } ).click();
+		await addFromMenu( setup, "Table" );
 		const dialog = setup.getByRole( "dialog", { name: "Add table", exact: true } );
 		await dialog
 			.getByLabel( "Choose JSON or SQLite file" )

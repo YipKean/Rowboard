@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dialogsClosed } from "../support/dialogs";
+import { addFromMenu } from "../support/addMenu";
 
 async function choose( page: Page, scope: Locator, label: string, option: string ) {
 	await scope.getByRole( "button", { name: new RegExp( `^${ label }:` ) } ).click();
@@ -13,7 +14,7 @@ async function choose( page: Page, scope: Locator, label: string, option: string
 async function addReceipts( page: Page ) {
 	await page.goto( "/" );
 	await expect( page.getByRole( "button", { name: "Save view", exact: true } ) ).toBeEnabled();
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const importer = page.getByRole( "dialog" );
 	await importer.getByLabel( "Choose JSON or SQLite file" ).setInputFiles( {
 		name: "Receipts.json",
@@ -68,7 +69,7 @@ test( "a chart leaves out records with no category, and a pre-filter finds them"
 	await page.setViewportSize( { width: 1280, height: 900 } );
 	const table = await addReceipts( page );
 
-	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+	await addFromMenu( page, "Chart" );
 	let editor    = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 	await choose( page, editor, "Dataset", "Receipts" );
 	await choose( page, editor, "X axis", "Category" );

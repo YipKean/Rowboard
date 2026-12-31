@@ -113,12 +113,19 @@ test( "views left unsaved are offered to the next page, restored one at a time a
 
 		await entry( page, "Fresh view" ).getByRole( "button", { name: "Restore", exact: true } ).press( "Enter" );
 		await expect( result( page, "Restored your changes to “Fresh view”." ) ).toBeFocused();
+		const dismiss = page.getByRole( "button", { name: "Dismiss restoration message" } );
+		await expect( dismiss ).toHaveCount( 1 );
+		await dismiss.click();
+		await expect( result( page, "Restored your changes" ) ).toHaveCount( 0 );
 		await expect( panel( page ).getByRole( "heading", { level: 3 } ) ).toHaveCount( 2 );
 		await expectViews( page, [ "Base view", "Fresh view" ] );
 		expect( await asksFirst( page ) ).toBe( true );
 
 		await entry( page, "Edited base" ).getByRole( "button", { name: "Restore", exact: true } ).click();
 		await expect( result( page, "Restored your changes to “Edited base”." ) ).toBeFocused();
+		await expect( dismiss ).toHaveCount( 1 );
+		await expect( dismiss ).toHaveCount( 0, { timeout: 8500 } );
+		await expect( result( page, "Restored your changes" ) ).toHaveCount( 0 );
 		// The unchanged saved view takes its edit back under the same id.
 		await expectViews( page, [ "Edited base", "Fresh view" ] );
 
@@ -164,6 +171,7 @@ test( "a saved view that changed meanwhile is not overwritten: the edit comes ba
 		await expect(
 			result( page, "restored as a new view, “Mine copy”. Nothing was overwritten." )
 		).toBeFocused();
+		await expect( page.getByRole( "button", { name: "Dismiss restoration message" } ) ).toHaveCount( 0 );
 		await expectViews( page, [ "Theirs", "Mine copy" ] );
 		await expect.poll( () => keptNames( page ) ).toEqual( [ "Mine copy" ] );
 		expect( await savedName() ).toBe( "Theirs" );
@@ -356,9 +364,12 @@ test( "a browser that cannot keep a copy says so, and leaving still asks", async
 	}, COPY_PREFIX );
 	await page.goto( "/" );
 	const warning = page.getByRole( "alert" ).filter( { hasText: "could not keep a copy of your unsaved view" } );
+	await page.clock.install();
 	await expect( warning ).toHaveCount( 0 );
 	await rename( page, "Only in this page" );
 
+	await expect( warning ).toBeVisible();
+	await page.clock.fastForward( 7000 );
 	await expect( warning ).toBeVisible();
 	await expectViews( page, [ "Only in this page" ] );
 	expect( await asksFirst( page ) ).toBe( true );
@@ -408,7 +419,7 @@ test( "the panel stays within a 320px phone, with full-size buttons", async ( { 
 		await rename( first, "A view with a long name that has to wrap on a narrow phone screen" );
 		await expect.poll( () => keptNames( first ) ).toHaveLength( 1 );
 		await first.close();
-		const page = await context.newPage();
+		const page  = await context.newPage();
 		await page.setViewportSize( { width: 320, height: 640 } );
 		await page.goto( "/" );
 		await expect( panel( page ) ).toBeVisible();
@@ -417,6 +428,12 @@ test( "the panel stays within a 320px phone, with full-size buttons", async ( { 
 			const box = await panel( page ).getByRole( "button", { name, exact: true } ).boundingBox();
 			expect( box?.height ).toBeGreaterThanOrEqual( 44 );
 		}
+		await panel( page ).getByRole( "button", { name: "Restore", exact: true } ).click();
+		const toast = result( page, "Restored your changes" );
+		await expect( toast ).toHaveCSS( "position", "fixed" );
+		await expect( page.locator( "body" ) ).toHaveJSProperty( "scrollWidth", 320 );
+		await toast.getByRole( "button", { name: "Dismiss restoration message" } ).click();
+		await expect( toast ).toHaveCount( 0 );
 	} finally {
 		await context.close();
 	}

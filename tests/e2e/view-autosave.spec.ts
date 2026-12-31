@@ -409,10 +409,15 @@ test( "of two closed pages' copies of a view, saves the newest and lists the oth
 	await observer.goto( "/api/health" );
 	await page.close();
 	await second.close();
-	await expect.poll( () => observer.evaluate( async () => {
-		const { held } = await navigator.locks.query();
-		return held?.filter( ( { name } ) => name?.startsWith( "general-data-dashboard.view-writer." ) ).length;
-	} ) ).toBe( 0 );
+	await expect
+		.poll( () =>
+			observer.evaluate( async () => {
+				const { held } = await navigator.locks.query();
+				return held?.filter( ( { name } ) => name?.startsWith( "general-data-dashboard.view-writer." ) )
+					.length;
+			} )
+		)
+		.toBe( 0 );
 	await observer.close();
 	const next              = await visit( context );
 	await expect.poll( async () => ( await names() )[ 0 ] ).toBe( "Newer" );

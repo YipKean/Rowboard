@@ -9,7 +9,16 @@ import {
 	type DatasetSession,
 } from "@/lib/datasets/contracts";
 
+import { mergeHead } from "@/lib/dashboard/readTableWindow";
+import { readNeedKey, type ReadNeed } from "./chartDemand";
+
+type ReadPrefix = { length: number; extent: ReadExtent };
+export function prefixFor( read: ChartRead, need: ReadNeed ): ReadPrefix {
+	return read.prefixes[ readNeedKey( need ) ] ?? { length: read.records.length, extent: read.extent };
+}
+
 export type ChartRead = {
+	prefixes: Record<string, ReadPrefix>;
 	extent: ReadExtent;
 	records: DatasetRecord[];
 	// More records exist than were read, or the source says its page is partial.
@@ -23,31 +32,40 @@ export async function readChartRecords(
 	session: DatasetSession,
 	dataset: DatasetDefinition,
 	signal: AbortSignal,
-	cap: number,
-	bound?: ReadBound
+	cap: number | readonly ReadNeed[],
+	bound?: ReadBound,
+	previous?: ChartRead
 ): Promise<ChartRead> {
-	const records: DatasetRecord[] = [];
-	let cursor: string | null      = null;
-	let partial                    = false;
-	const seenCursors              = new Set<string>();
-	const seenIds                  = new Set<string>();
-	const check                    = orderedWindow( dataset, bound );
-	const limit                    = dataset.capabilities.newestFirstBy ? 100 : DATASET_FETCH_LIMIT;
+	const needs                                = typeof cap === "number" ? [ { cap, bound } ] : cap;
+	const limit                                = Math.max( ...needs.map( ( need ) => need.cap ) );
+	const consumers                            = needs.map( ( need ) => ( {
+		need,
+		key: readNeedKey( need ),
+		check: orderedWindow( dataset, need.bound ),
+	} ) );
+	const prefixes: Record<string, ReadPrefix> = {};
+	const records: DatasetRecord[]             = [];
+	let cursor: string | null                  = null;
+	let partial                                = false;
+	let orderInvalid                           = false;
+	const seenCursors                          = new Set<string>();
+	const seenIds                              = new Set<string>();
+	const pageSize                             = dataset.capabilities.newestFirstBy ? 100 : DATASET_FETCH_LIMIT;
 	function finish( stop: ReadExtent["stop"] ): ChartRead {
 		return {
 			records,
-			partial: partial || stop === "cap" || stop === "stalled",
+			partial: partial || orderInvalid || stop === "cap" || stop === "stalled",
 			extent: { cursor, sourcePartial: partial, stop },
+			prefixes,
 		};
 	}
 	for ( ;; ) {
 		signal.throwIfAborted();
 		let page: unknown;
+		const remaining = consumers.filter( ( { key } ) => !prefixes[ key ] );
+		const size      = Math.min( pageSize, ...remaining.map( ( { need } ) => need.cap - records.length ) );
 		try {
-			page = await session.read(
-				{ limit: Math.min( limit, cap - records.length ), cursor, filters: [] },
-				signal
-			);
+			page = await session.read( { limit: size, cursor, filters: [] }, signal );
 		} catch ( error ) {
 			signal.throwIfAborted();
 			if (
@@ -63,9 +81,19 @@ export async function readChartRecords(
 		if ( !isDatasetPage( page, dataset ) ) {
 			throw new DatasetReadError( "invalid-response", "The dataset returned an invalid page." );
 		}
-		const batch = page.records.slice( 0, cap - records.length );
-		// A suspect continuation cannot contribute totals or prove a period boundary.
-		if ( page.nextCursor !== null && ( !batch.length || seenCursors.has( page.nextCursor ) ) ) {
+		const merged    =
+			previous &&
+			!records.length &&
+			previous.extent.stop !== "stalled" &&
+			( previous.extent.cursor !== null || previous.extent.stop === "end" ) &&
+			!previous.extent.sourcePartial
+				? mergeHead( dataset, page, { records: previous.records, nextCursor: previous.extent.cursor } )
+				: null;
+		// An exhausted window has no cursor to preserve proof of rows dropped at the cap.
+		const current   =
+			merged && ( merged.nextCursor !== null || merged.records.length <= limit ) ? merged : page;
+		const batch     = current.records.slice( 0, limit - records.length );
+		if ( current.nextCursor !== null && ( !batch.length || seenCursors.has( current.nextCursor ) ) ) {
 			return finish( "stalled" );
 		}
 		for ( const record of batch ) {
@@ -75,18 +103,46 @@ export async function readChartRecords(
 			}
 			seenIds.add( id );
 		}
+		const offset    = records.length;
 		records.push( ...batch );
-		cursor      = page.nextCursor;
-		const order = check( batch );
-		partial   ||= !!page.partial || order === "invalid";
-		if ( cursor === null && batch.length === page.records.length ) {
+		cursor          = current.nextCursor;
+		const exhausted = cursor === null && batch.length === current.records.length;
+		const orders    = consumers.map( ( { check, need } ) => {
+			const withinCap = Math.max( 0, need.cap - offset );
+			const order     = check( batch.slice( 0, withinCap ) );
+			// A later page can disprove an earlier boundary, even beyond this consumer's cap.
+			const tail      = withinCap < batch.length ? check( batch.slice( withinCap ) ) : order;
+			return order === "invalid" || tail === "invalid" ? "invalid" : order;
+		} );
+		orderInvalid  ||= orders.includes( "invalid" );
+		partial       ||= !!current.partial;
+		for ( const [ index, { need, key } ] of consumers.entries() ) {
+			if ( prefixes[ key ]?.extent.stop === "boundary" && ( orderInvalid || partial ) ) {
+				delete prefixes[ key ];
+			}
+			if ( prefixes[ key ] ) {
+				continue;
+			}
+			const length  = Math.min( records.length, need.cap );
+			const invalid = orderInvalid && !!need.bound;
+			const crossed = !invalid && !partial && orders[ index ] === "boundary";
+			const ended   = exhausted && length === records.length;
+			if ( ended && !invalid ) {
+				continue;
+			}
+			if ( crossed || length >= need.cap || ended ) {
+				const fallback  = ended ? "end" : "cap";
+				const stop      = crossed && !ended ? "boundary" : fallback;
+				prefixes[ key ] = { length, extent: { cursor, sourcePartial: invalid || partial, stop } };
+			}
+		}
+		if ( exhausted ) {
 			return finish( "end" );
 		}
-		if ( !partial && order === "boundary" ) {
-			return finish( "boundary" );
-		}
-		if ( records.length >= cap ) {
-			return finish( "cap" );
+		if ( consumers.every( ( { key } ) => prefixes[ key ] ) ) {
+			return finish(
+				consumers.every( ( { key } ) => prefixes[ key ].extent.stop === "boundary" ) ? "boundary" : "cap"
+			);
 		}
 		if ( cursor !== null ) {
 			seenCursors.add( cursor );

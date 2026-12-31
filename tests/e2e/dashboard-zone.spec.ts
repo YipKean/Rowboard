@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dialogsClosed } from "../support/dialogs";
+import { addFromMenu } from "../support/addMenu";
 
 async function choose( page: Page, scope: Locator, label: string, option: string ) {
 	await scope.getByRole( "button", { name: new RegExp( `^${ label }:` ) } ).click();
@@ -9,9 +10,16 @@ async function choose( page: Page, scope: Locator, label: string, option: string
 		.click();
 }
 
+async function chooseZone( page: Page, zone: string ) {
+	await page.getByRole( "button", { name: "Time zone", exact: true } ).click();
+	await page.getByRole( "combobox", { name: "Search time zone" } ).fill( zone );
+	await page.getByRole( "option", { name: zone, exact: true } ).click();
+	await expect( page.getByRole( "listbox" ) ).toHaveCount( 0 );
+}
+
 async function addReceipts( page: Page ) {
 	await page.goto( "/" );
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const importer = page.getByRole( "dialog" );
 	await importer.getByLabel( "Choose JSON or SQLite file" ).setInputFiles( {
 		name: "Receipts.json",
@@ -31,7 +39,7 @@ async function addReceipts( page: Page ) {
 
 test( "date imports show a field error for impossible timestamp dates", async ( { page } ) => {
 	await page.goto( "/" );
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const importer = page.getByRole( "dialog" );
 	await importer
 		.getByLabel( "Choose JSON or SQLite file" )
@@ -51,7 +59,7 @@ test( "date imports show a field error for impossible timestamp dates", async ( 
 test( "an open chart and table follow the workspace zone", async ( { page } ) => {
 	const table  = await addReceipts( page );
 	const dialog = page.getByRole( "dialog" );
-	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+	await addFromMenu( page, "Chart" );
 	await choose( page, dialog, "Dataset", "Receipts" );
 	await choose( page, dialog, "X axis", "seen" );
 	await choose( page, dialog, "Y axis", "Count records" );
@@ -71,7 +79,7 @@ test( "an open chart and table follow the workspace zone", async ( { page } ) =>
 	await expect( tab ).toHaveText( /December\s*2$/ );
 	await page.getByRole( "button", { name: "Save view", exact: true } ).click();
 	await page.getByRole( "button", { name: "Workspace settings", exact: true } ).click();
-	await dialog.getByLabel( "Time zone" ).selectOption( "UTC" );
+	await chooseZone( page, "UTC" );
 	await page.keyboard.press( "Escape" );
 	await dialogsClosed( page );
 	await expect( tab ).toHaveText( /December\s*1$/ );
@@ -106,8 +114,39 @@ test( "invalid zone remains untouched until a choice, even without enumeration",
 	await page.getByRole( "button", { name: "Workspace settings", exact: true } ).click();
 	await expect( page.getByText( /Saved time zone unavailable/ ) ).toBeVisible();
 	expect( await page.evaluate( ( key ) => localStorage.getItem( key ), key ) ).toBe( "No/Such" );
-	await page.getByLabel( "Time zone" ).selectOption( "UTC" );
+	await chooseZone( page, "UTC" );
 	expect( await page.evaluate( ( key ) => localStorage.getItem( key ), key ) ).toBe( "UTC" );
+} );
+
+test( "the time zone list is searchable by keyboard inside the settings dialog", async ( { page } ) => {
+	await page.goto( "/" );
+	await page.getByRole( "button", { name: "Workspace settings", exact: true } ).click();
+	const dialog  = page.getByRole( "dialog", { name: "Workspace settings", exact: true } );
+	const trigger = dialog.getByRole( "button", { name: "Time zone", exact: true } );
+	const search  = page.getByRole( "combobox", { name: "Search time zone" } );
+	await trigger.click();
+	await expect( search ).toBeFocused();
+	await page.keyboard.type( "sao paulo" );
+	await page.keyboard.press( "Enter" );
+	await expect( trigger ).toHaveText( "America/Sao Paulo" );
+	await expect( dialog ).toBeVisible();
+	await trigger.click();
+	await expect( search ).toHaveValue( "" );
+	// The chosen zone leads, the arrows move the highlight, and a hovered row takes it over.
+	const zones   = page.getByRole( "option" );
+	await expect( zones.first() ).toHaveText( "America/Sao Paulo" );
+	await expect( zones.first() ).toHaveAttribute( "aria-selected", "true" );
+	await page.keyboard.press( "ArrowDown" );
+	await expect( search ).toHaveAttribute( "aria-activedescendant", ( await zones.nth( 1 ).getAttribute( "id" ) )! );
+	await zones.nth( 3 ).hover();
+	await expect( page.locator( "[role=option][data-highlighted]" ) ).toHaveCount( 1 );
+	await expect( zones.nth( 3 ) ).toHaveAttribute( "data-highlighted", "" );
+	await expect( search ).toBeFocused();
+	await page.keyboard.type( "nowhere" );
+	await expect( page.getByText( "No matches for “nowhere”." ) ).toBeVisible();
+	await page.keyboard.press( "Escape" );
+	await expect( page.getByRole( "listbox" ) ).toHaveCount( 0 );
+	await expect( dialog ).toBeVisible();
 } );
 
 test( "relative table and chart roll over together without editing the view", async ( { page } ) => {
@@ -115,7 +154,7 @@ test( "relative table and chart roll over together without editing the view", as
 	await page.clock.install( { time: new Date( "2026-12-29T15:55:00Z" ) } );
 	const table  = await addReceipts( page );
 	const dialog = page.getByRole( "dialog" );
-	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+	await addFromMenu( page, "Chart" );
 	await choose( page, dialog, "Dataset", "Receipts" );
 	await choose( page, dialog, "X axis", "seen" );
 	await choose( page, dialog, "Y axis", "Count records" );
@@ -132,6 +171,16 @@ test( "relative table and chart roll over together without editing the view", as
 	await expect( dialog.getByRole( "button", { name: "Add to view" } ) ).toBeDisabled();
 	await dialog.getByRole( "button", { name: "7 days", exact: true } ).click();
 	await expect( days ).toHaveValue( "7" );
+	const week   = dialog.getByRole( "button", { name: "7 days", exact: true } );
+	await expect( week ).toHaveAttribute( "aria-pressed", "true" );
+	await expect( dialog.getByRole( "button", { name: "30 days", exact: true } ) ).toHaveAttribute(
+		"aria-pressed",
+		"false"
+	);
+	const input  = await days.boundingBox();
+	const button = await week.boundingBox();
+	expect( button!.y ).toBeCloseTo( input!.y, 0 );
+	expect( button!.x ).toBeGreaterThan( input!.x + input!.width );
 	await dialog.getByRole( "button", { name: "30 days", exact: true } ).click();
 	await expect( dialog.getByText( "2 records match" ) ).toBeVisible();
 	await dialog.getByRole( "button", { name: "Add to view", exact: true } ).click();

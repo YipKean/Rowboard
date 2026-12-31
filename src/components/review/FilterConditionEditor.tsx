@@ -38,6 +38,49 @@ type Props = {
 	onRemove: () => void;
 };
 
+type PastDaysProps = {
+	inputId: string;
+	value: string;
+	invalid: boolean;
+	hint?: string;
+	onChange: ( value: string ) => void;
+};
+
+function PastDaysField( { inputId, value, invalid, hint, onChange }: PastDaysProps ) {
+	const t      = useTranslations( "review.preFilters" );
+	const hintId = `${ inputId }-hint`;
+	return (
+		<div className={ styles.preFilterGroup }>
+			<label className={ styles.preFilterLabel } htmlFor={ inputId }>
+				{ t( "days" ) }
+			</label>
+			<div className={ styles.preFilterDays }>
+				<input
+					id              ={ inputId }
+					type            ="number"
+					min             ={ 1 }
+					max             ={ 3650 }
+					step            ={ 1 }
+					value           ={ value }
+					aria-invalid    ={ invalid }
+					aria-describedby={ hint ? hintId : undefined }
+					onChange        ={ ( event ) => onChange( event.target.value ) }
+				/>
+				{ [ 7, 30, 90 ].map( ( n ) => (
+					<Button key={ n } aria-pressed={ Number( value ) === n } onClick={ () => onChange( String( n ) ) }>
+						{ t( "shortcut", { count: String( n ) } ) }
+					</Button>
+				) ) }
+			</div>
+			{ hint && (
+				<p id={ hintId } className={ styles.preFilterHint }>
+					{ hint }
+				</p>
+			) }
+		</div>
+	);
+}
+
 export default function FilterConditionEditor( {
 	fields,
 	condition,
@@ -78,6 +121,13 @@ export default function FilterConditionEditor( {
 	if ( today && past && validDays( count ) ) {
 		period = resolvePeriod( { operator: "pastDays", value: count }, today );
 	}
+	let range;
+	if ( period ) {
+		const start = formatUtcDay( period.start );
+		const end   = formatUtcDay( shiftDay( period.end, -1 ) );
+		range       = t( "daysRange", { start, end } ) + ( zone === device ? "" : " · " + zone );
+	}
+	const invalidDays             = past && !validDays( count );
 	const checksEmpty             = isEmptyOperator( condition.operator );
 	const emptyChecks             = context !== "negativeRule";
 	const textChecks              = [ { value: "contains", label: containsLabel } ];
@@ -128,18 +178,21 @@ export default function FilterConditionEditor( {
 				onChange={ changeField }
 			/>
 			{ field && field.type !== "boolean" && operators.length > 1 && (
-				<SingleChoiceDropdown
-					label   ={ operatorLabel }
-					value   ={ condition.operator }
-					options ={ operators }
-					onChange={ ( operator ) =>
-						onChange(
-							field.type === "date"
-								? { operator, value: operator === "pastDays" ? "30" : "" }
-								: { operator }
-						)
-					}
-				/>
+				<div className={ styles.preFilterGroup }>
+					<SingleChoiceDropdown
+						label   ={ operatorLabel }
+						value   ={ condition.operator }
+						options ={ operators }
+						onChange={ ( operator ) =>
+							onChange(
+								field.type === "date"
+									? { operator, value: operator === "pastDays" ? "30" : "" }
+									: { operator }
+							)
+						}
+					/>
+					{ month && range && <p className={ styles.preFilterHint }>{ range }</p> }
+				</div>
 			) }
 			{ field?.type === "lookup" && !checksEmpty && (
 				<ChoiceDropdown
@@ -160,32 +213,13 @@ export default function FilterConditionEditor( {
 				/>
 			) }
 			{ past && (
-				<>
-					<label className={ styles.preFilterLabel }>
-						{ t( "days" ) }
-						<input
-							type    ="number"
-							min     ={ 1 }
-							max     ={ 3650 }
-							step    ={ 1 }
-							value   ={ condition.value }
-							onChange={ ( event ) => onChange( { value: event.target.value } ) }
-						/>
-					</label>
-					<div className={ styles.preFilterDraftActions }>
-						{ [ 7, 30, 90 ].map( ( n ) => (
-							<Button type="button" key={ n } onClick={ () => onChange( { value: String( n ) } ) }>
-								{ t( "shortcut", { count: String( n ) } ) }
-							</Button>
-						) ) }
-					</div>
-				</>
-			) }
-			{ period && (
-				<p>
-					{ formatUtcDay( period.start ) } – { formatUtcDay( shiftDay( period.end, -1 ) ) }
-					{ zone !== device && " · " + zone }
-				</p>
+				<PastDaysField
+					inputId ={ inputId }
+					value   ={ condition.value }
+					invalid ={ invalidDays }
+					hint    ={ invalidDays ? t( "daysInvalid" ) : range }
+					onChange={ ( value ) => onChange( { value } ) }
+				/>
 			) }
 			{ !past && !month && ( field?.type === "date" || field?.type === "number" ) && !checksEmpty && (
 				<label className={ `${ styles.preFilterLabel } ${ inputClassName ?? "" }` } htmlFor={ inputId }>
@@ -212,9 +246,11 @@ export default function FilterConditionEditor( {
 					/>
 				</label>
 			) }
-			<Button variant="destructive" type="button" disabled={ removeDisabled } onClick={ onRemove }>
-				{ removeLabel }
-			</Button>
+			{ !removeDisabled && (
+				<Button variant="destructive" className={ styles.preFilterRemove } onClick={ onRemove }>
+					{ removeLabel }
+				</Button>
+			) }
 		</fieldset>
 	);
 }

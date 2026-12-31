@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { addFromMenu } from "../support/addMenu";
 
 async function choose( page: Page, scope: Locator, label: string, option: string ) {
 	await scope.getByRole( "button", { name: new RegExp( `^${ label }:` ) } ).click();
@@ -9,7 +10,7 @@ async function choose( page: Page, scope: Locator, label: string, option: string
 }
 
 async function addBooleanChart( page: Page ) {
-	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+	await addFromMenu( page, "Chart" );
 	const editor = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 	await choose( page, editor, "Dataset", "Boolean flags" );
 	await choose( page, editor, "X axis", "segment" );
@@ -42,7 +43,7 @@ test( "Boolean chart filters save and reopen with both values", async ( { page }
 	test.setTimeout( 90_000 );
 	await page.goto( "/" );
 	await expect( page.getByRole( "button", { name: "Save view", exact: true } ) ).toBeEnabled();
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const importDialog = page.getByRole( "dialog" );
 	await importDialog.getByLabel( "Choose JSON or SQLite file" ).setInputFiles( {
 		name: "Boolean flags.json",

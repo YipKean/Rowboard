@@ -8,6 +8,7 @@ import {
 	serverViewsDir,
 	signInAs,
 } from "../support/serverViews";
+import { addFromMenu } from "../support/addMenu";
 
 // Several accounts taking turns in one browser. An import belongs to the account that made it. One made
 // without an account belongs to the browser: everyone there sees it, and nobody's sign-in uploads it.
@@ -44,7 +45,7 @@ function marker( page: Page ) {
 }
 
 async function addTableDialog( page: Page ) {
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	return page.getByRole( "dialog", { name: "Add table", exact: true } );
 }
 

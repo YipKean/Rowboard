@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { notificationSchema } from "@/features/notifications/notificationSchema";
 import { test } from "node:test";
 import { calculateChart, filterChartRecords } from "@/lib/charts/chartCalculations";
 import type { DatasetDefinition } from "@/lib/datasets/contracts";
@@ -55,6 +56,31 @@ const records = [
 	},
 	{ id: "b", title: "Two", seen: "2026-03-06", epoch: "1772841600000", size: 5, done: false, raw: [ 1 ] },
 ];
+
+test( "live money fields and effective lookup exclusions share one chart mapping", () => {
+	const live                                     = { ...notificationSchema, id: "notes" };
+	const chart                                    = chartDatasetFor( live, reviewFields, review );
+	assert.deepEqual( chart.money, live.money );
+	const rows                                     = chartRecordsFor(
+		live,
+		chart,
+		[
+			{ receiptId: "a", processedAmount: 80, direction: "debit", currency: "MYR" },
+			{ receiptId: "b", processedAmount: 45, direction: "credit", currency: "MYR" },
+		],
+		reviewFields,
+		review
+	);
+	const filtered                                 = filterChartRecords( rows, [
+		{ fieldId: "review-topic", operator: "notIn", values: [ "Food", "Fuel" ] },
+	] );
+	assert.deepEqual(
+		filtered.map( ( row ) => row.id ),
+		[ "b" ]
+	);
+	const { processedAmount, direction, currency } = filtered[ 0 ].values;
+	assert.deepEqual( [ processedAmount, direction, currency ], [ 45, "credit", "MYR" ] );
+} );
 
 function mapped() {
 	const chartDataset = chartDatasetFor( dataset, reviewFields, review );

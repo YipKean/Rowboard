@@ -30,20 +30,22 @@ export async function loadLiveSources(): Promise<LiveCatalogue> {
 	const stored   = _stored();
 	const fallback = { sources: stored ?? [], receivedOrder: [] };
 	try {
-		const response = await fetch( "/api/sources", {
+		const response      = await fetch( "/api/sources", {
 			cache: "no-store",
 			signal: AbortSignal.timeout( stored ? REFRESH_MS : FIRST_LOAD_MS ),
 		} );
-		const value    = response.ok ? await response.json() : null;
-		const sources  = parseLiveSources( value?.sources );
+		const value         = response.ok ? await response.json() : null;
+		const sources       = parseLiveSources( value?.sources );
 		if ( !sources ) {
 			return fallback;
 		}
 		_store( sources );
 		// A cached source list never carries a promise about a newly changed receiver.
-		const known          = new Set( [ FIRST_SOURCE_ID, ...sources.map( ( { id } ) => id ) ] );
-		const receivedOrder  = Array.isArray( value.receivedOrder )
-			? value.receivedOrder.filter( ( id: unknown ): id is string => typeof id === "string" && known.has( id ) )
+		const known         = new Set( [ FIRST_SOURCE_ID, ...sources.map( ( { id } ) => id ) ] );
+		const receivedOrder = Array.isArray( value.receivedOrder )
+			? value.receivedOrder.filter(
+					( id: unknown ): id is string => typeof id === "string" && known.has( id )
+				)
 			: [];
 		return { sources, receivedOrder };
 	} catch {

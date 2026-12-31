@@ -17,7 +17,9 @@ export type ReplacementImpactLabelKey =
 	| "impactChartGroup"
 	| "impactChartMeasure"
 	| "impactChartAxis"
-	| "impactChartFilter";
+	| "impactChartFilter"
+	| "impactCardMeasure"
+	| "impactCardFilter";
 
 function addChartReferences(
 	config: ChartConfig,
@@ -36,6 +38,27 @@ function addChartReferences(
 	}
 	for ( const filter of config.filters ) {
 		add( filter.fieldId, `${ context }: ${ label( "impactChartFilter" ) }` );
+	}
+}
+
+function addCardsReferences(
+	item: Extract<DashboardViewItem, { kind: "cards" }>,
+	datasetId: string,
+	context: string,
+	add: ( fieldId: string, reference: string ) => void,
+	label: ( key: ReplacementImpactLabelKey, field?: string ) => string
+) {
+	for ( const card of item.cards ) {
+		if ( card.datasetId !== datasetId ) {
+			continue;
+		}
+		const cardContext = `${ context } / ${ card.name }`;
+		if ( card.measure.calc !== "count" ) {
+			add( card.measure.fieldId, `${ cardContext }: ${ label( "impactCardMeasure" ) }` );
+		}
+		for ( const filter of card.filters ) {
+			add( filter.fieldId, `${ cardContext }: ${ label( "impactCardFilter" ) }` );
+		}
 	}
 }
 
@@ -85,6 +108,37 @@ function addReviewFieldReferences(
 	}
 }
 
+function addItemReferences(
+	item: DashboardViewItem,
+	viewName: string,
+	datasetId: string,
+	items: string[],
+	add: ( fieldId: string, reference: string ) => void,
+	label: ( key: ReplacementImpactLabelKey, field?: string ) => string
+) {
+	const context = `${ viewName } · ${ item.title }`;
+	if ( item.kind === "table" ) {
+		if ( item.datasetId === datasetId ) {
+			items.push( context );
+			addTableReferences( item, context, add, label );
+		}
+		return;
+	}
+	if ( item.kind === "chart" ) {
+		if ( item.config.datasetId === datasetId ) {
+			items.push( context );
+			addChartReferences( item.config, context, add, label );
+		}
+		return;
+	}
+	for ( const card of item.cards ) {
+		if ( card.datasetId === datasetId ) {
+			items.push( `${ context } / ${ card.name }` );
+		}
+	}
+	addCardsReferences( item, datasetId, context, add, label );
+}
+
 export function replacementImpactsFor(
 	views: readonly ReplacementImpactView[],
 	fields: readonly ReviewField[],
@@ -101,17 +155,7 @@ export function replacementImpactsFor(
 	for ( const { view, state } of views ) {
 		const viewName = `${ view.name } (${ label( `${ state }View` ) })`;
 		for ( const item of view.items ) {
-			const itemDatasetId = item.kind === "table" ? item.datasetId : item.config.datasetId;
-			if ( itemDatasetId !== datasetId ) {
-				continue;
-			}
-			const context       = `${ viewName } · ${ item.title }`;
-			items.push( context );
-			if ( item.kind === "table" ) {
-				addTableReferences( item, context, add, label );
-				continue;
-			}
-			addChartReferences( item.config, context, add, label );
+			addItemReferences( item, viewName, datasetId, items, add, label );
 		}
 	}
 	addReviewFieldReferences( fields, datasetId, add, label );

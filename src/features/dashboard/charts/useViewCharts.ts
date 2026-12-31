@@ -8,6 +8,7 @@ import type { DashboardReview } from "../useDashboardReview";
 import { chartItems, withAddedItem, withUpdatedChart } from "../model/viewItems";
 import { newId } from "@/lib/newId";
 import { useZone } from "@/lib/dashboard/useTimeZone";
+import type { SummaryCard } from "@/lib/cards/summaryCards";
 import { chartDemand } from "./chartDemand";
 import { useDashboardCharts } from "./useDashboardCharts";
 
@@ -21,22 +22,68 @@ export function useViewCharts(
 	datasets: DatasetDefinition[],
 	bindings: ReadonlyMap<string, DatasetBinding>,
 	review: DashboardReview,
-	updateActiveView: ( update: ( view: DashboardViewConfig ) => DashboardViewConfig ) => void
+	updateActiveView: ( update: ( view: DashboardViewConfig ) => DashboardViewConfig ) => void,
+	preview?: SummaryCard | null,
+	visible = true
 ) {
-	const [ editor, setEditor ]                   = useState<Editor | null>( null );
-	const [ editorDatasetId, setEditorDatasetId ] = useState( "" );
-	const charts                                  = chartItems( view );
-	const { zone, today }                         = useZone();
-	const wanted                                  = chartDemand(
+	const [ editor, setEditor ]                         = useState<Editor | null>( null );
+	const [ editorDatasetId, setEditorDatasetId ]       = useState( "" );
+	const charts                                        = chartItems( view );
+	const { zone, today }                               = useZone();
+	const wanted                                        = chartDemand(
 		bindings,
 		charts.map( ( chart ) => chart.config ),
 		editor ? editorDatasetId : "",
 		zone,
 		today
 	);
-	const { chartDatasets, source, reload }       = useDashboardCharts( datasets, bindings, review, wanted );
+	const cards                                         = view.items.flatMap( ( item ) => ( item.kind === "cards" ? item.cards : [] ) );
+	if ( preview ) {
+		cards.push( preview );
+	}
+	const [ paused, setPaused ]                         = useState<Record<string, boolean>>( {} );
+	const pauseTable                                    = useCallback( ( id: string, pause: boolean ) => {
+		setPaused( ( previous ) => {
+			if ( !!previous[ id ] === pause ) {
+				return previous;
+			}
+			const next = { ...previous };
+			if ( pause ) {
+				next[ id ] = true;
+			} else {
+				delete next[ id ];
+			}
+			return next;
+		} );
+	}, [] );
+	const intervals                                     = new Map<string, number>();
+	if ( visible ) {
+		const ids = new Set( [
+			...charts.map( ( item ) => item.config.datasetId ),
+			...cards.map( ( card ) => card.datasetId ),
+		] );
+		for ( const id of ids ) {
+			const tables = view.items
+				.filter( ( item ) => item.kind === "table" )
+				.filter( ( table ) => table.datasetId === id );
+			if ( !tables.some( ( table ) => paused[ table.id ] ) ) {
+				intervals.set(
+					id,
+					tables.length ? Math.min( ...tables.map( ( table ) => table.refreshSeconds ) ) : 30
+				);
+			}
+		}
+	}
+	const { chartDatasets, source, cardSource, reload } = useDashboardCharts(
+		datasets,
+		bindings,
+		review,
+		wanted,
+		cards,
+		intervals
+	);
 	// A chart removed from under its open editor closes the editor.
-	const editing                                 = editor?.chartId
+	const editing                                       = editor?.chartId
 		? ( charts.find( ( chart ) => chart.id === editor.chartId ) ?? null )
 		: undefined;
 
@@ -60,6 +107,8 @@ export function useViewCharts(
 	return {
 		chartDatasets,
 		source,
+		cardSource,
+		pauseTable,
 		reload,
 		editor: editing === null ? null : editor,
 		editing,

@@ -5,7 +5,11 @@ import { notificationSchema } from "@/features/notifications/notificationSchema"
 import type { ReadBound } from "@/lib/dashboard/orderedRead";
 import type { DatasetBinding } from "@/lib/datasets/contracts";
 
-const dataset                                          = { ...notificationSchema, id: "receipts", capabilities: { ...notificationSchema.capabilities, newestFirstBy: "receivedAt" } };
+const dataset                                          = {
+	...notificationSchema,
+	id: "receipts",
+	capabilities: { ...notificationSchema.capabilities, newestFirstBy: "receivedAt" },
+};
 const datasets                                         = [ dataset ];
 const bound: ReadBound                                 = { field: "receivedAt", start: "2027-01-01", zone: "UTC", today: "2027-01-12" };
 const review: Parameters<typeof useDashboardCharts>[2] = {

@@ -121,6 +121,7 @@ test( "a source with tokens is for the built-in receiver, and its tokens never r
 			{ id: "shop", label: "Shop phone" },
 			{ id: "kept", label: "Kept here" },
 		],
+		receivedOrder: [ "kept" ],
 	} );
 
 	process.env.LIVE_SOURCES = JSON.stringify( [ { ...kept, label: "" } ] );

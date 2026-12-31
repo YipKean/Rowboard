@@ -11,6 +11,7 @@
 	grid-template-columns:
 		calc(var(--sidebar-width) + var(--sidebar-gap))
 		minmax(0, 1fr);
+	grid-template-rows: auto 1fr;
 	align-items: start;
 	transition: grid-template-columns var(--sidebar-motion);
 }
@@ -22,9 +23,9 @@
 .sidebar {
 	position: sticky;
 	top: 0;
-	grid-area: 1 / 1;
+	grid-area: 1 / 1 / 3;
 	width: var(--sidebar-width);
-	height: calc(100dvh - 49px);
+	height: 100dvh;
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
@@ -180,7 +181,7 @@
 	position: sticky;
 	z-index: 5;
 	top: 22px;
-	grid-area: 1 / 2;
+	grid-area: 2 / 2;
 	justify-self: start;
 	width: 44px;
 	height: 44px;
@@ -223,6 +224,11 @@
 }
 
 @media (width > 700px) {
+	/* The bar's rule meets the sidebar's border across the tablet gap. */
+	.appLayout[data-sidebar-open="true"] .utilityBar {
+		margin-inline-start: calc(-1 * var(--sidebar-gap));
+	}
+
 	.appLayout[data-sidebar-open="false"] .viewNavigation,
 	.appLayout[data-sidebar-open="false"] .contentInset {
 		padding-inline-start: 72px;
@@ -230,7 +236,7 @@
 }
 
 .mainContent {
-	grid-area: 1 / 2;
+	grid-area: 2 / 2;
 	min-width: 0;
 }
 
@@ -257,6 +263,8 @@
 }
 
 .utilityBar {
+	grid-area: 1 / 2;
+	transition: margin-inline-start var(--sidebar-motion);
 	display: flex;
 	align-items: center;
 	gap: 12px;

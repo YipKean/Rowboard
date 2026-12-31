@@ -670,7 +670,7 @@ test( "a save names the format this page reads and a refusal for it is not a con
 		saveViewConfig( config( "live", view( "live", "notes" ) ), store ),
 		ViewUpdateRequiredError
 	);
-	assert.equal( new Headers( requests[ 0 ].headers ).get( "X-View-Format" ), "5" );
+	assert.equal( new Headers( requests[ 0 ].headers ).get( "X-View-Format" ), "6" );
 } );
 
 test( "a draft check on views this build cannot read keeps the offline copy", async ( context ) => {

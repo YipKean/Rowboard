@@ -43,6 +43,8 @@ export default function DashboardChart( {
 	const { today }                 = useZone();
 	const t                         = useTranslations( "dashboard.chart" );
 	const charts                    = useTranslations( "charts" );
+	const cards                     = useTranslations( "cards" );
+	const common                    = useTranslations( "common.application" );
 	const titleId                   = useId();
 	const [ expanded, setExpanded ] = useState( false );
 	const [ opener, setOpener ]     = useState<HTMLElement | null>( null );
@@ -106,6 +108,14 @@ export default function DashboardChart( {
 					{ charts( "datasetSummary", { dataset: dataset.label, count: calculated.matching } ) }
 					{ coverage && <> · { coverage }</> }
 				</p>
+				{ ready.stale && (
+					<p className={ styles.tableError }>
+						{ cards( "stale" ) }{ " " }
+						<Button type="button" onClick={ () => onReload( dataset.id ) }>
+							{ common( "retry" ) }
+						</Button>
+					</p>
+				) }
 				{ ready.savedAt && (
 					<div className={ styles.connectionEmpty } data-saved-records>
 						<p>{ t( "savedHint" ) }</p>

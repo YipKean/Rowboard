@@ -3,6 +3,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { dialogsClosed } from "../support/dialogs";
+import { addFromMenu } from "../support/addMenu";
 
 async function waitForServiceWorker( page: Page ) {
 	await page.evaluate( async () => {
@@ -93,8 +94,7 @@ test( "reopens imported and edited snapshots in a cold offline tab", async ( { p
 	} );
 	expect( apiFetchRejected ).toBe( true );
 
-	const addTable   = offlinePage.getByRole( "button", { name: "Add table", exact: true } );
-	await addTable.click();
+	await addFromMenu( offlinePage, "Table" );
 	const jsonDialog = offlinePage.getByRole( "dialog", { name: "Add table", exact: true } );
 	await jsonDialog
 		.getByLabel( "Choose JSON or SQLite file" )
@@ -107,7 +107,7 @@ test( "reopens imported and edited snapshots in a cold offline tab", async ( { p
 	const jsonTable  = offlinePage.getByRole( "region", { name: "offline", exact: true } );
 	await expect( jsonTable.getByTitle( "JSON snapshot", { exact: true } ) ).toBeVisible();
 
-	await addTable.click();
+	await addFromMenu( offlinePage, "Table" );
 	const sqliteDialog = offlinePage.getByRole( "dialog", { name: "Add table", exact: true } );
 	await sqliteDialog
 		.getByLabel( "Choose JSON or SQLite file" )

@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { build } from "esbuild";
+import { addFromMenu } from "../support/addMenu";
 import { MIN_TARGET } from "../support/targetSize";
 
 const VIEW_KEY = "general-data-dashboard.view-config.v1";
@@ -26,7 +27,7 @@ function chartPanel( page: Page ) {
 }
 
 async function addStatusChart( page: Page ) {
-	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+	await addFromMenu( page, "Chart" );
 	const dialog = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 	await choose( page, dialog, "Dataset", "Field notes (demo)" );
 	await choose( page, dialog, "X axis", "Status" );

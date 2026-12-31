@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, type Page } from "@playwright/test";
 import { dialogsClosed } from "../support/dialogs";
+import { addFromMenu } from "../support/addMenu";
 
 function jsonFile( name: string, rows: Record<string, string | number>[] ) {
 	return { name: `${ name }.json`, mimeType: "application/json", buffer: Buffer.from( JSON.stringify( rows ) ) };
@@ -10,7 +11,7 @@ function jsonFile( name: string, rows: Record<string, string | number>[] ) {
 
 async function openAddTable( page: Page ) {
 	await expect( page.getByRole( "button", { name: "Save view" } ) ).toBeEnabled();
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	return page.getByRole( "dialog", { name: "Add table", exact: true } );
 }
 

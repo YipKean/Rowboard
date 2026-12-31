@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dialogsClosed } from "../support/dialogs";
+import { addFromMenu } from "../support/addMenu";
 
 // The real default, autosave on: whatever reaches the view is saved without being asked.
 test.use( { storageState: { cookies: [], origins: [] } } );
@@ -23,7 +24,7 @@ async function savedFilters( page: Page ) {
 
 async function addReceipts( page: Page ) {
 	await page.goto( "/" );
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const importer = page.getByRole( "dialog" );
 	await importer
 		.getByLabel( "Choose JSON or SQLite file" )
@@ -42,7 +43,7 @@ test( "a chart filter and a pre-filter with Equals save only when valid, and reo
 	const table = await addReceipts( page );
 	const chart = page.locator( "[data-chart-id]" );
 
-	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+	await addFromMenu( page, "Chart" );
 	let editor     = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 	await choose( page, editor, "Dataset", "Receipts" );
 	await choose( page, editor, "X axis", "merchant" );

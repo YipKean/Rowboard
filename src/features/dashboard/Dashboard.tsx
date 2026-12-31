@@ -40,6 +40,11 @@ import {
 	type DashboardTableConfig,
 } from "@/lib/dashboard/contracts";
 import ChartEditor from "@/components/charts/ChartEditor";
+import AddMenu from "./AddMenu";
+import SummaryCards from "./cards/SummaryCards";
+import CardEditor from "./cards/CardEditor";
+import type { SummaryCard } from "@/lib/cards/summaryCards";
+import { useViewCards } from "./cards/useViewCards";
 import DashboardChart from "./charts/DashboardChart";
 import { useViewCharts } from "./charts/useViewCharts";
 import {
@@ -166,6 +171,9 @@ export default function Dashboard( {
 	savedRecordHours,
 	onSavedRecordHours,
 }: DashboardProps ) {
+	const cardText                                    = useTranslations( "cards" );
+	const cardFallback                                = useRef<HTMLElement | null>( null );
+	const addButton                                   = useRef<HTMLButtonElement>( null );
 	const sourceCopy                                  = useTranslations( "sources.connection" );
 	const t                                           = useTranslations( "dashboard.workspace" );
 	const importT                                     = useTranslations( "dashboard.imports" );
@@ -197,8 +205,6 @@ export default function Dashboard( {
 		opener: HTMLButtonElement;
 	} | null>( null );
 	const [ newTableDatasetId, setNewTableDatasetId ] = useState( datasets[ 0 ]?.id || "" );
-	const addTableButton                              = useRef<HTMLButtonElement>( null );
-	const addChartButton                              = useRef<HTMLButtonElement>( null );
 	const pins                                        = usePinnedViews( () => initialConfig.views.slice( 0, 2 ).map( ( view ) => view.id ) );
 
 	const {
@@ -266,7 +272,39 @@ export default function Dashboard( {
 			refreshSession();
 		}
 	}, [ signedOut, review.refused, autosaveRefused, refreshSession ] );
-	const charts                      = useViewCharts( activeView, datasets, connections.bindings, review, updateActiveView );
+	const cards                       = useViewCards( activeView, datasets, review.fields, updateActiveView );
+	const charts                      = useViewCharts(
+		activeView,
+		datasets,
+		connections.bindings,
+		review,
+		updateActiveView,
+		cards.preview,
+		screen === "view" && !signedOut
+	);
+	const editingRow                  = cards.rows.find( ( row ) => row.id === cards.editor?.rowId );
+	const editingIndex                = editingRow?.cards.findIndex( ( card ) => card.id === cards.editor?.cardId ) ?? -1;
+	const cardData                    = {
+		chartDatasets: charts.chartDatasets,
+		reviewFields: review.fields,
+		source: charts.cardSource,
+	};
+	function removeCard() {
+		if (
+			!editingRow ||
+			editingIndex < 0 ||
+			!window.confirm( cardText( "removeCardConfirm", { name: editingRow.cards[ editingIndex ].name } ) )
+		) {
+			return;
+		}
+		const neighbor       = editingRow.cards[ editingIndex + 1 ] ?? editingRow.cards[ editingIndex - 1 ];
+		const row            = document.querySelector( `[data-cards-id="${ CSS.escape( editingRow.id ) }"]` );
+		cardFallback.current = neighbor
+			? ( row?.querySelector<HTMLElement>( `[data-card-id="${ CSS.escape( neighbor.id ) }"]` ) ?? null )
+			: null;
+		cards.remove( editingRow.id, editingRow.cards[ editingIndex ].id );
+		cards.close();
+	}
 	const editingChartId              = charts.editing?.id;
 	const replacementSnapshot         =
 		imports?.snapshots.find( ( snapshot ) => snapshot.dataset.id === newTableDatasetId ) ?? null;
@@ -336,7 +374,7 @@ export default function Dashboard( {
 		adapters.filter( ( adapter ) => adapter.discoversFields ).map( ( adapter ) => adapter.dataset.id )
 	);
 	const liveTables   = ( activeView?.items ?? [] ).flatMap( ( item ) =>
-		item.kind !== "chart" && liveDatasets.has( item.datasetId ) ? [ item ] : []
+		item.kind === "table" && liveDatasets.has( item.datasetId ) ? [ item ] : []
 	);
 
 	function showInLiveTables( fields: DatasetField[] ) {
@@ -424,14 +462,28 @@ export default function Dashboard( {
 	// Tables and charts leave a view the same way. The last item has no remove.
 	function removeItem( itemId: string ) {
 		const item = activeView.items.find( ( entry ) => entry.id === itemId );
-		if ( !item || !canRemoveItem( activeView ) || !window.confirm( t( "removeTable", { title: item.title } ) ) ) {
+		if (
+			!item ||
+			!canRemoveItem( activeView ) ||
+			!window.confirm(
+				item.kind === "cards"
+					? cardText( "removeRowConfirm", { title: item.title } )
+					: t( "removeTable", { title: item.title } )
+			)
+		) {
 			return false;
 		}
 		updateActiveView( ( view ) => withoutItem( view, itemId ) );
-		window.requestAnimationFrame( () =>
-			( item.kind === "chart" ? addChartButton : addTableButton ).current?.focus( { preventScroll: true } )
-		);
+		window.requestAnimationFrame( () => addButton.current?.focus( { preventScroll: true } ) );
 		return true;
+	}
+
+	// The fifth card takes the add buttons away, so focus needs a card to land on.
+	function saveCard( card: SummaryCard ) {
+		const row            = document.querySelector( `[data-cards-id="${ CSS.escape( editingRow?.id ?? "" ) }"]` );
+		cardFallback.current =
+			[ ...( row?.querySelectorAll<HTMLElement>( "[data-card-id]" ) ?? [] ) ].at( -1 ) ?? null;
+		cards.save( card );
 	}
 
 	function moveTable( tableId: string, direction: -1 | 1 ) {
@@ -457,28 +509,31 @@ export default function Dashboard( {
 				onShowFormats    ={ renderFormats && openFormats }
 				onShowSettings   ={ ( opener ) => setUtility( { kind: "workspace", opener } ) }
 				viewAction       ={
-					<div className={ styles.viewActions }>
-						<Button
-							ref      ={ addTableButton }
-							type     ="button"
-							className={ styles.addTable }
-							disabled ={ !canAddItem( activeView ) }
-							onClick  ={ ( event ) =>
-								setUtility( { kind: "add-table", opener: event.currentTarget } )
-							}
-						>
-							{ t( "addTable" ) }
-						</Button>
-						<Button
-							ref      ={ addChartButton }
-							type     ="button"
-							className={ styles.addTable }
-							disabled ={ !canAddItem( activeView ) }
-							onClick  ={ ( event ) => charts.openEditor( null, event.currentTarget ) }
-						>
-							{ t( "addChart" ) }
-						</Button>
-					</div>
+					<AddMenu
+						label     ={ t( "add" ) }
+						disabled  ={ !canAddItem( activeView ) && !cards.canAddCard }
+						triggerRef={ addButton }
+						choices   ={ [
+							{
+								icon: "card",
+								label: t( "addCardChoice" ),
+								disabled: !hydrated || !cards.canAddCard,
+								onSelect: cards.addCard,
+							},
+							{
+								icon: "chart",
+								label: t( "addChartChoice" ),
+								disabled: !canAddItem( activeView ),
+								onSelect: ( opener ) => charts.openEditor( null, opener ),
+							},
+							{
+								icon: "table",
+								label: t( "addTableChoice" ),
+								disabled: !canAddItem( activeView ),
+								onSelect: ( opener ) => setUtility( { kind: "add-table", opener } ),
+							},
+						] }
+					/>
 				}
 				utilityActions   ={
 					<div className={ styles.utilityActions }>
@@ -605,7 +660,25 @@ export default function Dashboard( {
 						onReorder={ reorderTable }
 					>
 						{ ( table, handle ) =>
-							table.kind === "chart" ? (
+							table.kind === "cards" ? (
+								<SummaryCards
+									{ ...cardData }
+									item     ={ table }
+									handle   ={ handle }
+									itemCount={ activeView.items.length }
+									onRemove ={ () => removeItem( table.id ) }
+									onEdit   ={ ( cardId, opener ) => cards.openEditor( table.id, cardId, opener ) }
+									onReorder={ ( from, to ) => cards.reorder( table.id, from, to ) }
+									onReload ={ charts.reload }
+									onConnect={ ( datasetId, opener ) =>
+										setUtility( {
+											kind: "connection",
+											sourceId: connections.bindings.get( datasetId )?.sourceId,
+											opener,
+										} )
+									}
+								/>
+							) : table.kind === "chart" ? (
 								<DashboardChart
 									chart    ={ table }
 									datasets ={ charts.chartDatasets }
@@ -623,6 +696,7 @@ export default function Dashboard( {
 								/>
 							) : (
 								<DashboardTable
+									onReaderPause   ={ charts.pauseTable }
 									adapter         ={ connections.bindings.get( table.datasetId ) }
 									dataset         ={ definitions.get( table.datasetId ) }
 									table           ={ table }
@@ -662,6 +736,25 @@ export default function Dashboard( {
 					</SortableTableGrid>
 				</section>
 			</WorkspaceNavigation>
+			<ModalPresence>
+				{ cards.editor && cards.editing && editingRow && (
+					<CardEditor
+						key          ={ JSON.stringify( [ activeView.id, editingRow.id, cards.editor.cardId ] ) }
+						{ ...cardData }
+						mode         ={ cards.editor.cardId ? "edit" : "create" }
+						initial      ={ cards.editing }
+						opener       ={ cards.editor.opener }
+						onPreview    ={ cards.onPreview }
+						onSave       ={ saveCard }
+						onClose      ={ cards.close }
+						canRemove    ={
+							editingIndex >= 0 && ( editingRow.cards.length > 1 || canRemoveItem( activeView ) )
+						}
+						onRemove     ={ removeCard }
+						fallbackFocus={ editingRow.cards.length === 1 ? addButton : cardFallback }
+					/>
+				) }
+			</ModalPresence>
 			<ModalPresence>
 				{ charts.editor && (
 					<ChartEditor

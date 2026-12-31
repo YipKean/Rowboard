@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { resetServerData, signInAs } from "../support/serverViews";
+import { addFromMenu } from "../support/addMenu";
 
 const FIXTURE = "http://127.0.0.1:3100/__test/";
 const SHARED  = "http://127.0.0.1:3102";
@@ -85,7 +86,7 @@ test.describe( "live source field discovery", () => {
 		await expect( row( "Gate ten" ) ).toBeVisible();
 		await expect( row( "Gate pending" ).getByText( "Pending", { exact: true } ) ).toBeVisible();
 
-		await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+		await addFromMenu( page, "Chart" );
 		const chartDialog = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 		await choose( page, chartDialog, "Dataset", "Notifications (live)" );
 		await choose( page, chartDialog, "X axis", "App" );

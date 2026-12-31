@@ -5,6 +5,8 @@ export type ViewPickerItem = {
 	count?: number;
 	tableCount?: number;
 	chartCount?: number;
+	cardCount?: number;
+	itemCount?: number;
 };
 
 export function updateRecentIds( recentIds: readonly string[], id: string ) {

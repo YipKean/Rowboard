@@ -8,6 +8,7 @@ import { Modal } from "@/components/ui/dialog/Modal";
 import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
 import {
 	DEFAULT_PAGE_SIZE,
+	type DashboardCardsItem,
 	type DashboardChartItem,
 	type DashboardTableItem,
 	type DashboardViewItem,
@@ -114,11 +115,85 @@ function ChartSummary( { item, index }: { item: DashboardChartItem; index: numbe
 	);
 }
 
+function CardFilter( { rule }: { rule: DashboardCardsItem["cards"][number]["filters"][number] } ) {
+	const t = useTranslations( "review.preFilters" );
+	function describe() {
+		switch ( rule.operator ) {
+			case "in":
+			case "notIn":
+				return t( rule.operator === "in" ? "isAnyOf" : "isNoneOf" ) + " " + rule.values.join( ", " );
+			case "empty":
+			case "notEmpty":
+				return t( rule.operator === "empty" ? "isEmpty" : "isNotEmpty" );
+			case "is":
+				return t( rule.value ? "isTrue" : "isFalse" );
+			case "thisMonth":
+			case "lastMonth":
+				return t( rule.operator );
+			case "before":
+			case "after":
+			case "contains":
+			case "equals":
+			case "pastDays":
+				return t( rule.operator ) + " " + rule.value;
+			default:
+				return rule.operator + " " + rule.value;
+		}
+	}
+	return <Setting label={ rule.fieldId } value={ describe() } />;
+}
+
+function CardsSummary( { item, index }: { item: DashboardCardsItem; index: number } ) {
+	const t           = useTranslations( "dashboard.workspace.offlineDrafts" );
+	const title       = item.title || t( "itemNumber", { number: index + 1 } );
+	const moneyLabels = { out: t( "moneyOut" ), in: t( "moneyIn" ), net: t( "moneyNet" ) };
+	return (
+		<li className={ styles.viewItem }>
+			<div className={ styles.itemHeading }>
+				<span className={ styles.itemType }>{ t( "cards" ) }</span>
+				<h4>{ title }</h4>
+			</div>
+			<ul className={ styles.viewItems }>
+				{ item.cards.map( ( card ) => {
+					const measure =
+						card.measure.calc === "count"
+							? t( "countRecords" )
+							: t( "measureField", {
+									measure: t( card.measure.calc ),
+									field: card.measure.fieldId,
+								} );
+					return (
+						<li className={ styles.viewItem } key={ card.id }>
+							<div className={ styles.itemHeading }>
+								<h5>{ card.name }</h5>
+							</div>
+							<dl className={ styles.settings }>
+								<Setting label={ t( "dataset" ) } value={ card.datasetId } />
+								<Setting label={ t( "measure" ) } value={ measure } />
+								{ card.money && (
+									<Setting label={ t( "moneyMode" ) } value={ moneyLabels[ card.money ] } />
+								) }
+								<Setting label={ t( "filters" ) } value={ card.filters.length } />
+								{ card.filters.map( ( rule, index ) => (
+									<CardFilter key={ index } rule={ rule } />
+								) ) }
+							</dl>
+						</li>
+					);
+				} ) }
+			</ul>
+		</li>
+	);
+}
+
 function ViewItemSummary( { item, index }: { item: DashboardViewItem; index: number } ) {
 	if ( item.kind === "table" ) {
 		return <TableSummary item={ item } index={ index } />;
 	}
-	return <ChartSummary item={ item } index={ index } />;
+	if ( item.kind === "chart" ) {
+		return <ChartSummary item={ item } index={ index } />;
+	}
+	return <CardsSummary item={ item } index={ index } />;
 }
 
 export default function OfflineViewDrafts( {

@@ -42,10 +42,7 @@ export function dashboardAdapters(
 		const dataset = adapter.dataset;
 		return {
 			...adapter,
-			dataset: {
-				...dataset,
-				capabilities: { ...dataset.capabilities, newestFirstBy: "receivedAt" },
-			},
+			dataset: { ...dataset, capabilities: { ...dataset.capabilities, newestFirstBy: "receivedAt" } },
 		};
 	} );
 }

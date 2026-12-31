@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { addFromMenu } from "../support/addMenu";
 import { MIN_TARGET } from "../support/targetSize";
 
 async function connectLive( page: Page, token = "browser-test" ) {
@@ -27,7 +28,7 @@ async function done( dialog: Locator ) {
 }
 
 async function addTable( page: Page ) {
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const dialog        = page.getByRole( "dialog", { name: "Add table", exact: true } );
 	const dataset       = dialog.getByRole( "button", { name: /^Dataset:/ } );
 	await expect( dataset ).toBeFocused();

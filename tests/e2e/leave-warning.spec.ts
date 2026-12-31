@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { connect, editor, openAs, openScreen, RECEIPT, RECEIVER, screen } from "../support/messageFormats";
 import { resetServerData, serverOrigin as origin } from "../support/serverViews";
 import { viewsFile } from "../support/viewDrafts";
+import { addFromMenu } from "../support/addMenu";
 
 /** Whether leaving now would be asked about, without leaving. */
 function asksFirst( page: Page ) {
@@ -175,7 +176,7 @@ test( "each editor asks while it holds a draft, and stops once the draft is gone
 	await page.reload();
 
 	// A chart.
-	await page.getByRole( "button", { name: "Add chart", exact: true } ).click();
+	await addFromMenu( page, "Chart" );
 	const chart = page.getByRole( "dialog", { name: "Add chart", exact: true } );
 	await asks( false );
 	await chart.getByLabel( "Chart title" ).fill( "Spend" );
@@ -184,7 +185,7 @@ test( "each editor asks while it holds a draft, and stops once the draft is gone
 	await asks( false );
 
 	// An import, from the moment a file is chosen.
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const importer = page.getByRole( "dialog" );
 	await asks( false );
 	await importer

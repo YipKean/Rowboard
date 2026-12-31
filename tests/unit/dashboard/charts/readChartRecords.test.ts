@@ -106,3 +106,23 @@ test( "an aborted read rejects and an invalid page is refused", async () => {
 		code: "invalid-response",
 	} );
 } );
+
+test( "a truncated prior read without a cursor cannot imply fresh exhaustion", async () => {
+	const signal = new AbortController().signal;
+	const first  = await readChartRecords(
+		{ read: async () => ( { records: [ { id: "a" }, { id: "b" } ], nextCursor: null } ) },
+		dataset,
+		signal,
+		1
+	);
+	assert.deepEqual( [ first.extent.stop, first.extent.cursor ], [ "cap", null ] );
+	const fresh  = await readChartRecords(
+		{ read: async () => ( { records: [ { id: "a" } ], nextCursor: "more" } ) },
+		dataset,
+		signal,
+		1,
+		undefined,
+		first
+	);
+	assert.deepEqual( [ fresh.extent.stop, fresh.extent.cursor, fresh.partial ], [ "cap", "more", true ] );
+} );

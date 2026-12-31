@@ -2,11 +2,15 @@
 import type { ReadBound } from "@/lib/dashboard/orderedRead";
 
 import { useZone } from "@/lib/dashboard/useTimeZone";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import type { ChartDataset, ChartRecordsSource, ChartRecordsState } from "@/lib/charts/chartTypes";
 import type { DatasetBinding, DatasetDefinition } from "@/lib/datasets/contracts";
 import type { DashboardReview } from "../useDashboardReview";
 import { chartDatasetFor, chartRecordsFor } from "../model/chartDataset";
+import { MAX_IMPORT_RECORDS } from "@/lib/datasets/contracts";
+import type { SummaryCard } from "@/lib/cards/summaryCards";
+import { cardNeed, readNeedKey, sharedDemand, type ReadNeed } from "./chartDemand";
+import { prefixFor } from "./readChartRecords";
 import { useChartRecords } from "./useChartRecords";
 
 // Everything the shared chart components need from the dashboard: every
@@ -19,10 +23,13 @@ export function useDashboardCharts(
 		DashboardReview,
 		"lookups" | "getReviewStatus" | "resolve" | "fields" | "ready" | "revision"
 	>,
-	demand: ReadonlyMap<string, ReadBound | undefined>
+	demand: ReadonlyMap<string, ReadBound | undefined>,
+	cards: readonly SummaryCard[] = [],
+	intervals: ReadonlyMap<string, number> = new Map()
 ) {
-	const { zone }                                                       = useZone();
-	const { states, reload }                                             = useChartRecords( bindings, demand );
+	const { zone, today }                                                = useZone();
+	const wanted                                                         = sharedDemand( bindings, demand, cards, zone, today );
+	const { states, reload }                                             = useChartRecords( bindings, wanted, intervals );
 	const { lookups, getReviewStatus, resolve, fields, ready, revision } = review;
 	// resolve reads the latest review state and keeps its identity, so the
 	// revision is what gives charts a new reader after each record edit.
@@ -55,6 +62,7 @@ export function useDashboardCharts(
 				result.set( entry.dataset.id, {
 					status: "ready",
 					partial: state.partial,
+					stale: state.stale,
 					extent: state.extent,
 					savedAt: state.savedAt,
 					records: chartRecordsFor(
@@ -70,16 +78,35 @@ export function useDashboardCharts(
 		}
 		return result;
 	}, [ states, mapped, reader, ready, zone ] );
-	const source                                                         = useCallback<ChartRecordsSource>(
-		( datasetId ) => {
-			const known = mapped.some( ( item ) => item.dataset.id === datasetId );
-			return (
-				answers.get( datasetId ) ??
-				( known ? { status: "loading" } : { status: "unavailable", reason: "dataset-missing" } )
-			);
-		},
-		[ answers, mapped ]
-	);
+	function select( datasetId: string, need: ReadNeed ): ChartRecordsState {
+		const answer             = answers.get( datasetId );
+		const state              = states[ datasetId ];
+		if ( !answer ) {
+			return mapped.some( ( item ) => item.dataset.id === datasetId )
+				? { status: "loading" }
+				: { status: "unavailable", reason: "dataset-missing" };
+		}
+		if ( answer.status !== "ready" || state?.status !== "ready" ) {
+			return answer;
+		}
+		// A preview can widen demand one render before its effect registers the new range.
+		if ( !wanted.get( datasetId )?.some( ( item ) => readNeedKey( item ) === readNeedKey( need ) ) ) {
+			return { status: "loading" };
+		}
+		const { length, extent } = prefixFor( state, need );
+		const partial            =
+			!!answer.savedAt || extent.sourcePartial || extent.stop === "cap" || extent.stop === "stalled";
+		return {
+			...answer,
+			records: length === answer.records.length ? answer.records : answer.records.slice( 0, length ),
+			extent: answer.savedAt ? { ...extent, sourcePartial: true } : extent,
+			partial,
+		};
+	}
 
-	return { chartDatasets, source, reload };
+	const source: ChartRecordsSource = ( datasetId ) =>
+		select( datasetId, { cap: MAX_IMPORT_RECORDS, bound: demand.get( datasetId ) } );
+	const cardSource                 = ( card: SummaryCard ) =>
+		select( card.datasetId, cardNeed( bindings.get( card.datasetId ), card.filters, zone, today ) );
+	return { chartDatasets, source, cardSource, reload };
 }

@@ -327,8 +327,8 @@ export default function WorkspaceNavigation( {
 			>
 				<WorkspaceIcon name="menu" />
 			</button>
-			<div className={ styles.utilityBar }>{ utilityActions }</div>
 			<div className={ styles.appLayout } data-sidebar-open={ sidebarOpen }>
+				<div className={ styles.utilityBar }>{ utilityActions }</div>
 				<button
 					className    ={ styles.sidebarToggle }
 					type         ="button"
@@ -376,6 +376,7 @@ export default function WorkspaceNavigation( {
 								recentIds        ={ recentIds }
 								onSelectView     ={ navigateToView }
 								action           ={ viewAction }
+								inlineMore
 							/>
 						) }
 					</div>

@@ -202,7 +202,7 @@ test( "a desktop save racing the draft PUT wins without losing the draft", async
 } );
 
 for ( const place of [ "table", "chart" ] as const ) {
-	test( `an older page cannot replace views with empty checks, Equals or relative dates in a ${ place }`, async ( {
+	test( `an older page cannot replace views with empty checks, Equals, relative dates or exclusions in a ${ place }`, async ( {
 		browser,
 	} ) => {
 		const { page, settings } = await openDevice( browser );
@@ -210,7 +210,7 @@ for ( const place of [ "table", "chart" ] as const ) {
 		await expect( settings.getByRole( "status" ) ).toHaveText( /^Saved\./ );
 		const { request }        = page.context();
 		const views              = `${ origin }/api/views`;
-		const current            = { "X-View-Format": "5" };
+		const current            = { "X-View-Format": "6" };
 		// Equals came with format 3, so a page that reads format 2 is refused there too.
 		for ( const { operator, value, older } of [
 			{ operator: "notIn", older: [ "", "1", "2", "3", "4", "unknown" ] },

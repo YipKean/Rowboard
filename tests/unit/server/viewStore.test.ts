@@ -9,6 +9,10 @@ import { VIEW_FORMAT, viewFormatOf } from "@/lib/dashboard/viewFormat";
 import type { DatasetDefinition } from "@/lib/datasets/contracts";
 import { dataDir, fileDocuments } from "@/server/fileStore";
 import { viewStore } from "@/server/viewStore";
+import { postgresDocuments } from "@/server/documentPg";
+import { openPostgres } from "@/server/postgres.mjs";
+import { workspacePg } from "@/server/workspacePg.mjs";
+import { needsRacePostgres, raceSchema } from "../../support/racePostgres";
 
 const dataset: DatasetDefinition = {
 	id: "notes",
@@ -110,7 +114,12 @@ function withSecondView( place: "table" | "chart", condition?: PreFilterConditio
 }
 
 const newerChecks = [
-	{ name: "a lookup exclusion", condition: { fieldId: "id", operator: "notIn" as const, values: [ "one" ] }, format: 5, older: [ undefined, 1, 2, 3, 4 ] },
+	{
+		name: "Is none of",
+		condition: { fieldId: "id", operator: "notIn" as const, values: [ "own" ] },
+		format: 5,
+		older: [ undefined, 1, 2, 3, 4 ],
+	},
 	{
 		name: "a relative date",
 		condition: { fieldId: "seen", operator: "pastDays" as const, value: 30 },
@@ -126,7 +135,8 @@ for ( const { name, condition, format, older } of newerChecks ) {
 		test( `a page that cannot read ${ name } in a ${ place } cannot replace the views`, async ( context ) => {
 			const dir              = await tempDir( context );
 			const file             = path.join( dir, "views.json" );
-			const { config, both } = withSecondView( place, condition );
+			const { config, both } = withSecondView( place, condition, false );
+			assert.equal( viewFormatOf( both ), format );
 			const first            = await viewStore.write( fileDocuments( dir ), "", both, format );
 			assert.ok( first.ok );
 			const before           = await readFile( file, "utf8" );
@@ -187,6 +197,37 @@ test( "a document with Equals in a table and a chart is saved trimmed and opens 
 	assert.deepEqual( charted?.kind === "chart" && charted.config.filters, [ stored ] );
 } );
 
+test( "cards alone require reader 6 and refuse current-revision older writers", async ( context ) => {
+	const dir    = await tempDir( context );
+	const config = defaultDashboardConfig( [ dataset ] );
+	const row    = {
+		kind: "cards" as const,
+		id: "row",
+		title: "Summary",
+		span: "full" as const,
+		cards: [
+			{
+				id: "one",
+				name: "Notes",
+				datasetId: "notes",
+				measure: { calc: "count" as const },
+				filters: [],
+			},
+		],
+	};
+	const saved  = { ...config, views: [ { ...config.views[ 0 ], items: [ row ] } ] };
+	assert.equal( viewFormatOf( saved ), 6 );
+	const first  = await viewStore.write( fileDocuments( dir ), "", saved, VIEW_FORMAT );
+	assert.ok( first.ok );
+	for ( const reader of [ undefined, 4, 5 ] ) {
+		assert.deepEqual( await viewStore.write( fileDocuments( dir ), first.revision, config, reader ), {
+			ok: false,
+			reason: "outdated",
+		} );
+	}
+	assert.deepEqual( ( await viewStore.read( fileDocuments( dir ) ) ).value, saved );
+} );
+
 test( "views this server cannot read are never replaced, whatever the page reads", async ( context ) => {
 	const dir          = await tempDir( context );
 	const file         = path.join( dir, "views.json" );
@@ -200,3 +241,56 @@ test( "views this server cannot read are never replaced, whatever the page reads
 	} );
 	assert.equal( await readFile( file, "utf8" ), newer );
 } );
+
+test(
+	"PostgreSQL reopens view formats one through six and old writers preserve each newer revision",
+	{ skip: needsRacePostgres },
+	async ( context ) => {
+		const schema     = await raceSchema();
+		const connection = openPostgres( schema.url );
+		context.after( async () => {
+			await connection.close();
+			await schema.drop();
+		} );
+		const documents  = postgresDocuments( workspacePg( connection ) );
+		const legacy     = defaultDashboardConfig( [ dataset ] );
+		const cards      = {
+			kind: "cards" as const,
+			id: "summary",
+			title: "Summary",
+			span: "full" as const,
+			cards: [
+				{
+					id: "count",
+					name: "Notes",
+					datasetId: "notes",
+					measure: { calc: "count" as const },
+					filters: [],
+				},
+			],
+		};
+		const successive = [
+			legacy,
+			withSecondView( "table" ).both,
+			withSecondView( "chart", { ...equals, value: "Synthetic" } ).both,
+			withSecondView( "table", { fieldId: "seen", operator: "thisMonth" } ).both,
+			withSecondView( "chart", { fieldId: "id", operator: "notIn", values: [ "Excluded choice" ] } ).both,
+			{ ...legacy, views: [ { ...legacy.views[ 0 ], items: [ cards ] } ] },
+		];
+		let revision     = "";
+		for ( const [ index, config ] of successive.entries() ) {
+			const level   = index + 1;
+			assert.equal( viewFormatOf( config ), level );
+			const written = await viewStore.write( documents, revision, config, level );
+			assert.ok( written.ok );
+			revision      = written.revision;
+			if ( level > 1 ) {
+				assert.deepEqual( await viewStore.write( documents, revision, legacy, level - 1 ), {
+					ok: false,
+					reason: "outdated",
+				} );
+			}
+			assert.deepEqual( await viewStore.read( documents ), { revision, value: config } );
+		}
+	}
+);

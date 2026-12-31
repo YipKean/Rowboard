@@ -5,13 +5,21 @@ import { Button } from "@/components/ui/button/Button";
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import SingleChoiceDropdown, { type SingleChoiceOption } from "@/components/dropdown/SingleChoiceDropdown";
+import SearchableDropdown from "@/components/dropdown/SearchableDropdown";
 import { Modal } from "@/components/ui/dialog/Modal";
 import { SAVED_RECORD_HOURS, type SourceConnections } from "@/lib/datasets/contracts";
+import { countViewItems } from "./model/viewCounts";
 import type { ViewPickerItem } from "@/components/view-picker/viewSelection";
 import { APP_VERSION, ROWBOARD_UPSTREAM_URL } from "@/lib/version/version";
 import NumberSetting from "./NumberSetting";
 import RememberedSources from "./RememberedSources";
+import SettingsSection from "./SettingsSection";
 import styles from "./dashboard.module.css";
+
+// Zone ids are stored as they are; only what is shown swaps the underscores for spaces.
+function zoneLabel( zone: string ) {
+	return zone.replaceAll( "_", " " );
+}
 
 export function WorkspaceSettingsDialog( {
 	opener,
@@ -82,13 +90,25 @@ export function WorkspaceSettingsDialog( {
 	const t                                 = useTranslations( "dashboard.workspace" );
 	const updateT                           = useTranslations( "dashboard.update" );
 	const pickerT                           = useTranslations( "common.viewPicker" );
+	const selectedPickerView                = views.find( ( view ) => view.id === activeViewId );
+	const selectedCounts                    = countViewItems( selectedPickerView ?? [] );
+	const selectedSummaryParts: string[]    = [];
+	if ( selectedCounts.tableCount > 0 ) {
+		selectedSummaryParts.push( pickerT( "tables", { count: selectedCounts.tableCount } ) );
+	}
+	if ( selectedCounts.chartCount > 0 ) {
+		selectedSummaryParts.push( pickerT( "charts", { count: selectedCounts.chartCount } ) );
+	}
+	if ( selectedCounts.cardCount > 0 ) {
+		selectedSummaryParts.push( pickerT( "cards", { count: selectedCounts.cardCount } ) );
+	}
 	const formId                            = useId();
 	const readOnlyId                        = useId();
 	const readOnly                          = !!readOnlyReason;
-	const headingId                         = useId();
+	const autosaveHintId                    = useId();
 	const errorId                           = useId();
 	const statusId                          = useId();
-	const savedRecordsId                    = useId();
+	const savedRecordsHintId                = useId();
 	const nameRef                           = useRef<HTMLInputElement>( null );
 	const [ confirmation, setConfirmation ] = useState<"discard" | "delete" | null>( null );
 	const confirmingDelete                  = confirmation === "delete";
@@ -177,194 +197,207 @@ export function WorkspaceSettingsDialog( {
 							{ t( "done" ) }
 						</Button>
 						{ !automatic && (
-						<Button
-							variant         ="primary"
-							type            ="submit"
-							form            ={ formId }
-							className       ={ styles.blockedSave }
-							disabled        ={ !ready || !!confirmation || readOnly }
-							aria-disabled   ={ saveBlocked || undefined }
-							aria-describedby={ readOnly ? readOnlyId : undefined }
-						>
-							{ t( "saveView" ) }
-						</Button>
+							<Button
+								variant         ="primary"
+								type            ="submit"
+								form            ={ formId }
+								className       ={ styles.blockedSave }
+								disabled        ={ !ready || !!confirmation || readOnly }
+								aria-disabled   ={ saveBlocked || undefined }
+								aria-describedby={ readOnly ? readOnlyId : undefined }
+							>
+								{ t( "saveView" ) }
+							</Button>
 						) }
 					</div>
 				</>
 			}
 		>
-			<label>
-				{ t( "timeZone" ) }{ " " }
-				<select
-					style   ={ { maxWidth: "100%" } }
-					value   ={ preference.invalid ? "" : preference.zone }
-					onChange={ ( event ) => preference.select( event.target.value ) }
-				>
-					{ preference.invalid && (
-						<option disabled value="">
-							{ preference.zone }
-						</option>
-					) }
-					{ preference.zones.map( ( zone ) => (
-						<option key={ zone } value={ zone }>
-							{ zone }
-						</option>
-					) ) }
-				</select>
-			</label>
-			{ preference.invalid && <p role="status">{ t( "invalidZone" ) }</p> }
-			{ preference.failed && <p role="status">{ t( "zoneFailed" ) }</p> }
-			<p className={ styles.saveState }>{ t( savedOnServer ? "serverViews" : "localViews" ) }</p>
-			{ readOnly && (
-				<p id={ readOnlyId } className={ styles.saveState }>
-					{ readOnlyReason }
-				</p>
-			) }
-			{ !readOnly && (
-				<>
-					<label className={ styles.workspaceToggle }>
-						<input
-							type    ="checkbox"
-							checked ={ autosaveOn }
-							disabled={ !ready || !!confirmation }
-							onChange={ ( event ) => onAutosave( event.target.checked ) }
-						/>
-						{ t( "autosaveSetting" ) }
-					</label>
-					<p className={ styles.saveState }>
-						{ t( savedOnServer ? "autosaveHintServer" : "autosaveHintLocal" ) }
-					</p>
-				</>
-			) }
-			<form
-				id       ={ formId }
-				className={ styles.workspaceForm }
-				onKeyDown={ cancelOnEscape }
-				onSubmit ={ submitView }
-			>
-				<div className={ styles.workspaceViewSelector }>
-					<SingleChoiceDropdown
-						label   ={ t( "selectedView" ) }
-						value   ={ activeViewId }
-						options ={ views.map( ( view ) => ( { value: view.id, label: view.name } ) ) }
-						onChange={ onSelectView }
-						disabled={ !ready || !!confirmation }
-					/>
-					<Button
-						type    ="button"
-						disabled={ !ready || !!confirmation }
-						onClick ={ () => createDraft( onNewView ) }
+			<div className={ styles.workspaceSections }>
+				<form id={ formId } onKeyDown={ cancelOnEscape } onSubmit={ submitView }>
+					<SettingsSection
+						title      ={ t( "viewSettings" ) }
+						description={ t( savedOnServer ? "serverViews" : "localViews" ) }
+						status     ={
+							<>
+								<p
+									id       ={ statusId }
+									className={ styles.saveState }
+									role     ={ automatic ? undefined : "status" }
+								>
+									{ saveNotice || t( viewStateKey() ) }
+								</p>
+								{ automatic && (
+									<span role="status" className={ styles.visuallyHidden }>
+										{ saveProblem }
+									</span>
+								) }
+								{ readOnly && (
+									<p id={ readOnlyId } className={ styles.saveState }>
+										{ readOnlyReason }
+									</p>
+								) }
+							</>
+						}
 					>
-						{ t( "newView" ) }
-					</Button>
-				</div>
-				<section className={ styles.workspaceViewEditor } aria-labelledby={ headingId }>
-					<div className={ styles.workspaceViewHeader }>
-						<h3 id={ headingId }>{ t( "viewSettings" ) }</h3>
-						<p id={ statusId } className={ styles.saveState } role={ automatic ? undefined : "status" }>
-							{ saveNotice || t( viewStateKey() ) }
-						</p>
-						{ automatic && (
-							<span role="status" className={ styles.visuallyHidden }>
-								{ saveProblem }
-							</span>
+						<div className={ styles.workspaceViewSelector }>
+							<SingleChoiceDropdown
+								label   ={ t( "selectedView" ) }
+								value   ={ activeViewId }
+								options ={ views.map( ( view ) => ( { value: view.id, label: view.name } ) ) }
+								onChange={ onSelectView }
+								disabled={ !ready || !!confirmation }
+							/>
+							<Button
+								type    ="button"
+								disabled={ !ready || !!confirmation }
+								onClick ={ () => createDraft( onNewView ) }
+							>
+								{ t( "newView" ) }
+							</Button>
+						</div>
+						<div className={ styles.workspaceField }>
+							<label className={ styles.workspaceLabel }>
+								{ t( "viewName" ) }
+								<input
+									ref             ={ nameRef }
+									value           ={ name }
+									disabled        ={ !ready || !!confirmation }
+									aria-invalid    ={ nameMissing || undefined }
+									aria-describedby={ nameMissing ? nameHelpId : undefined }
+									onChange        ={ ( event ) => onNameChange( event.target.value ) }
+								/>
+							</label>
+							<p className={ styles.saveState }>{ selectedSummaryParts.join( ", " ) }</p>
+						</div>
+						<div className={ styles.workspaceGroup }>
+							{ confirmation ? (
+								<div className={ styles.workspaceConfirmation }>
+									<p>
+										{ t( confirmingDelete ? "confirmDeleteView" : discardQuestion, {
+											name: viewName,
+										} ) }
+									</p>
+									<div className={ styles.workspaceViewActions }>
+										<Button
+											ref    ={ confirmButtonRef }
+											type   ="button"
+											onClick={ cancelConfirmation }
+										>
+											{ t( "cancel" ) }
+										</Button>
+										<Button
+											variant={ confirmingDelete ? "dangerConfirm" : "destructive" }
+											type   ="button"
+											onClick={ confirmChange }
+										>
+											{ t( confirmingDelete ? "deleteView" : "discardView" ) }
+										</Button>
+									</div>
+								</div>
+							) : (
+								<div className={ styles.workspaceViewActions }>
+									<Button
+										type    ="button"
+										disabled={ !ready }
+										onClick ={ () => createDraft( onDuplicateView ) }
+									>
+										{ t( "duplicateView" ) }
+									</Button>
+									<Button
+										variant ="destructive"
+										ref     ={ discardButtonRef }
+										type    ="button"
+										disabled={ !ready || !canDiscard }
+										onClick ={ () => requestConfirmation( "discard" ) }
+									>
+										{ t( "discardView" ) }
+									</Button>
+									<Button
+										variant         ="destructive"
+										ref             ={ deleteButtonRef }
+										type            ="button"
+										disabled        ={ !ready || !canDeleteView || ( readOnly && isSavedView ) }
+										aria-describedby={ readOnly && isSavedView ? readOnlyId : undefined }
+										onClick         ={ () => requestConfirmation( "delete" ) }
+									>
+										{ t( "deleteView" ) }
+									</Button>
+								</div>
+							) }
+							{ !canDeleteView && <p className={ styles.saveState }>{ t( "keepSavedView" ) }</p> }
+							{ saveError && (
+								<p id={ errorId } className={ styles.tableError } role="alert">
+									{ saveError }
+								</p>
+							) }
+						</div>
+					</SettingsSection>
+				</form>
+				{ !readOnly && (
+					<SettingsSection title={ t( "autosaveTitle" ) }>
+						<div>
+							<label className={ styles.workspaceToggle }>
+								<input
+									type            ="checkbox"
+									checked         ={ autosaveOn }
+									disabled        ={ !ready || !!confirmation }
+									aria-describedby={ autosaveHintId }
+									onChange        ={ ( event ) => onAutosave( event.target.checked ) }
+								/>
+								{ t( "autosaveSetting" ) }
+							</label>
+							<p id={ autosaveHintId } className={ styles.workspaceToggleHint }>
+								{ t( savedOnServer ? "autosaveHintServer" : "autosaveHintLocal" ) }
+							</p>
+						</div>
+					</SettingsSection>
+				) }
+				<SettingsSection title={ t( "timeZone" ) } description={ t( "timeZoneHint" ) }>
+					<div className={ styles.workspaceField }>
+						<SearchableDropdown
+							label      ={ t( "timeZone" ) }
+							showLabel  ={ false }
+							value      ={ preference.invalid ? "" : preference.zone }
+							placeholder={ preference.invalid ? zoneLabel( preference.zone ) : undefined }
+							options    ={ preference.zones.map( ( zone ) => ( {
+								value: zone,
+								label: zoneLabel( zone ),
+							} ) ) }
+							onChange   ={ preference.select }
+						/>
+						{ preference.invalid && (
+							<p className={ styles.saveState } role="status">
+								{ t( "invalidZone" ) }
+							</p>
+						) }
+						{ preference.failed && (
+							<p className={ styles.saveState } role="status">
+								{ t( "zoneFailed" ) }
+							</p>
 						) }
 					</div>
-					<label>
-						{ t( "viewName" ) }
-						<input
-							ref             ={ nameRef }
-							value           ={ name }
-							disabled        ={ !ready || !!confirmation }
-							aria-invalid    ={ nameMissing || undefined }
-							aria-describedby={ nameMissing ? nameHelpId : undefined }
-							onChange        ={ ( event ) => onNameChange( event.target.value ) }
-						/>
-					</label>
-					<p className={ styles.saveState }>
-						{ pickerT( "tables", {
-							count: views.find( ( view ) => view.id === activeViewId )?.tableCount ?? 0,
-						} ) }
-					</p>
-					{ confirmation ? (
-						<div className={ styles.workspaceConfirmation }>
-							<p>
-								{ t( confirmingDelete ? "confirmDeleteView" : discardQuestion, {
-									name: viewName,
-								} ) }
-							</p>
-							<div className={ styles.workspaceViewActions }>
-								<Button ref={ confirmButtonRef } type="button" onClick={ cancelConfirmation }>
-									{ t( "cancel" ) }
-								</Button>
-								<Button
-									variant={ confirmingDelete ? "dangerConfirm" : "destructive" }
-									type   ="button"
-									onClick={ confirmChange }
-								>
-									{ t( confirmingDelete ? "deleteView" : "discardView" ) }
-								</Button>
-							</div>
-						</div>
-					) : (
-						<div className={ styles.workspaceViewActions }>
-							<Button
-								type    ="button"
-								disabled={ !ready }
-								onClick ={ () => createDraft( onDuplicateView ) }
-							>
-								{ t( "duplicateView" ) }
-							</Button>
-							<Button
-								variant ="destructive"
-								ref     ={ discardButtonRef }
-								type    ="button"
-								disabled={ !ready || !canDiscard }
-								onClick ={ () => requestConfirmation( "discard" ) }
-							>
-								{ t( "discardView" ) }
-							</Button>
-							<Button
-								variant         ="destructive"
-								ref             ={ deleteButtonRef }
-								type            ="button"
-								disabled        ={ !ready || !canDeleteView || ( readOnly && isSavedView ) }
-								aria-describedby={ readOnly && isSavedView ? readOnlyId : undefined }
-								onClick         ={ () => requestConfirmation( "delete" ) }
-							>
-								{ t( "deleteView" ) }
-							</Button>
-						</div>
-					) }
-					{ !canDeleteView && <p className={ styles.saveState }>{ t( "keepSavedView" ) }</p> }
-					{ saveError && (
-						<p id={ errorId } className={ styles.tableError } role="alert">
-							{ saveError }
-						</p>
-					) }
-				</section>
-			</form>
-			<RememberedSources connections={ connections } />
-			{ savedRecordHours !== undefined && onSavedRecordHours && (
-				<section className={ styles.workspaceViewEditor } aria-labelledby={ savedRecordsId }>
-					<div className={ styles.workspaceViewHeader }>
-						<h3 id={ savedRecordsId }>{ t( "savedRecords" ) }</h3>
-					</div>
-					<label>
-						{ t( "savedRecordHours" ) }
-						<NumberSetting
-							min        ={ SAVED_RECORD_HOURS.min }
-							max        ={ SAVED_RECORD_HOURS.max }
-							value      ={ savedRecordHours }
-							describedBy={ `${ savedRecordsId }-hint` }
-							onCommit   ={ onSavedRecordHours }
-						/>
-					</label>
-					<p id={ `${ savedRecordsId }-hint` } className={ styles.saveState }>
-						{ t( "savedRecordHint" ) }
-					</p>
-				</section>
-			) }
+				</SettingsSection>
+				<RememberedSources connections={ connections } />
+				{ savedRecordHours !== undefined && onSavedRecordHours && (
+					<SettingsSection
+						title        ={ t( "savedRecords" ) }
+						description  ={ t( "savedRecordHint" ) }
+						descriptionId={ savedRecordsHintId }
+					>
+						<label className={ `${ styles.workspaceLabel } ${ styles.workspaceHours }` }>
+							{ t( "savedRecordHours" ) }
+							<NumberSetting
+								min        ={ SAVED_RECORD_HOURS.min }
+								max        ={ SAVED_RECORD_HOURS.max }
+								value      ={ savedRecordHours }
+								describedBy={ savedRecordsHintId }
+								onCommit   ={ onSavedRecordHours }
+							/>
+						</label>
+					</SettingsSection>
+				) }
+			</div>
 		</Modal>
 	);
 }

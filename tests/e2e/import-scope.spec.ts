@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { stockSnapshot } from "../support/importedSnapshots";
 import { serverOrigin as origin, signInAs } from "../support/serverViews";
+import { addFromMenu } from "../support/addMenu";
 
 test( "same dataset id keeps device and account snapshots separate", async ( { browser } ) => {
 	const context  = await browser.newContext( { baseURL: origin } );
@@ -49,7 +50,7 @@ test( "same dataset id keeps device and account snapshots separate", async ( { b
 	);
 	await page.goto( "/" );
 	await expect( page.getByRole( "button", { name: "Save view" } ) ).toBeEnabled();
-	await page.getByRole( "button", { name: "Add table", exact: true } ).click();
+	await addFromMenu( page, "Table" );
 	const dialog   = page.getByRole( "dialog", { name: "Add table", exact: true } );
 	await dialog.getByRole( "button", { name: /^Dataset:/ } ).click();
 	await dialog.getByRole( "menuitemradio", { name: "Stock", exact: true } ).click();
