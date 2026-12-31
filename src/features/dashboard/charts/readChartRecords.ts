@@ -1,3 +1,4 @@
+import type { ReadExtent } from "@/lib/dashboard/coverage";
 import { DATASET_FETCH_LIMIT } from "@/lib/dashboard/contracts";
 import {
 	DatasetReadError,
@@ -8,6 +9,7 @@ import {
 } from "@/lib/datasets/contracts";
 
 export type ChartRead = {
+	extent: ReadExtent;
 	records: DatasetRecord[];
 	// More records exist than were read, or the source says its page is partial.
 	partial: boolean;
@@ -36,17 +38,19 @@ export async function readChartRecords(
 		cursor              = page.nextCursor;
 		// An empty page that still offers a cursor would loop forever.
 		if ( page.records.length === 0 && cursor !== null ) {
-			return { records, partial: true };
+			return { records, partial: true, extent: { cursor, sourcePartial: partial, stop: "stalled" } };
 		}
 		if ( records.length >= cap ) {
 			// A cursor left over means the source holds more than the cap.
-			if ( cursor !== null || records.length > cap ) {
-				partial = true;
-			}
-			return { records: records.slice( 0, cap ), partial };
+			const capped = cursor !== null || records.length > cap;
+			return {
+				records: records.slice( 0, cap ),
+				partial: partial || capped,
+				extent: { cursor, sourcePartial: partial, stop: capped ? "cap" : "end" },
+			};
 		}
 		if ( cursor === null ) {
-			return { records, partial };
+			return { records, partial, extent: { cursor, sourcePartial: partial, stop: "end" } };
 		}
 	}
 }

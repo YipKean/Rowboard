@@ -1,5 +1,6 @@
 "use client";
 
+import { useZone } from "@/lib/dashboard/useTimeZone";
 import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
 import { useTranslations } from "next-intl";
 import { useId, useMemo, useState, type MouseEvent, type ReactNode } from "react";
@@ -9,12 +10,11 @@ import ChartExpanded from "@/components/charts/ChartExpanded";
 import ChartGraphic from "@/components/charts/ChartGraphic";
 import { ExpandIcon, ReloadIcon } from "@/components/charts/ChartIcons";
 import { useChartLabels } from "@/components/charts/useChartLabels";
-import { calculateChartFromFilteredRecords, filterChartRecords } from "@/lib/charts/chartCalculations";
+import { chartRead } from "@/lib/charts/chartCalculations";
 import { checkChartConfig } from "@/lib/charts/chartConfig";
 import type { ChartDataset, ChartRecordsSource } from "@/lib/charts/chartTypes";
 import type { DashboardChartItem } from "@/lib/dashboard/contracts";
-import { MAX_IMPORT_RECORDS } from "@/lib/datasets/contracts";
-import { formatTimestamp } from "@/lib/i18n/format";
+import { ChartCoverage } from "@/components/charts/ReadCoverage";
 import chartStyles from "@/components/charts/charts.module.css";
 import styles from "../dashboard.module.css";
 
@@ -40,6 +40,7 @@ export default function DashboardChart( {
 	onReload,
 	onConnect,
 }: Props ) {
+	const { today }                 = useZone();
 	const t                         = useTranslations( "dashboard.chart" );
 	const charts                    = useTranslations( "charts" );
 	const titleId                   = useId();
@@ -57,20 +58,13 @@ export default function DashboardChart( {
 		if ( !ready || !dataset || !checked?.ok ) {
 			return null;
 		}
-		const matchingRecords = filterChartRecords( ready.records, checked.config.filters );
-		return {
-			result: calculateChartFromFilteredRecords( matchingRecords, checked.config, dataset ),
-			matching: matchingRecords.length,
-		};
-	}, [ ready, dataset, checked ] );
+		return chartRead( ready.records, checked.config, dataset, today, ready.extent );
+	}, [ ready, dataset, checked, today ] );
 
-	function partialLabel( savedAt: string | undefined ) {
-		if ( savedAt ) {
-			return t( "saved", { time: formatTimestamp( savedAt ) } );
-		}
-		return t( "partial", { count: MAX_IMPORT_RECORDS } );
-	}
-
+	const coverage =
+		ready?.partial && calculated?.coverage ? (
+			<ChartCoverage coverage={ calculated.coverage } savedAt={ ready.savedAt } />
+		) : null;
 	function body() {
 		if ( !dataset ) {
 			return (
@@ -110,12 +104,7 @@ export default function DashboardChart( {
 			<>
 				<p className={ styles.chartMeta }>
 					{ charts( "datasetSummary", { dataset: dataset.label, count: calculated.matching } ) }
-					{ ready.partial && (
-						<strong data-chart-partial>
-							{ " · " }
-							{ partialLabel( ready.savedAt ) }
-						</strong>
-					) }
+					{ coverage && <> · { coverage }</> }
 				</p>
 				{ ready.savedAt && (
 					<div className={ styles.connectionEmpty } data-saved-records>
@@ -194,6 +183,7 @@ export default function DashboardChart( {
 			<ModalPresence>
 				{ expanded && dataset && calculated && checked?.ok && (
 					<ChartExpanded
+						coverage={ coverage }
 						chart   ={ { title: chart.title, config: checked.config } }
 						dataset ={ dataset }
 						records ={ ready?.records ?? [] }

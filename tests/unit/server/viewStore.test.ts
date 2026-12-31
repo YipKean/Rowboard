@@ -3,7 +3,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { defaultDashboardConfig } from "@/lib/dashboard/contracts";
+import { defaultDashboardConfig, parseDashboardConfig } from "@/lib/dashboard/contracts";
+import type { PreFilterCondition } from "@/lib/dashboard/preFilters";
+import { VIEW_FORMAT, viewFormatOf } from "@/lib/dashboard/viewFormat";
 import type { DatasetDefinition } from "@/lib/datasets/contracts";
 import { dataDir, fileDocuments } from "@/server/fileStore";
 import { viewStore } from "@/server/viewStore";
@@ -73,11 +75,12 @@ test( "DATA_DIR=off turns server storage off", ( context ) => {
 } );
 
 const emptyCheck = { fieldId: "id", operator: "notEmpty" as const };
+const equals     = { fieldId: "id", operator: "equals" as const, value: " Grab " };
 const preFilter  = {
 	id: "f1",
 	label: "No id",
 	enabled: true,
-	conditions: [ { fieldId: "id", operator: "empty" as const } ],
+	conditions: [ { fieldId: "id", operator: "empty" as const } ] as PreFilterCondition[],
 };
 const chart      = {
 	kind: "chart" as const,
@@ -90,39 +93,99 @@ const chart      = {
 		groupAxis: "x" as const,
 		group: { fieldId: "id" },
 		measure: { calc: "count" as const },
-		filters: [ emptyCheck ],
+		filters: [ emptyCheck ] as PreFilterCondition[],
 	},
 };
 
-function withSecondView( place: "table" | "chart" ) {
-	const config = defaultDashboardConfig( [ dataset ] );
-	const items  = config.views[ 0 ].items.map( ( item ) =>
-		item.kind === "table" && place === "table" ? { ...item, preFilters: [ preFilter ] } : item
+// The saved views with a second one whose table or chart holds `condition`.
+function withSecondView( place: "table" | "chart", condition?: PreFilterCondition, enabled = true ) {
+	const config  = defaultDashboardConfig( [ dataset ] );
+	const filter  = condition ? { ...preFilter, enabled, conditions: [ condition ] } : preFilter;
+	const items   = config.views[ 0 ].items.map( ( item ) =>
+		item.kind === "table" && place === "table" ? { ...item, preFilters: [ filter ] } : item
 	);
-	const second = { id: "two", name: "Two", items: place === "chart" ? [ ...items, chart ] : items };
+	const charted = condition ? { ...chart, config: { ...chart.config, filters: [ condition ] } } : chart;
+	const second  = { id: "two", name: "Two", items: place === "chart" ? [ ...items, charted ] : items };
 	return { config, both: { ...config, views: [ ...config.views, second ] } };
 }
 
-for ( const place of [ "table", "chart" ] as const ) {
-	test( `a page that cannot read an empty check in a ${ place } cannot replace the views`, async ( context ) => {
-		const dir              = await tempDir( context );
-		const file             = path.join( dir, "views.json" );
-		const { config, both } = withSecondView( place );
-		const first            = await viewStore.write( fileDocuments( dir ), "", both, 2 );
-		assert.ok( first.ok );
-		const before           = await readFile( file, "utf8" );
-		for ( const format of [ undefined, 1, Number.NaN ] ) {
-			const refused = await viewStore.write( fileDocuments( dir ), first.revision, config, format );
-			assert.deepEqual( refused, { ok: false, reason: "outdated" } );
-		}
-		assert.equal( await readFile( file, "utf8" ), before );
-		assert.equal( ( await viewStore.read( fileDocuments( dir ) ) ).revision, first.revision );
+const newerChecks = [
+	{ name: "a lookup exclusion", condition: { fieldId: "id", operator: "notIn" as const, values: [ "one" ] }, format: 5, older: [ undefined, 1, 2, 3, 4 ] },
+	{
+		name: "a relative date",
+		condition: { fieldId: "seen", operator: "pastDays" as const, value: 30 },
+		format: 4,
+		older: [ undefined, 1, 2, 3, Number.NaN ],
+	},
+	{ name: "an empty check", condition: undefined, format: 2, older: [ undefined, 1, Number.NaN ] },
+	{ name: "Equals", condition: equals, format: 3, older: [ undefined, 1, 2, Number.NaN ] },
+];
 
-		const stale = await viewStore.write( fileDocuments( dir ), "older", config );
-		assert.ok( !stale.ok && stale.reason === "conflict" );
-		assert.ok( ( await viewStore.write( fileDocuments( dir ), first.revision, config, 2 ) ).ok );
-	} );
+for ( const { name, condition, format, older } of newerChecks ) {
+	for ( const place of [ "table", "chart" ] as const ) {
+		test( `a page that cannot read ${ name } in a ${ place } cannot replace the views`, async ( context ) => {
+			const dir              = await tempDir( context );
+			const file             = path.join( dir, "views.json" );
+			const { config, both } = withSecondView( place, condition );
+			const first            = await viewStore.write( fileDocuments( dir ), "", both, format );
+			assert.ok( first.ok );
+			const before           = await readFile( file, "utf8" );
+			for ( const reads of older ) {
+				const refused = await viewStore.write( fileDocuments( dir ), first.revision, config, reads );
+				assert.deepEqual( refused, { ok: false, reason: "outdated" } );
+			}
+			assert.equal( await readFile( file, "utf8" ), before );
+			assert.equal( ( await viewStore.read( fileDocuments( dir ) ) ).revision, first.revision );
+
+			const stale = await viewStore.write( fileDocuments( dir ), "older", config );
+			assert.ok( !stale.ok && stale.reason === "conflict" );
+			assert.ok( ( await viewStore.write( fileDocuments( dir ), first.revision, config, format ) ).ok );
+		} );
+	}
 }
+
+test( "a view's format is the highest any table or chart needs, hidden and switched off ones included", () => {
+	const contains = { fieldId: "id", operator: "contains" as const, value: "Grab" };
+	for ( const place of [ "table", "chart" ] as const ) {
+		assert.equal( viewFormatOf( withSecondView( place, contains ).both ), 1 );
+		assert.equal( viewFormatOf( withSecondView( place ).both ), 2 );
+		assert.equal( viewFormatOf( withSecondView( place, equals ).both ), 3 );
+	}
+	assert.equal( viewFormatOf( withSecondView( "table", equals, false ).both ), 3 );
+
+	// A source filter's equals is the source's own operator, which every build reads.
+	const config   = defaultDashboardConfig( [ dataset ] );
+	const filtered = config.views[ 0 ].items.map( ( item ) =>
+		item.kind === "table"
+			? { ...item, filters: [ { fieldId: "id", operator: "equals" as const, value: "Grab" } ] }
+			: item
+	);
+	assert.equal( viewFormatOf( { ...config, views: [ { ...config.views[ 0 ], items: filtered } ] } ), 1 );
+
+	const mixed      = withSecondView( "table", { fieldId: "seen", operator: "thisMonth" }, false ).both;
+	mixed.views[ 0 ] = { ...mixed.views[ 0 ], items: [ ...mixed.views[ 0 ].items, chart ] };
+	assert.equal( viewFormatOf( mixed ), 4 );
+} );
+
+test( "a document with Equals in a table and a chart is saved trimmed and opens again", async ( context ) => {
+	const dir                 = await tempDir( context );
+	const table               = withSecondView( "table", equals ).both;
+	const mixed               = {
+		...table,
+		views: [ ...table.views, { ...withSecondView( "chart", equals ).both.views[ 1 ], id: "three" } ],
+	};
+	assert.ok( ( await viewStore.write( fileDocuments( dir ), "", mixed, VIEW_FORMAT ) ).ok );
+	const saved               = parseDashboardConfig( ( await viewStore.read( fileDocuments( dir ) ) ).value );
+	assert.ok( saved );
+	const [ , second, third ] = saved.views;
+	const stored              = { ...equals, value: "Grab" };
+	assert.deepEqual(
+		second.items.map( ( item ) => item.kind === "table" && item.preFilters?.[ 0 ].conditions ),
+		second.items.map( () => [ stored ] )
+	);
+	const charted             = third.items.find( ( item ) => item.kind === "chart" );
+	assert.deepEqual( charted?.kind === "chart" && charted.config.filters, [ stored ] );
+} );
 
 test( "views this server cannot read are never replaced, whatever the page reads", async ( context ) => {
 	const dir          = await tempDir( context );

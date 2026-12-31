@@ -1,3 +1,4 @@
+import type { ReadExtent } from "@/lib/dashboard/coverage";
 import type { PreFilterCondition, PreFilterField } from "@/lib/dashboard/preFilters";
 
 // Types shared by the calculation, the validation and the chart components.
@@ -33,6 +34,7 @@ export type ChartRecordsState  =
 			records: readonly ChartRecord[];
 			// More records exist than were loaded.
 			partial?: boolean;
+			extent?: ReadExtent;
 			// The records were saved on this device earlier, the newest at this time.
 			savedAt?: string;
 	  }

@@ -3,6 +3,7 @@ import type { DatasetDefinition, DatasetField, DatasetRecord } from "@/lib/datas
 import type { DashboardTableConfig } from "@/lib/dashboard/contracts";
 import type { LookupDefinition } from "@/lib/review/types";
 import { formatDatasetNumber, formatTimestamp } from "@/lib/i18n/format";
+import { dayReader, defaultZone, timestamp } from "@/lib/dashboard/days";
 import { validFilterDate, type PreFilterField } from "@/lib/dashboard/preFilters";
 import {
 	lookupOptions,
@@ -34,21 +35,21 @@ export function fieldFor( dataset: DatasetDefinition, fieldId: string ): Dataset
 	return dataset.fields.find( ( field ) => field.id === fieldId );
 }
 
-export function displayValue( value: unknown, field: DatasetField ) {
+export function displayValue( value: unknown, field: DatasetField, zone = defaultZone ) {
 	if ( value === null || value === undefined || value === "" ) {
 		return "—";
 	}
-	if ( field.format === "plain" ) {
+	if ( field.format === "plain" && field.type !== "date" ) {
 		return String( value );
 	}
 	if ( field.type === "number" && typeof value === "number" ) {
 		return formatDatasetNumber( value, field.format === "integer" );
 	}
 	if ( field.type === "date" ) {
-		if ( typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test( value ) ) {
+		if ( validFilterDate( value ) ) {
 			return value;
 		}
-		return formatTimestamp( value as string | number );
+		return formatTimestamp( timestamp( value, field.format ), zone );
 	}
 	if ( field.type === "json" ) {
 		if ( field.id === OTHER_VALUES_FIELD_ID && typeof value === "object" && !Array.isArray( value ) ) {
@@ -63,16 +64,13 @@ export function displayValue( value: unknown, field: DatasetField ) {
 	return String( value );
 }
 
-function valueFrom( record: DatasetRecord, field: DatasetField ) {
-	return displayValue( record[ field.id ], field );
-}
-
 export function tableValueFrom(
 	record: DatasetRecord,
 	field: DatasetField,
-	setting?: DashboardTableConfig["fields"][number]
+	setting?: DashboardTableConfig["fields"][number],
+	zone = defaultZone
 ) {
-	const value = valueFrom( record, field );
+	const value = displayValue( record[ field.id ], field, zone );
 	if ( field.type !== "number" || !setting?.numberPrefix || value === "—" ) {
 		return value;
 	}
@@ -117,27 +115,13 @@ export function filterFieldsFor(
 	return fields;
 }
 
-export function sourceFilterValue( record: DatasetRecord, field: DatasetField ) {
+export function sourceFilterValue( record: DatasetRecord, field: DatasetField, day = dayReader( defaultZone ) ) {
 	const value = record[ field.id ];
 	if ( value === null || value === undefined ) {
 		return undefined;
 	}
 	if ( field.type === "date" ) {
-		if ( typeof value === "string" ) {
-			const day = value.slice( 0, 10 );
-			if ( /^\d{4}-\d{2}-\d{2}/.test( value ) ) {
-				if ( !validFilterDate( day ) ) {
-					return undefined;
-				}
-				if ( value.length === 10 ) {
-					return day;
-				}
-				return Number.isFinite( new Date( value ).getTime() ) ? day : undefined;
-			}
-		}
-		const dateValue = field.format === "epoch-ms" && typeof value === "string" ? Number( value ) : value;
-		const date      = new Date( dateValue as string | number );
-		return Number.isFinite( date.getTime() ) ? date.toISOString().slice( 0, 10 ) : undefined;
+		return day( value, field.format );
 	}
 	if ( field.type === "json" ) {
 		if ( field.id === OTHER_VALUES_FIELD_ID && typeof value === "object" && !Array.isArray( value ) ) {
@@ -201,7 +185,8 @@ export function reviewValueForFilter(
 	datasetId: string,
 	fieldId: string,
 	recordId: string,
-	record: DatasetRecord
+	record: DatasetRecord,
+	day = dayReader( defaultZone )
 ): unknown {
 	if ( fieldId === REVIEW_STATUS_FIELD_ID ) {
 		return statusValuesFor( review, reviewFields, datasetId, recordId, record );
@@ -211,5 +196,5 @@ export function reviewValueForFilter(
 		return review.resolve( reviewField, recordId, record ).value;
 	}
 	const sourceField = sourceFields.find( ( field ) => field.id === fieldId );
-	return sourceField ? sourceFilterValue( record, sourceField ) : undefined;
+	return sourceField ? sourceFilterValue( record, sourceField, day ) : undefined;
 }

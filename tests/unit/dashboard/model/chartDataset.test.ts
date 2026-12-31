@@ -95,13 +95,13 @@ test( "filter fields offer what table pre-filters offer, Review status and boole
 	assert.ok( !byId.has( "body" ) && !byId.has( "gone" ) );
 } );
 
-test( "timestamps and epoch strings become UTC days and review values follow the tables", () => {
+test( "timestamps and epoch strings become Kuala Lumpur days and review values follow the tables", () => {
 	const { chartRecords } = mapped();
 	assert.deepEqual(
 		chartRecords.map( ( item ) => item.id ),
 		[ "a", "b" ]
 	);
-	assert.equal( chartRecords[ 0 ].values.seen, "2026-03-05" );
+	assert.equal( chartRecords[ 0 ].values.seen, "2026-03-06" );
 	assert.equal( chartRecords[ 1 ].values.seen, "2026-03-06" );
 	assert.equal( chartRecords[ 0 ].values.epoch, "2026-03-06" );
 	assert.equal( chartRecords[ 0 ].values[ "review-topic" ], "Food" );

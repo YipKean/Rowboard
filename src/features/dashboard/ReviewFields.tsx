@@ -1,5 +1,6 @@
 "use client";
 
+import type { Coverage } from "@/lib/dashboard/coverage";
 import { Button } from "@/components/ui/button/Button";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
@@ -43,6 +44,7 @@ type Props = {
 	filterTabs: ReviewFilterTab[];
 	activeFilterId: string;
 	unavailableFilterCount: number;
+	coverage: Coverage;
 	hasMore: boolean;
 	isShowingLookups?: boolean;
 	mobilePinSourceIds?: string[];
@@ -76,6 +78,7 @@ export default function ReviewFields( {
 	filterTabs,
 	activeFilterId,
 	unavailableFilterCount,
+	coverage,
 	hasMore,
 	onFilterChange,
 	onUpdate,
@@ -338,6 +341,7 @@ export default function ReviewFields( {
 			filterTabs            ={ filterTabs }
 			activeFilterId        ={ activeFilterId }
 			unavailableFilterCount={ unavailableFilterCount }
+			coverage              ={ coverage }
 			hasMore               ={ hasMore }
 			loadedCount           ={ filterTabs[ 0 ]?.count ?? 0 }
 			onFilterChange        ={ onFilterChange }
@@ -441,6 +445,7 @@ export default function ReviewFields( {
 					) }
 				</section>
 				<PreFilterSettingsEditor
+					context              ="production"
 					fields               ={ preFilterFields }
 					filters              ={ table.preFilters ?? [] }
 					filterNamePlaceholder={ t( "filterExample" ) }

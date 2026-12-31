@@ -221,7 +221,7 @@ export default function FieldDialog( {
 							</label>
 							{ draft.negativeRule ? (
 								<ChartFilterEditor
-									copy      ="review.negativeRule"
+									context   ="negativeRule"
 									fields    ={ ruleFields }
 									conditions={ draft.negativeWhen }
 									onChange  ={ ( negativeWhen ) => onChange( { negativeWhen } ) }

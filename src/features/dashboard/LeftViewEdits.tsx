@@ -1,5 +1,6 @@
 "use client";
 
+import { useZone } from "@/lib/dashboard/useTimeZone";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button/Button";
@@ -30,6 +31,7 @@ export default function LeftViewEdits( {
 } ) {
 	const t                         = useTranslations( "dashboard.workspace.leftChanges" );
 	const viewT                     = useTranslations( "dashboard.workspace" );
+	const { zone }                  = useZone();
 	const locale                    = useLocale();
 	const headingId                 = useId();
 	const resultRef                 = useRef<HTMLParagraphElement>( null );
@@ -87,7 +89,7 @@ export default function LeftViewEdits( {
 									<h3 className={ styles.leftName }>{ nameOf( copy.view.name ) }</h3>
 									<p className={ styles.statusDetail }>
 										<time dateTime={ copy.savedAt }>
-											{ t( "leftAt", { time: formatSavedAt( copy.savedAt, locale ) } ) }
+											{ t( "leftAt", { time: formatSavedAt( copy.savedAt, locale, zone ) } ) }
 										</time>
 									</p>
 									{ !copy.usable && (

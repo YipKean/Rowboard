@@ -26,7 +26,7 @@ export type SavedLiveRecords = {
 const MAX_TIMER_MS = 2_147_483_647;
 
 /** Live records saved on this device: loaded once, dropped when they expire or the source rejects its token. */
-export function useSavedLiveRecords(): SavedLiveRecords {
+export function useSavedLiveRecords( zone: string ): SavedLiveRecords {
 	// Null until read from storage, so a first load cannot expire records by the default.
 	const [ hours, setHoursState ] = useState<number | null>( null );
 	const [ saved, setSaved ]      = useState<ReadonlyMap<string, SavedDataset>>( new Map() );
@@ -105,10 +105,11 @@ export function useSavedLiveRecords(): SavedLiveRecords {
 			return _savedBinding(
 				binding,
 				entry.records.map( ( item ) => item.record ),
-				_newest( entry )
+				_newest( entry ),
+				zone
 			);
 		},
-		[ saved ]
+		[ saved, zone ]
 	);
 
 	return useMemo(
@@ -128,7 +129,12 @@ function _newest( entry: SavedDataset ) {
 	return new Date( Math.max( ...entry.records.map( ( item ) => item.savedAt ) ) ).toISOString();
 }
 
-function _savedBinding( binding: DatasetBinding, records: DatasetRecord[], savedAt: string ): DatasetBinding {
+function _savedBinding(
+	binding: DatasetBinding,
+	records: DatasetRecord[],
+	savedAt: string,
+	zone: string
+): DatasetBinding {
 	// Saved records are one fixed page: nothing to refresh and no older page to ask for.
 	const dataset = {
 		...binding.dataset,
@@ -139,7 +145,7 @@ function _savedBinding( binding: DatasetBinding, records: DatasetRecord[], saved
 		dataset,
 		savedAt,
 		createSession: () => {
-			const session = snapshotSession( dataset, records );
+			const session = snapshotSession( dataset, records, zone );
 			return {
 				...session,
 				read: async ( request, signal ) => ( {

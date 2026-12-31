@@ -1,5 +1,9 @@
 "use client";
 
+import { planPeriods } from "@/lib/dashboard/periods";
+import { coverageFor } from "@/lib/dashboard/coverage";
+import { dayReader } from "@/lib/dashboard/days";
+import { useZone } from "@/lib/dashboard/useTimeZone";
 import { Button } from "@/components/ui/button/Button";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
@@ -80,6 +84,7 @@ function LoadedDashboardTable( {
 }: Omit<DashboardTableProps, "adapter"> & { adapter: DatasetBinding } ) {
 	const dataset                                   = effectiveDataset ?? adapter.dataset;
 	const t                                         = useTranslations( "dashboard.table" );
+	const { zone, today }                           = useZone();
 	const readError                                 = useTranslations( "dashboard.readErrors" );
 	const reviewValueLabel                          = useReviewValueLabel();
 	const detailsId                                 = useId();
@@ -161,6 +166,42 @@ function LoadedDashboardTable( {
 		}
 	}
 
+	const day                           = dayReader( zone );
+	const active                        = validFilters.filters.find( ( item ) => item.fieldId === activeFilterId )?.filter;
+	const periods                       = planPeriods(
+		validFilters.filters.flatMap( ( item ) => item.filter.conditions ),
+		today
+	);
+	const selectedPeriods               = new Map(
+		[ ...periods ].filter( ( [ condition ] ) => active?.conditions.includes( condition ) )
+	);
+	function valueFor( record: DatasetRecord, fieldId: string ) {
+		if ( !review ) {
+			return undefined;
+		}
+		return reviewValueForFilter(
+			review,
+			availableReviewFields,
+			dataset.fields,
+			dataset.id,
+			fieldId,
+			state.recordId( record ),
+			record,
+			day
+		);
+	}
+	const coverage                      = coverageFor(
+		state.extent,
+		state.records,
+		selectedPeriods,
+		{ fields: descriptors, defaultField: dataset.fields.find( ( field ) => field.type === "date" )?.id },
+		valueFor
+	);
+	const emptyMessage                  = coverage.notReached
+		? t( "notReached" )
+		: coverage.incomplete
+			? t( "noneLoaded" )
+			: t( "empty" );
 	const rowsForFilter                 = ( filterId: string ) => {
 		if ( !review || filterId === "all" ) {
 			return state.records;
@@ -170,17 +211,7 @@ function LoadedDashboardTable( {
 			return state.records;
 		}
 		return state.records.filter( ( record ) =>
-			matchesPreFilter( filter, ( fieldId ) =>
-				reviewValueForFilter(
-					review,
-					availableReviewFields,
-					dataset.fields,
-					dataset.id,
-					fieldId,
-					state.recordId( record ),
-					record
-				)
-			)
+			matchesPreFilter( filter, ( fieldId ) => valueFor( record, fieldId ), periods )
 		);
 	};
 	const filterTabs: ReviewFilterTab[] = review
@@ -323,7 +354,9 @@ function LoadedDashboardTable( {
 	}
 
 	function labelFor( record: DatasetRecord ) {
-		const label = primaryField ? tableValueFrom( record, primaryField.field, primaryField.setting ) : "";
+		const label = primaryField
+			? tableValueFrom( record, primaryField.field, primaryField.setting, zone )
+			: "";
 		return label && label !== "—" ? label : state.recordId( record );
 	}
 
@@ -405,7 +438,8 @@ function LoadedDashboardTable( {
 								{ tableValueFrom(
 									detail?.value ?? record,
 									field,
-									table.fields.find( ( setting ) => setting.fieldId === field.id )
+									table.fields.find( ( setting ) => setting.fieldId === field.id ),
+									zone
 								) }
 							</dd>
 						</div>
@@ -442,7 +476,7 @@ function LoadedDashboardTable( {
 		return (
 			<div key={ item.field.id }>
 				<dt>{ item.setting.label || item.field.label }</dt>
-				<dd>{ tableValueFrom( record, item.field, item.setting ) }</dd>
+				<dd>{ tableValueFrom( record, item.field, item.setting, zone ) }</dd>
 			</div>
 		);
 	}
@@ -455,7 +489,9 @@ function LoadedDashboardTable( {
 				id                  ={ id }
 				recordLabel         ={ labelFor( record ) }
 				reviewPanelId       ={ `${ detailsId }-review-${ id }` }
-				date                ={ dateField ? tableValueFrom( record, dateField.field, dateField.setting ) : undefined }
+				date                ={
+					dateField ? tableValueFrom( record, dateField.field, dateField.setting, zone ) : undefined
+				}
 				sourceDetailsOpen   ={ expanded.has( id ) && table.detailsMode !== "popout" }
 				sourceDetailsLoading={ Boolean( state.details[ id ]?.loading ) }
 				reviewFieldsOpen    ={ reviewExpandedId === id }
@@ -465,7 +501,7 @@ function LoadedDashboardTable( {
 					label: item.kind === "source" ? item.setting.label || item.field.label : item.field.label,
 					value:
 						item.kind === "source"
-							? tableValueFrom( record, item.field, item.setting )
+							? tableValueFrom( record, item.field, item.setting, zone )
 							: reviewValueLabel(
 									review?.resolve( item.field, id, record ).value ?? null,
 									item.field
@@ -542,7 +578,7 @@ function LoadedDashboardTable( {
 				<>
 					{ adapter.savedAt && (
 						<div className={ styles.connectionEmpty } data-saved-records>
-							<p>{ t( "savedSnapshot", { time: formatTimestamp( adapter.savedAt ) } ) }</p>
+							<p>{ t( "savedSnapshot", { time: formatTimestamp( adapter.savedAt, zone ) } ) }</p>
 							{ onConnect && (
 								<Button type="button" onClick={ onConnect }>
 									{ t( "connect" ) }
@@ -633,7 +669,7 @@ function LoadedDashboardTable( {
 								{ hasLoadedRows && !state.loading && shownRecords.length === 0 && (
 									<tr>
 										<td colSpan={ detailColumns } className={ styles.emptyCell }>
-											<span className={ styles.emptyMessage }>{ t( "empty" ) }</span>
+											<span className={ styles.emptyMessage }>{ emptyMessage }</span>
 										</td>
 									</tr>
 								) }
@@ -649,7 +685,8 @@ function LoadedDashboardTable( {
 							{ shownRecords.map( renderMobileRecord ) }
 						</ul>
 					) : (
-						hasLoadedRows && !state.loading && <p className={ styles.mobileEmpty }>{ t( "empty" ) }</p>
+						hasLoadedRows &&
+						!state.loading && <p className={ styles.mobileEmpty }>{ emptyMessage }</p>
 					) }
 					{ paging.pageCount > 1 && (
 						<Pager
@@ -668,7 +705,7 @@ function LoadedDashboardTable( {
 							</p>
 							<p className={ styles.tableHint }>
 								{ state.refreshedAt
-									? t( "refreshedAt", { time: formatTimestamp( state.refreshedAt ) } )
+									? t( "refreshedAt", { time: formatTimestamp( state.refreshedAt, zone ) } )
 									: t( "waiting" ) }
 								<br />
 								{ state.pauseReason
@@ -735,7 +772,7 @@ function LoadedDashboardTable( {
 							</span>
 							<span className={ styles.mobileWarning }>
 								{ state.error === "unavailable" ? t( "updateFailed" ) : readError( state.error ) }{ " " }
-								{ t( "retainedRecords", { time: formatTimestamp( state.refreshedAt ) } ) }
+								{ t( "retainedRecords", { time: formatTimestamp( state.refreshedAt, zone ) } ) }
 							</span>
 						</>
 					) : (
@@ -800,6 +837,7 @@ function LoadedDashboardTable( {
 			filterTabs              ={ filterTabs }
 			activeFilterId          ={ activeFilterExists ? activeFilterId : "all" }
 			unavailableFilterCount  ={ validFilters.unavailable }
+			coverage                ={ coverage }
 			hasMore                 ={ Boolean( state.cursor && dataset.capabilities.pagination ) }
 			mobilePinSourceIds      ={ mobileFields.map( ( { field } ) => field.id ) }
 			addActionPreview        ={ addPreview }

@@ -684,6 +684,7 @@ export default function Dashboard( {
 						}
 						onClose        ={ charts.close }
 						onDatasetChange={ charts.onDatasetChange }
+						filterContext  ="production"
 					/>
 				) }
 			</ModalPresence>

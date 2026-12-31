@@ -1,5 +1,6 @@
 "use client";
 
+import { useZone } from "@/lib/dashboard/useTimeZone";
 import { Button } from "@/components/ui/button/Button";
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
@@ -77,6 +78,7 @@ export function WorkspaceSettingsDialog( {
 	onSavedRecordHours?: ( hours: number ) => void;
 	onClose: () => void;
 } ) {
+	const preference                        = useZone();
 	const t                                 = useTranslations( "dashboard.workspace" );
 	const updateT                           = useTranslations( "dashboard.update" );
 	const pickerT                           = useTranslations( "common.viewPicker" );
@@ -191,6 +193,27 @@ export function WorkspaceSettingsDialog( {
 				</>
 			}
 		>
+			<label>
+				{ t( "timeZone" ) }{ " " }
+				<select
+					style   ={ { maxWidth: "100%" } }
+					value   ={ preference.invalid ? "" : preference.zone }
+					onChange={ ( event ) => preference.select( event.target.value ) }
+				>
+					{ preference.invalid && (
+						<option disabled value="">
+							{ preference.zone }
+						</option>
+					) }
+					{ preference.zones.map( ( zone ) => (
+						<option key={ zone } value={ zone }>
+							{ zone }
+						</option>
+					) ) }
+				</select>
+			</label>
+			{ preference.invalid && <p role="status">{ t( "invalidZone" ) }</p> }
+			{ preference.failed && <p role="status">{ t( "zoneFailed" ) }</p> }
 			<p className={ styles.saveState }>{ t( savedOnServer ? "serverViews" : "localViews" ) }</p>
 			{ readOnly && (
 				<p id={ readOnlyId } className={ styles.saveState }>

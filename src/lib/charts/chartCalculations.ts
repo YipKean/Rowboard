@@ -1,3 +1,5 @@
+import { planPeriods } from "@/lib/dashboard/periods";
+import { coverageFor, type ReadExtent } from "@/lib/dashboard/coverage";
 import { matchesPreFilter, validFilterDate, type PreFilterCondition } from "@/lib/dashboard/preFilters";
 import {
 	type ChartConfig,
@@ -96,13 +98,14 @@ function addTo<Key>( map: Map<Key, ChartRecord[]>, key: Key, record: ChartRecord
 
 export function filterChartRecords(
 	records: readonly ChartRecord[],
-	filters: readonly PreFilterCondition[]
+	filters: readonly PreFilterCondition[],
+	periods?: ReturnType<typeof planPeriods>
 ): ChartRecord[] {
 	if ( filters.length === 0 ) {
 		return [ ...records ];
 	}
 	const filter = { id: "chart", label: "Chart", enabled: true, conditions: [ ...filters ] };
-	return records.filter( ( record ) => matchesPreFilter( filter, ( fieldId ) => record.values[ fieldId ] ) );
+	return records.filter( ( record ) => matchesPreFilter( filter, ( fieldId ) => record.values[ fieldId ], periods ) );
 }
 
 function exactGroups( placed: Placed[], type: ChartFieldType ): GroupDraft[] {
@@ -256,9 +259,10 @@ function individualPoints(
 export function calculateChart(
 	records: readonly ChartRecord[],
 	config: ChartConfig,
-	dataset: ChartDataset
+	dataset: ChartDataset,
+	today = ""
 ): ChartResult {
-	const matching = filterChartRecords( records, config.filters );
+	const matching = filterChartRecords( records, config.filters, planPeriods( config.filters, today ) );
 	return calculateChartFromFilteredRecords( matching, config, dataset );
 }
 
@@ -272,4 +276,32 @@ export function calculateChartFromFilteredRecords(
 	return config.mode === "summary"
 		? summarize( [ ...records ], config, dataset )
 		: individualPoints( [ ...records ], config, dataset );
+}
+
+export function chartRead(
+	records: readonly ChartRecord[],
+	config: ChartConfig,
+	dataset: ChartDataset,
+	today: string,
+	extent?: ReadExtent
+) {
+	const periods  = planPeriods( config.filters, today );
+	const coverage =
+		extent &&
+		coverageFor(
+			extent,
+			records,
+			periods,
+			{
+				fields: dataset.filterFields,
+				defaultField: dataset.fields.find( ( field ) => field.type === "date" )?.id,
+			},
+			( record, field ) => record.values[ field ]
+		);
+	const matching = filterChartRecords( records, config.filters, periods );
+	return {
+		result: calculateChartFromFilteredRecords( matching, config, dataset ),
+		matching: matching.length,
+		coverage,
+	};
 }

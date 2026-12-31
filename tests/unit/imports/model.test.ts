@@ -60,6 +60,41 @@ test( "JSON keeps numeric-looking strings as text and nested values in details",
 	assert.equal( snapshot.dataset.capabilities.refresh, false );
 } );
 
+test( "date imports keep valid values and reject invalid instants", () => {
+	function compile( dates: ( string | number )[] ) {
+		const candidate = candidateFromRows(
+			"json",
+			"Dates",
+			dates.map( ( date ) => ( { date } ) )
+		);
+		const fieldId   = candidate.fields.find( ( field ) => field.sourceKey === "date" )!.id;
+		return compileImportSnapshot( candidate, {
+			id: "import-dates",
+			label: "Dates",
+			types: { [ fieldId ]: "date" },
+			visibleFieldIds: [ fieldId ],
+		} );
+	}
+
+	const valid    = [ "2024-02-29", "2024-02-29T01:00:00Z", "2024-02-29T01:00:00+08:00", 0 ];
+	const snapshot = compile( valid );
+	const dateId   = snapshot.dataset.fields.find( ( field ) => field.sourceKey === "date" )!.id;
+	assert.deepEqual(
+		snapshot.records.map( ( record ) => record[ dateId ] ),
+		valid
+	);
+	for ( const invalid of [
+		"2026-02-30T01:00:00Z",
+		"2026-02-29T01:00:00+08:00",
+		"2026-02-29",
+		"2026-03-02T01:00:00",
+		"2026-03-02T01:00:00+25:00",
+		8640000000000001,
+	] ) {
+		assert.throws( () => compile( [ invalid ] ), errorCode( "invalidFieldType" ) );
+	}
+} );
+
 test( "the snapshot session sorts all matching records without changing source order", async () => {
 	const candidate = candidateFromRows( "json", "Stock", [
 		{ sku: "a", count: 10, ready: true, date: "2024-01-03", details: {} },

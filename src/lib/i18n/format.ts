@@ -17,7 +17,7 @@ export function formatDatasetNumber( value: number, integer: boolean ) {
 	return ( integer ? integers : decimals ).format( value );
 }
 
-export function formatTimestamp( value: string | number, options?: Intl.DateTimeFormatOptions ) {
+export function formatTimestamp( value: string | number, timeZone: string ) {
 	const date = new Date( value );
-	return Number.isFinite( date.getTime() ) ? date.toLocaleString( locale, options ) : "Invalid timestamp";
+	return Number.isFinite( date.getTime() ) ? date.toLocaleString( locale, { timeZone } ) : "Invalid timestamp";
 }

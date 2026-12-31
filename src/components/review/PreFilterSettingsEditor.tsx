@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
 import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
-import FilterConditionEditor from "@/components/review/FilterConditionEditor";
+import FilterConditionEditor, { type FilterEditorContext } from "@/components/review/FilterConditionEditor";
 import { conditionDraft, conditionOf, newCondition, type ConditionDraft } from "@/lib/dashboard/filterDraft";
 import {
 	MAX_FILTER_CONDITIONS,
@@ -24,11 +24,13 @@ export default function PreFilterSettingsEditor( {
 	filters,
 	onChange,
 	filterNamePlaceholder,
+	context = "prototype",
 }: {
 	fields: PreFilterField[];
 	filters: PreFilter[];
 	onChange: ( filters: PreFilter[] ) => void;
 	filterNamePlaceholder?: string;
+	context?: FilterEditorContext;
 } ) {
 	const t                     = useTranslations( "review.preFilters" );
 	const id                    = useId();
@@ -72,7 +74,12 @@ export default function PreFilterSettingsEditor( {
 					id: `filter-${ Date.now().toString( 36 ) }-${ Math.random().toString( 36 ).slice( 2, 8 ) }`,
 					label: "",
 					enabled: true,
-					conditions: [ newCondition( fields.find( ( field ) => field.id === "category" ) ?? fields[ 0 ] ) ],
+					conditions: [
+						newCondition(
+							fields.find( ( field ) => field.id === "category" ) ?? fields[ 0 ],
+							context === "production"
+						),
+					],
 				};
 		setDraft( next );
 		setOpened( next );
@@ -201,7 +208,7 @@ export default function PreFilterSettingsEditor( {
 								containsLabel   ={ t( "contains" ) }
 								removeLabel     ={ t( "removeNamedCondition", number ) }
 								inputId         ={ `${ id }-${ index }` }
-								emptyChecks
+								context         ={ context }
 								removeDisabled  ={ draft.conditions.length === 1 }
 								onChange        ={ ( changes ) => updateCondition( index, changes ) }
 								onRemove        ={ () =>
@@ -219,7 +226,13 @@ export default function PreFilterSettingsEditor( {
 						type    ="button"
 						disabled={ draft.conditions.length >= MAX_FILTER_CONDITIONS }
 						onClick ={ () =>
-							setDraft( { ...draft, conditions: [ ...draft.conditions, newCondition( fields[ 0 ] ) ] } )
+							setDraft( {
+								...draft,
+								conditions: [
+									...draft.conditions,
+									newCondition( fields[ 0 ], context === "production" ),
+								],
+							} )
 						}
 					>
 						{ t( "addCondition" ) }

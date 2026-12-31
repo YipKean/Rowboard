@@ -42,6 +42,7 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 	const [ records, setRecords ]                        = useState<DatasetRecord[]>( [] );
 	const [ expanded, setExpanded ]                      = useState<Set<string>>( new Set() );
 	const [ details, setDetails ]                        = useState<Record<string, DetailState>>( {} );
+	const [ sourcePartial, setSourcePartial ]            = useState( false );
 	const [ cursor, setCursor ]                          = useState<string | null>( null );
 	const [ newestPage, setNewestPage ]                  = useState( true );
 	const [ viewingLaterPage, setViewingLaterPageState ] = useState( false );
@@ -91,6 +92,7 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 			clearTimer();
 			if ( clearRecords ) {
 				setRecords( [] );
+				setSourcePartial( false );
 				setOptions( {} );
 				recordsRef.current = [];
 			}
@@ -205,6 +207,7 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 				const next               = mode === "older" ? [ ...recordsRef.current, ...page.records ] : page.records;
 				recordsRef.current       = next;
 				setRecords( next );
+				setSourcePartial( ( previous ) => page.partial === true || ( mode === "older" && previous ) );
 				setOptions( page.options || {} );
 				cursorRef.current        = page.nextCursor;
 				setCursor( page.nextCursor );
@@ -469,6 +472,7 @@ export function useDatasetTable( adapter: DatasetBinding | undefined, table: Das
 		expanded,
 		details,
 		cursor,
+		extent: { cursor, sourcePartial, stop: cursor !== null ? ( "page" as const ) : ( "end" as const ) },
 		newestPage,
 		loading,
 		backgroundLoading,

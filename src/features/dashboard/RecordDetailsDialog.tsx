@@ -1,4 +1,5 @@
 "use client";
+import { useZone } from "@/lib/dashboard/useTimeZone";
 import { useTranslations } from "next-intl";
 import { Modal } from "@/components/ui/dialog/Modal";
 import type { DatasetField, DatasetRecord } from "@/lib/datasets/contracts";
@@ -27,7 +28,8 @@ export default function RecordDetailsDialog( {
 	opener: HTMLElement | null;
 	onClose: () => void;
 } ) {
-	const t = useTranslations( "dashboard.recordDetails" );
+	const { zone } = useZone();
+	const t        = useTranslations( "dashboard.recordDetails" );
 	return (
 		<Modal
 			title    ={ t( "title", { record: title } ) }
@@ -49,7 +51,7 @@ export default function RecordDetailsDialog( {
 						return (
 							<div key={ field.id }>
 								<dt>{ field.label }</dt>
-								<dd>{ tableValueFrom( record, field, setting ) }</dd>
+								<dd>{ tableValueFrom( record, field, setting, zone ) }</dd>
 							</div>
 						);
 					} ) }

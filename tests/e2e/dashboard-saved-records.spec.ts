@@ -146,6 +146,8 @@ test( "a chart reads the saved records and says so", async ( { page } ) => {
 	await page.reload();
 	await expect( chart.getByText( "53 records match" ) ).toBeVisible();
 	await expect( chart.locator( "[data-chart-partial]" ) ).toContainText( "Saved records, last" );
+	await expect( chart.locator( "[data-chart-partial]" ) ).toContainText( "53 loaded" );
+	await expect( liveCard( page ).getByRole( "button", { name: /^All\s*53\+/ } ) ).toBeVisible();
 
 	await chart.getByRole( "button", { name: "Connect live source", exact: true } ).click();
 	await page.getByLabel( "Live source token", { exact: true } ).fill( "browser-test" );

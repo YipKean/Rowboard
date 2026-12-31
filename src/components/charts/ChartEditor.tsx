@@ -9,6 +9,7 @@ import SingleChoiceDropdown from "@/components/dropdown/SingleChoiceDropdown";
 import editorStyles from "@/components/review/reviewEditor.module.css";
 import ChartAxisFields from "./ChartAxisFields";
 import ChartFilterEditor from "./ChartFilterEditor";
+import type { FilterEditorContext } from "@/components/review/FilterConditionEditor";
 import ChartGraphic from "./ChartGraphic";
 import {
 	changeDataset,
@@ -18,7 +19,9 @@ import {
 	emptyDraft,
 	type ChartDraft,
 } from "@/lib/charts/chartDraft";
-import { calculateChart, filterChartRecords } from "@/lib/charts/chartCalculations";
+import { useZone } from "@/lib/dashboard/useTimeZone";
+import { ChartCoverage } from "./ReadCoverage";
+import { chartRead } from "@/lib/charts/chartCalculations";
 import { checkChartConfig } from "@/lib/charts/chartConfig";
 import type { ChartDataset, ChartRecordsSource, ChartSettings } from "@/lib/charts/chartTypes";
 import { MAX_CHART_TITLE_LENGTH } from "@/lib/charts/chartTypes";
@@ -38,6 +41,7 @@ type Props = {
 	onClose: () => void;
 	// Lets a host that loads records on demand read the dataset being drafted.
 	onDatasetChange?: ( datasetId: string ) => void;
+	filterContext?: FilterEditorContext;
 };
 
 // Every control edits a draft. Cancel, the close button and Escape drop it,
@@ -54,8 +58,10 @@ export default function ChartEditor( {
 	onRemove,
 	onClose,
 	onDatasetChange,
+	filterContext,
 }: Props ) {
 	const t                   = useTranslations( "charts" );
+	const { today }           = useZone();
 	const labels              = useChartLabels( datasets );
 	const id                  = useId();
 	const [ opened ]          = useState<ChartDraft>( () =>
@@ -91,11 +97,10 @@ export default function ChartEditor( {
 			status: "ready",
 			dataset: configDataset,
 			partial: data.partial === true,
-			saved: !!data.savedAt,
-			result: calculateChart( data.records, config, configDataset ),
-			matching: filterChartRecords( data.records, config.filters ).length,
+			saved: data.savedAt,
+			...chartRead( data.records, config, configDataset, today, data.extent ),
 		} as const;
-	}, [ recordsSource, config, findDataset ] );
+	}, [ recordsSource, config, findDataset, today ] );
 
 	const title = draft.title.trim() || ( config ? labels.generatedTitle( config ) : "" );
 	const save  = () => {
@@ -172,6 +177,7 @@ export default function ChartEditor( {
 					<ChartAxisFields dataset={ dataset } draft={ draft } setDraft={ setDraft } />
 					{ dataset && (
 						<ChartFilterEditor
+							context   ={ filterContext }
 							fields    ={ dataset.filterFields }
 							conditions={ draft.filters }
 							onChange  ={ ( filters ) => setDraft( ( current ) => ( { ...current, filters } ) ) }
@@ -204,9 +210,9 @@ export default function ChartEditor( {
 									count: preview.matching,
 								} ) }
 							</p>
-							{ preview.partial && (
+							{ preview.partial && preview.coverage && (
 								<p className={ styles.note }>
-									{ t( preview.saved ? "savedNote" : "partialNote" ) }
+									<ChartCoverage savedAt={ preview.saved } coverage={ preview.coverage } />
 								</p>
 							) }
 							<ChartGraphic

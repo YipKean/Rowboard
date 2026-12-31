@@ -5,14 +5,13 @@ import {
 	DatasetReadError,
 	MAX_IMPORT_RECORDS,
 	type DatasetBinding,
-	type DatasetRecord,
 	type DatasetSession,
 } from "@/lib/datasets/contracts";
-import { readChartRecords } from "./readChartRecords";
+import { readChartRecords, type ChartRead } from "./readChartRecords";
 
 export type ChartReadState =
 	| { status: "loading" }
-	| { status: "ready"; records: DatasetRecord[]; partial: boolean; savedAt?: string }
+	| ( { status: "ready"; savedAt?: string } & ChartRead )
 	| { status: "unavailable"; reason: "connection-required" | "read-failed" | "dataset-missing" };
 
 type Entry = { binding: DatasetBinding; controller: AbortController; session: DatasetSession | null };

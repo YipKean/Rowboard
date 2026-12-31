@@ -9,6 +9,72 @@ const fields: PreFilterField[] = [
 	{ id: "category", label: "Category", type: "lookup", options: [ "Food" ] },
 ];
 
+const textFields: PreFilterField[] = [ ...fields, { id: "merchant", label: "Merchant", type: "text" } ];
+const equalsFilter                 = ( value: unknown, known?: PreFilterField[] ) =>
+	parsePreFilter(
+		{
+			id: "exact",
+			label: "Exact",
+			enabled: true,
+			conditions: [ { fieldId: "merchant", operator: "equals", value } ],
+		},
+		known
+	).conditions[ 0 ];
+
+test( "Equals saves trimmed text and matches the whole value, ignoring case and outer spaces", () => {
+	const saved = equalsFilter( " Grab ", textFields );
+	assert.deepEqual( saved, { fieldId: "merchant", operator: "equals", value: "Grab" } );
+	assert.deepEqual( conditionOf( conditionDraft( saved ), textFields ), saved );
+	for ( const [ query, value, expected ] of [
+		[ "Grab", "grab", true ],
+		[ "grab", " GRAB ", true ],
+		[ " grab ", "Grab", true ],
+		[ "Grab", "GrabFood", false ],
+		[ "GrabFood", "Grab", false ],
+		[ "Grab Food", "grab food", true ],
+		[ "Grab Food", "Grab  Food", false ],
+		[ "Grab  Food", "Grab  Food", true ],
+		[ "星巴克", " 星巴克 ", true ],
+		[ "星巴克", "星巴克咖啡", false ],
+		[ "5", 5, false ],
+		[ "true", true, false ],
+		[ "Grab", [ "Grab" ], false ],
+		[ "Grab", { name: "Grab" }, false ],
+		[ "Grab", "", false ],
+		[ "Grab", null, false ],
+		[ "Grab", undefined, false ],
+	] as const ) {
+		const condition = { fieldId: "merchant", operator: "equals" as const, value: query };
+		assert.equal(
+			matchesConditions( [ condition ], () => value ),
+			expected,
+			JSON.stringify( [ query, value ] )
+		);
+	}
+} );
+
+test( "Equals refuses blank, oversized and non-text queries, with and without field metadata", () => {
+	for ( const known of [ textFields, undefined ] ) {
+		for ( const value of [ "", "   ", "x".repeat( 501 ), 5, null, undefined, [ "Grab" ] ] ) {
+			assert.throws( () => equalsFilter( value, known ), JSON.stringify( value ) );
+		}
+		assert.ok( equalsFilter( "x".repeat( 500 ), known ) );
+	}
+	for ( const field of fields ) {
+		const condition = { fieldId: field.id, operator: "equals", value: "Food" };
+		assert.throws( () =>
+			parsePreFilter(
+				{ id: "exact", label: "Exact", enabled: true, conditions: [ condition ] },
+				textFields
+			)
+		);
+	}
+} );
+
+test( "a new text condition still starts on Contains", () => {
+	assert.equal( newCondition( textFields.at( -1 )! ).operator, "contains" );
+} );
+
 test( "boolean filter drafts restore and convert both true and false", () => {
 	assert.deepEqual( newCondition( fields[ 0 ] ), {
 		fieldId: "enabled",
@@ -42,6 +108,46 @@ test( "shared condition conversion keeps number and lookup types", () => {
 		conditionOf( { fieldId: "category", operator: "in", value: "", values: [ "Food" ] }, fields ),
 		{ fieldId: "category", operator: "in", values: [ "Food" ] }
 	);
+} );
+
+test( "Is none of validates lookup options, round-trips, and excludes any overlap", () => {
+	const saved = parsePreFilter(
+		{
+			id: "exclude-category",
+			label: "Exclude category",
+			enabled: true,
+			conditions: [ { fieldId: "category", operator: "notIn", values: [ "Food" ] } ],
+		},
+		fields
+	).conditions[ 0 ];
+	assert.deepEqual( saved, { fieldId: "category", operator: "notIn", values: [ "Food" ] } );
+	assert.deepEqual( conditionOf( conditionDraft( saved ), fields ), saved );
+	for ( const value of [ "Food", [ "Food" ], [ "Own transfer" ], [ "Food", "Own transfer" ] ] ) {
+		assert.equal(
+			matchesConditions( [ saved ], () => value ),
+			value === "Food" || ( Array.isArray( value ) && value.includes( "Food" ) ) ? false : true
+		);
+	}
+	for ( const value of [ null, undefined, "", "  ", [] ] ) {
+		assert.equal(
+			matchesConditions( [ saved ], () => value ),
+			true,
+			JSON.stringify( value )
+		);
+	}
+	for ( const values of [ [], [ "Missing" ], [ "Food", "Food" ], Array( 101 ).fill( "Food" ) ] ) {
+		assert.throws( () =>
+			parsePreFilter(
+				{
+					id: "exclude-category",
+					label: "Exclude category",
+					enabled: true,
+					conditions: [ { fieldId: "category", operator: "notIn", values } ],
+				},
+				fields
+			)
+		);
+	}
 } );
 
 test( "an invalid Boolean draft cannot silently become a false condition", () => {

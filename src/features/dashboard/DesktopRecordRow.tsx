@@ -1,3 +1,4 @@
+import { useZone } from "@/lib/dashboard/useTimeZone";
 import type { ReactNode } from "react";
 import type { DatasetField, DatasetRecord } from "@/lib/datasets/contracts";
 import type { DashboardTableConfig } from "@/lib/dashboard/contracts";
@@ -26,11 +27,12 @@ export default function DesktopRecordRow( {
 	detailsButton: ReactNode;
 	inlineDetails?: { id: string; columns: number; content: ReactNode };
 } ) {
+	const { zone } = useZone();
 	return (
 		<>
 			<tr data-record-id={ id }>
 				{ fields.map( ( { field, setting } ) => {
-					const value = tableValueFrom( record, field, setting );
+					const value = tableValueFrom( record, field, setting, zone );
 					return (
 						<td key={ field.id } style={ { width: setting.width + "px" } }>
 							<span

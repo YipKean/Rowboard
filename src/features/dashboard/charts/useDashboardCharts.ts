@@ -1,5 +1,6 @@
 "use client";
 
+import { useZone } from "@/lib/dashboard/useTimeZone";
 import { useCallback, useMemo } from "react";
 import type { ChartDataset, ChartRecordsSource, ChartRecordsState } from "@/lib/charts/chartTypes";
 import type { DatasetBinding, DatasetDefinition } from "@/lib/datasets/contracts";
@@ -16,6 +17,7 @@ export function useDashboardCharts(
 	review: DashboardReview,
 	wantedDatasetIds: readonly string[]
 ) {
+	const { zone }                                                       = useZone();
 	const { states, reload }                                             = useChartRecords( bindings, wantedDatasetIds );
 	const { lookups, getReviewStatus, resolve, fields, ready, revision } = review;
 	// resolve reads the latest review state and keeps its identity, so the
@@ -49,19 +51,21 @@ export function useDashboardCharts(
 				result.set( entry.dataset.id, {
 					status: "ready",
 					partial: state.partial,
+					extent: state.extent,
 					savedAt: state.savedAt,
 					records: chartRecordsFor(
 						entry.dataset,
 						entry.chartDataset,
 						state.records,
 						entry.reviewFields,
-						reader
+						reader,
+						zone
 					),
 				} );
 			}
 		}
 		return result;
-	}, [ states, mapped, reader, ready ] );
+	}, [ states, mapped, reader, ready, zone ] );
 	const source                                                         = useCallback<ChartRecordsSource>(
 		( datasetId ) => {
 			const known = mapped.some( ( item ) => item.dataset.id === datasetId );
