@@ -2,6 +2,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSignOut, type KeptImports } from "@/components/account/useSignOut";
 import SignedOutPanel from "@/components/account/SignedOutPanel";
+import { createUnsavedEditors, UnsavedEditorsContext } from "@/components/ui/unsaved/unsavedEditors";
 import { offlineViewDraftIds } from "@/features/dashboard/persistence/offlineViewDrafts";
 import { hasPendingReview } from "@/features/dashboard/review/persistence/reviewStorage";
 import { setAsideReviewIds } from "@/features/dashboard/review/persistence/setAsideReviews";
@@ -25,6 +26,7 @@ import ServiceWorkerRegistration from "./ServiceWorkerRegistration";
 import { useWorkspaceScopeReady } from "./useWorkspaceScopeReady";
 
 export default function Page() {
+	const [ editors ]     = useState( createUnsavedEditors );
 	const scopeReady      = useWorkspaceScopeReady();
 	const liveSources     = useLiveSources( scopeReady.ready );
 	const [ formatDesk ]  = useState( createFormatDesk );
@@ -41,12 +43,13 @@ export default function Page() {
 			...( hasPendingReview() ? [ "review" ] : [] ),
 			...setAsideReviewIds().map( ( id ) => `set-aside:${ id }` ),
 			...offlineViewDraftIds().map( ( id ) => `draft:${ id }` ),
+			...editors.entries(),
 		],
 		keptImports: () => keptImportsRef.current,
 		clearWorkspace: clearAccountWorkspace,
 	} );
 	return (
-		<>
+		<UnsavedEditorsContext value={ editors }>
 			<ServiceWorkerRegistration />
 			{ scopeReady.failed && !signOut.hidesWorkspace && (
 				<SignedOutPanel failed unconfirmed={ scopeReady.unconfirmed } onRetry={ scopeReady.retry } />
@@ -67,7 +70,7 @@ export default function Page() {
 					onRetry    ={ signOut.retry }
 				/>
 			) }
-		</>
+		</UnsavedEditorsContext>
 	);
 }
 

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 
 export default function NumberSetting( {
 	value,
@@ -15,6 +16,7 @@ export default function NumberSetting( {
 	describedBy?: string;
 } ) {
 	const [ draft, setDraft ] = useState<string | null>( null );
+	useUnsavedEditor( draft !== null && draft !== String( value ) );
 	return (
 		<input
 			type            ="number"

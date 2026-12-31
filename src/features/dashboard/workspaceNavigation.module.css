@@ -85,14 +85,23 @@
 	stroke-linejoin: round;
 }
 
-.workspaceNavigation,
+/* Fills the sidebar or drawer, so Accounts sits at the bottom; a long list of views pushes it further down. */
+.workspaceNavigation {
+	flex: 1 0 auto;
+	display: flex;
+	flex-direction: column;
+	gap: 22px;
+}
+
 .navGroup {
 	display: grid;
 	gap: 4px;
 }
 
-.workspaceNavigation {
-	gap: 22px;
+.accountsGroup {
+	margin-top: auto;
+	padding-top: 12px;
+	border-top: 1px solid #e3e3ef;
 }
 
 .navGroup > p {

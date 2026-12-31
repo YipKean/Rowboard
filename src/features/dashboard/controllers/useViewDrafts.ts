@@ -18,6 +18,7 @@ import {
 import type { DashboardReview } from "../useDashboardReview";
 import { newId } from "@/lib/newId";
 import { reconcileViewFields } from "../model/reconcileView";
+import { losesViewEdits } from "../model/unsavedViews";
 import { chartItems, tableItems, withNewItemIds, withUpdatedTable } from "../model/viewItems";
 import {
 	canReadServerViews,
@@ -548,6 +549,8 @@ export function useViewDrafts(
 		hydrated,
 		dirty,
 		hasUnsavedEdits,
+		// Drafts live in this page only, so a reload loses these.
+		editsAtRisk: losesViewEdits( Object.values( draftViews ), savedConfig.views, reconcileView ),
 		isSavedView: !!savedView,
 		canDeleteView,
 		views,

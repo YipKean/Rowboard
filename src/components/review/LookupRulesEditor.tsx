@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button/Button";
 import SettingsDisclosure from "@/components/ui/disclosure/SettingsDisclosure";
 import ExpandingActionButton from "@/components/ui/expanding-button/ExpandingActionButton";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { LookupOption, LookupSuggestionSettings } from "@/lib/review/types";
@@ -84,6 +85,11 @@ export default function LookupRulesEditor( {
 	const [ pending, setPending ]           = useState<RulesImport | null>( null );
 	const preview                           = pending ? previewLookupRuleImport( settings, pending.imported, pending.options ) : null;
 	const [ copyStatus, setCopyStatus ]     = useState( "" );
+	// The export shown for copying by hand is not something the user wrote.
+	const [ shownExport, setShownExport ]   = useState( "" );
+	useUnsavedEditor(
+		Object.values( keywords ).some( ( keyword ) => keyword.trim() ) || ( !!json.trim() && json !== shownExport )
+	);
 	// Returns whether the change was saved; a failure is shown beside that option.
 	const updateRule                        = ( option: LookupOption, edit: ( current: string[] ) => string[] ) => {
 		const rules        = settings.rules.filter( ( rule ) => rule.optionId !== option.id );
@@ -204,6 +210,7 @@ export default function LookupRulesEditor( {
 			setCopyStatus( t( "copied" ) );
 		} catch {
 			setJson( output );
+			setShownExport( output );
 			setCopyStatus( t( "clipboardFailed" ) );
 		}
 	};

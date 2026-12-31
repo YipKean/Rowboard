@@ -224,6 +224,48 @@ test( "editors, viewers and signed-out browsers get no account management", asyn
 	await context.close();
 } );
 
+for ( const [ name, viewport ] of [
+	[ "sidebar", { width: 1280, height: 850 } ],
+	[ "drawer", { width: 390, height: 800 } ],
+] as const ) {
+	test( `Accounts is the last group at the bottom of the ${ name }, for the owner only`, async ( {
+		browser,
+	} ) => {
+		for ( const role of [ "owner", "editor" ] as const ) {
+			const { context, page } = await openAs( browser, role, "/" );
+			await page.setViewportSize( viewport );
+			if ( name === "drawer" ) {
+				await page.getByRole( "button", { name: "Menu", exact: true } ).click();
+			}
+			const menu              =
+				name === "drawer"
+					? page.getByRole( "dialog", { name: "Workspace menu" } )
+					: page.getByRole( "complementary" );
+			const nav               = menu.getByRole( "navigation", { name: "Workspace", exact: true } );
+			await expect( nav.getByRole( "group" ) ).toHaveCount( role === "owner" ? 4 : 3 );
+			if ( role === "editor" ) {
+				await expect( nav.getByRole( "link" ) ).toHaveCount( 0 );
+				await context.close();
+				continue;
+			}
+
+			const accounts = nav.getByRole( "group", { name: "Accounts", exact: true } );
+			// Last in reading and tab order as well as on screen.
+			await expect( nav.locator( "button, a" ).last() ).toHaveText( "Accounts" );
+			await expect( nav.getByRole( "group" ).last() ).toHaveAccessibleName( "Accounts" );
+			await expect( accounts ).toHaveCSS( "border-top-width", "1px" );
+			const recent   = ( await nav.getByRole( "group" ).nth( 2 ).boundingBox() )!;
+			const own      = ( await accounts.boundingBox() )!;
+			const bounds   = ( await nav.boundingBox() )!;
+			// Leave the remaining navigation space above the Accounts group.
+			expect( own.y - ( recent.y + recent.height ) ).toBeGreaterThan( name === "drawer" ? 16 : 40 );
+			expect( bounds.y + bounds.height - ( own.y + own.height ) ).toBeGreaterThanOrEqual( 0 );
+			expect( bounds.y + bounds.height - ( own.y + own.height ) ).toBeLessThanOrEqual( 40 );
+			await context.close();
+		}
+	} );
+}
+
 test( "where accounts are off, /accounts says so", async ( { page } ) => {
 	await page.goto( "/accounts" );
 	await expect(

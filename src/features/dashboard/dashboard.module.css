@@ -350,12 +350,16 @@
 	overflow-wrap: anywhere;
 }
 .tableActions {
+	/* Add field takes what Edit table and Undo leave, whatever their width. */
 	--expanding-shrink: 1;
-	--expanding-width-limit: calc(100% - 104px);
 	width: min(312px, calc(100cqi - 40px));
 	justify-self: end;
 	justify-content: flex-end;
 	flex-wrap: nowrap;
+}
+.undoButton {
+	flex: none;
+	white-space: nowrap;
 }
 .tableActions [data-expanding-button] > span {
 	white-space: normal;

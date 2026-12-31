@@ -10,6 +10,7 @@ import AccountControl from "@/components/account/AccountControl";
 import { useSession } from "@/components/account/useSession";
 import type { useSignOut } from "@/components/account/useSignOut";
 import { useWorkspaceScope } from "@/components/account/useWorkspaceScope";
+import { useHasUnsavedEditors } from "@/components/ui/unsaved/unsavedEditors";
 import { useTranslations } from "next-intl";
 import {
 	useCallback,
@@ -52,6 +53,7 @@ import { replacementImpactsFor, type ReplacementImpactLabelKey } from "./model/r
 import { SharedLookupLibrary } from "@/components/review/SharedLookupLibrary";
 import SortableTableGrid from "@/components/review/SortableTableGrid";
 import { useViewDrafts } from "./controllers/useViewDrafts";
+import { useLeaveWarning } from "./controllers/useLeaveWarning";
 import { AddTableDialog, WorkspaceSettingsDialog } from "./WorkspaceDialogs";
 import ConnectionDialog, { type SourceFieldList } from "./ConnectionDialog";
 import { discoveredPath } from "@/lib/datasets/fieldDiscovery";
@@ -202,6 +204,7 @@ export default function Dashboard( {
 		hydrated,
 		dirty,
 		hasUnsavedEdits,
+		editsAtRisk,
 		isSavedView,
 		canDeleteView,
 		views,
@@ -230,6 +233,9 @@ export default function Dashboard( {
 			pendingEditsRef.current = !viewerReadOnly && hydrated && hasUnsavedEdits;
 		}
 	}, [ hasUnsavedEdits, hydrated, pendingEditsRef, viewerReadOnly ] );
+	// Everything a reload would lose: view edits not saved, and editors with a draft of their own.
+	const editorsChanged        = useHasUnsavedEditors();
+	useLeaveWarning( hydrated && ( ( !viewerReadOnly && editsAtRisk ) || editorsChanged ) );
 	// A refusal means the session ended or changed, so the account shown may be stale.
 	useEffect( () => {
 		if ( signedOut || review.refused ) {

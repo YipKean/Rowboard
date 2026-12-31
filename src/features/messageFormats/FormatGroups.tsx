@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import { Button } from "@/components/ui/button/Button";
 import DisclosurePanel from "@/components/ui/disclosure/DisclosurePanel";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
@@ -27,6 +28,7 @@ export function GroupNameForm( {
 	const id                      = useId();
 	const [ name, setName ]       = useState( initial );
 	const { saving, error, save } = useFormSave();
+	useUnsavedEditor( name.trim() !== initial.trim() );
 
 	function submit( event: FormEvent ) {
 		event.preventDefault();

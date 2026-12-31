@@ -2,6 +2,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button/Button";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import { addField, removeField, type Change } from "@/lib/messageFormats/changes";
 import { formatsUsing, type FormatDocument } from "@/lib/messageFormats/document";
 import {
@@ -50,6 +51,7 @@ function NewFieldForm( { knownTypes, onAdd, prepareAdded, onClose }: AddProps ) 
 	const { saving, error, setError, save } = useFormSave();
 	const key                               = fieldKey( name );
 	const known                             = Object.hasOwn( knownTypes, key ) ? knownTypes[ key ] : null;
+	useUnsavedEditor( !!name.trim() || kind !== "text" );
 
 	function submit( event: FormEvent ) {
 		event.preventDefault();

@@ -378,3 +378,101 @@ test( "a refused scope transition stops sync and Try again signs out both tabs",
 	expect( scoped( ( await browserStorage( page ) ).keys, scope ) ).toEqual( [] );
 	await context.close();
 } );
+
+/** Starts a new message format and goes back to the view, so its draft is out of sight. */
+async function leaveFormatDraft( page: Page ) {
+	await page.getByRole( "button", { name: "Message formats", exact: true } ).click();
+	const formats = page.getByRole( "region", { name: "Message formats", exact: true } );
+	await formats.getByRole( "button", { name: "Add format", exact: true } ).click();
+	await formats.getByLabel( "How the message is worded" ).fill( "Paid RM{amount}" );
+	// The default view is pinned in the sidebar.
+	await page.getByRole( "group", { name: "Pinned views", exact: true } ).getByRole( "button" ).first().click();
+	await expect( formats ).toBeHidden();
+}
+
+/** Whether leaving now would be asked about, without leaving. */
+function asksFirst( page: Page ) {
+	return page.evaluate( () => !window.dispatchEvent( new Event( "beforeunload", { cancelable: true } ) ) );
+}
+
+/** Records the browser questions, which a confirmed sign-out must never raise. */
+function browserQuestions( page: Page ) {
+	const asked: string[] = [];
+	page.on( "dialog", ( dialog ) => {
+		asked.push( dialog.type() );
+		void dialog.dismiss();
+	} );
+	return asked;
+}
+
+async function confirmDiscard( page: Page ) {
+	await page.getByRole( "button", { name: "Sign out", exact: true } ).click();
+	await page
+		.getByRole( "dialog", { name: "Sign out?", exact: true } )
+		.getByRole( "button", { name: "Sign out and discard local workspace edits", exact: true } )
+		.click();
+}
+
+test( "view edits and editor drafts ask once before sign-out, and the browser never asks again", async ( {
+	browser,
+} ) => {
+	const { context, page } = await openAs( browser, "editor" );
+	const asked             = browserQuestions( page );
+	await page.getByRole( "button", { name: "Workspace settings", exact: true } ).click();
+	const settings          = page.getByRole( "dialog", { name: "Workspace settings", exact: true } );
+	await settings.getByRole( "textbox", { name: "View name", exact: true } ).fill( "Not saved" );
+	await settings.getByRole( "button", { name: "Done", exact: true } ).click();
+	await leaveFormatDraft( page );
+
+	await page.getByRole( "button", { name: "Sign out", exact: true } ).click();
+	const confirm = page.getByRole( "dialog", { name: "Sign out?", exact: true } );
+	await confirm.getByRole( "button", { name: "Cancel", exact: true } ).click();
+	await expect( confirm ).toBeHidden();
+	expect( await asksFirst( page ) ).toBe( true );
+
+	await confirmDiscard( page );
+	await expect( page.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();
+	expect( asked ).toEqual( [] );
+	await context.close();
+} );
+
+test( "a draft alone asks before sign-out, and a refused sign-out keeps the warning about leaving", async ( {
+	browser,
+} ) => {
+	const { context, page } = await openAs( browser, "editor" );
+	const asked             = browserQuestions( page );
+	await leaveFormatDraft( page );
+	await page.route( "**/api/session", ( route ) =>
+		route.request().method() === "DELETE" ? route.fulfill( { status: 500, body: "{}" } ) : route.continue()
+	);
+
+	await confirmDiscard( page );
+	await expect( page.getByRole( "alert" ).filter( { hasText: "Could not sign out. Try again." } ) ).toBeVisible();
+	expect( await asksFirst( page ) ).toBe( true );
+
+	await page.unroute( "**/api/session" );
+	await confirmDiscard( page );
+	await expect( page.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();
+	expect( asked ).toEqual( [] );
+	await context.close();
+} );
+
+test( "a sign-out that keeps the copy reloads at once, and the browser does not ask", async ( { browser } ) => {
+	const { context, page, scope } = await openAs( browser, "editor" );
+	const asked                    = browserQuestions( page );
+	await leaveFormatDraft( page );
+	const pendingKey               = `general-data-dashboard.review-pending.v1@${ scope }`;
+	await page.route( "**/api/session", async ( route ) => {
+		if ( route.request().method() === "DELETE" ) {
+			// An edit nobody confirmed appears while the server ends the session, so the copy is kept.
+			await page.evaluate( ( key ) => localStorage.setItem( key, "1" ), pendingKey );
+		}
+		await route.continue();
+	} );
+
+	await confirmDiscard( page );
+	await expect( page.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();
+	expect( asked ).toEqual( [] );
+	expect( await page.evaluate( ( key ) => localStorage.getItem( key ), pendingKey ) ).toBe( "1" );
+	await context.close();
+} );

@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Modal } from "@/components/ui/dialog/Modal";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import type { LookupRuleDraft, DashboardReview } from "./useDashboardReview";
 import styles from "./saveLookupRuleDialog.module.css";
 
@@ -35,6 +36,7 @@ export default function SaveLookupRuleDialog( {
 	const selectedSource            = sources.find( ( source ) => source.id === sourceId ) ?? sources[ 0 ];
 	const [ keyword, setKeyword ]   = useState( selectedSource?.text ?? "" );
 	const [ error, setError ]       = useState( "" );
+	useUnsavedEditor( keyword !== ( sources[ 0 ]?.text ?? "" ) );
 	const keywordId                 = useId();
 	const preview                   = review.previewLookupKeyword( draft, keyword );
 	const requiresMove              = "requiresMove" in preview && preview.requiresMove;

@@ -1600,6 +1600,7 @@ export const messages = {
 			demoDataset: "Demo dataset",
 			edit: "Edit table",
 			undo: "Undo last data edit",
+			undoShort: "Undo",
 			connectHint: "Connect this source to view records.",
 			savedSnapshot:
 				"Saved on this device, last {time}. These records use the formats from when they were saved. Reconnect to apply current formats.",

@@ -6,6 +6,7 @@ import SingleChoiceDropdown from "@/components/dropdown/SingleChoiceDropdown";
 import ChoiceDropdown from "@/components/dropdown/ChoiceDropdown";
 import { Modal } from "@/components/ui/dialog/Modal";
 import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import SettingsDisclosure from "@/components/ui/disclosure/SettingsDisclosure";
 import ParsedNumberChoice from "./review/components/ParsedNumberChoice";
 import { lookupOptions, MAX_LOOKUP_VALUES } from "./useDashboardReview";
@@ -97,6 +98,10 @@ export default function DashboardReviewCell( {
 			: typeof value === "string" || typeof value === "number"
 				? String( value )
 				: "";
+	// The box saves when it is left, so until then a changed one holds text nothing has stored.
+	const inputKey                          = `${ field.id }-${ recordId }-${ String( value ?? "" ) }`;
+	const [ changedKey, setChangedKey ]     = useState<string | null>( null );
+	useUnsavedEditor( changedKey === inputKey );
 
 	return (
 		<div className={ fieldStyles.reviewCell }>
@@ -199,14 +204,18 @@ export default function DashboardReviewCell( {
 						<span aria-hidden="true">{ field.numberPrefix }</span>
 					) }
 					<input
-						key             ={ `${ field.id }-${ recordId }-${ String( value ?? "" ) }` }
+						key             ={ inputKey }
 						className       ={ fieldStyles.reviewInput }
 						aria-label      ={ label }
 						aria-describedby={ hintId }
 						type            ={ field.type }
 						step            ={ field.type === "number" ? "any" : undefined }
 						defaultValue    ={ currentInputValue }
+						onChange        ={ ( event ) =>
+							setChangedKey( event.target.value === currentInputValue ? null : inputKey )
+						}
 						onBlur          ={ ( event ) => {
+							setChangedKey( null );
 							const raw  = event.currentTarget.value;
 							if ( field.type === "number" ) {
 								const next          = raw.trim() ? Number( raw ) : null;

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/dialog/Modal";
+import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
 import SingleChoiceDropdown from "@/components/dropdown/SingleChoiceDropdown";
 import editorStyles from "@/components/review/reviewEditor.module.css";
 import ChartAxisFields from "./ChartAxisFields";
@@ -57,9 +58,11 @@ export default function ChartEditor( {
 	const t                   = useTranslations( "charts" );
 	const labels              = useChartLabels( datasets );
 	const id                  = useId();
-	const [ draft, setDraft ] = useState<ChartDraft>( () =>
+	const [ opened ]          = useState<ChartDraft>( () =>
 		initial ? draftFromChart( initial, labels.generatedTitle ) : emptyDraft()
 	);
+	const [ draft, setDraft ] = useState( opened );
+	useUnsavedEditor( JSON.stringify( draft ) !== JSON.stringify( opened ) );
 	const findDataset         = useCallback(
 		( datasetId: string ) => datasets.find( ( dataset ) => dataset.id === datasetId ),
 		[ datasets ]

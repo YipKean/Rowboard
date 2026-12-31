@@ -19,7 +19,6 @@ import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
 import Pager from "@/components/ui/pager/Pager";
 import { formatTimestamp } from "@/lib/i18n/format";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
-import ExpandingActionButton from "@/components/ui/expanding-button/ExpandingActionButton";
 import ExpandingButton from "@/components/ui/expanding-button/ExpandingButton";
 import editorStyles from "@/components/review/reviewEditor.module.css";
 import MobileRecordCard, { type MobileRecordField } from "./MobileRecordCard";
@@ -92,7 +91,7 @@ function LoadedDashboardTable( {
 	const [ popoutId, setPopoutId ]                 = useState<string | null>( null );
 	const [ popoutOpener, setPopoutOpener ]         = useState<HTMLElement | null>( null );
 	const [ editOpener, setEditOpener ]             = useState<HTMLButtonElement | null>( null );
-	const [ actionPreview, setActionPreview ]       = useState<"add" | "undo" | null>( null );
+	const [ addPreview, setAddPreview ]             = useState( false );
 	const [ refreshPreview, setRefreshPreview ]     = useState( false );
 	const [ manualRefresh, setManualRefresh ]       = useState<"idle" | "loading" | "complete">( "idle" );
 	const manualRefreshing                          = manualRefresh === "loading";
@@ -516,20 +515,17 @@ function LoadedDashboardTable( {
 						</Button>
 					) }
 					{ review && (
-						<ExpandingActionButton
-							label          ={ t( "undo" ) }
-							icon           ={ <ActionIcon action="undo" /> }
-							expandedWidth  ={ 194 }
-							anchorEnd
-							preview        ={ actionPreview === "undo" }
-							onPreviewChange={ ( preview ) =>
-								setActionPreview( ( current ) =>
-									preview ? "undo" : current === "undo" ? null : current
-								)
-							}
-							disabled       ={ !review.canUndo }
-							onClick        ={ review.undo }
-						/>
+						<Button
+							type      ="button"
+							className ={ styles.undoButton }
+							aria-label={ t( "undo" ) }
+							title     ={ t( "undo" ) }
+							disabled  ={ !review.canUndo }
+							onClick   ={ review.undo }
+						>
+							<ActionIcon action="undo" />
+							{ t( "undoShort" ) }
+						</Button>
 					) }
 				</div>
 			</header>
@@ -806,10 +802,8 @@ function LoadedDashboardTable( {
 			unavailableFilterCount  ={ validFilters.unavailable }
 			hasMore                 ={ Boolean( state.cursor && dataset.capabilities.pagination ) }
 			mobilePinSourceIds      ={ mobileFields.map( ( { field } ) => field.id ) }
-			addActionPreview        ={ actionPreview === "add" }
-			onAddActionPreviewChange={ ( preview ) =>
-				setActionPreview( ( current ) => ( preview ? "add" : current === "add" ? null : current ) )
-			}
+			addActionPreview        ={ addPreview }
+			onAddActionPreviewChange={ setAddPreview }
 			onFilterChange          ={ changeFilter }
 			onManageLookups         ={ onManageLookups }
 			isShowingLookups        ={ isShowingLookups }
