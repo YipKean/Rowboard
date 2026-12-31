@@ -121,10 +121,12 @@ test( "views left unsaved are offered to the next page, restored one at a time a
 		await expectViews( page, [ "Base view", "Fresh view" ] );
 		expect( await asksFirst( page ) ).toBe( true );
 
+		await page.clock.install();
 		await entry( page, "Edited base" ).getByRole( "button", { name: "Restore", exact: true } ).click();
 		await expect( result( page, "Restored your changes to “Edited base”." ) ).toBeFocused();
 		await expect( dismiss ).toHaveCount( 1 );
-		await expect( dismiss ).toHaveCount( 0, { timeout: 8500 } );
+		await page.clock.fastForward( 6000 );
+		await expect( dismiss ).toHaveCount( 0 );
 		await expect( result( page, "Restored your changes" ) ).toHaveCount( 0 );
 		// The unchanged saved view takes its edit back under the same id.
 		await expectViews( page, [ "Edited base", "Fresh view" ] );

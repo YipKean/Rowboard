@@ -81,7 +81,9 @@ export default function LeftViewEdits( {
 				role     ="status"
 				ref      ={ result?.kind === "restored" ? resultRef : null }
 				tabIndex ={ -1 }
-				className={ result?.kind === "restored" ? toast.toast : undefined }
+				className={
+					result?.kind === "restored" ? `${ toast.notice } ${ styles.restoredNotice }` : undefined
+				}
 			>
 				{ result?.kind === "restored" && (
 					<>

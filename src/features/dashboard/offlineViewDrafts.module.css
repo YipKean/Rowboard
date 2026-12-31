@@ -220,6 +220,14 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
+.restoredNotice {
+	position: fixed;
+	z-index: 6;
+	right: max(16px, env(safe-area-inset-right));
+	bottom: max(16px, env(safe-area-inset-bottom));
+	width: min(340px, calc(100vw - 32px));
+	box-shadow: 0 12px 32px rgb(55 39 100 / 18%);
+}
 .notice {
 	margin: 12px 0 0;
 	padding: 9px 12px;
