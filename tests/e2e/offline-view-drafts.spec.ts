@@ -189,3 +189,43 @@ test( "reconnecting does not publish a saved view draft until its owner explicit
 		await phone.context.close();
 	}
 } );
+
+test( "a draft saved offline keeps no second copy, and an edit not saved is offered after a reload", async ( {
+	browser,
+} ) => {
+	const { context, page } = await openEditor( browser, desktopViewport );
+	const kept              = () =>
+		page.evaluate( () =>
+			Object.keys( localStorage )
+				.filter( ( key ) => key.startsWith( "general-data-dashboard.view-working-copy.v1." ) )
+				.map( ( key ) => JSON.parse( localStorage.getItem( key )! ).view.name as string )
+		);
+	try {
+		await waitForServiceWorker( page );
+		const settings = await saveViewName( page, "Shared overview" );
+		await expect( settings.getByRole( "status" ) ).toHaveText( /^Saved\./ );
+		await page.keyboard.press( "Escape" );
+		await expect.poll( kept ).toEqual( [] );
+
+		await context.setOffline( true );
+		await saveOfflineDraft( page, "Kept as a draft" );
+		await expect.poll( kept ).toEqual( [] );
+
+		const editing = await openSettings( page );
+		await editing.getByRole( "textbox", { name: "View name", exact: true } ).fill( "Still editing" );
+		await expect.poll( kept ).toEqual( [ "Still editing" ] );
+		await page.reload();
+
+		const left = page.getByRole( "region", { name: "Changes you did not save", exact: true } );
+		await expect( left.getByRole( "heading", { level: 3 } ) ).toHaveText( [ "Still editing" ] );
+		await expect( page.getByRole( "button", { name: "Review draft", exact: true } ) ).toBeVisible();
+		await left.getByRole( "button", { name: "Restore", exact: true } ).click();
+		await expect(
+			page.getByRole( "status" ).filter( { hasText: "Restored your changes to “Still editing”." } )
+		).toBeFocused();
+		await expect( page.getByRole( "button", { name: "Review draft", exact: true } ) ).toBeVisible();
+		expect( await savedName() ).toBe( "Shared overview" );
+	} finally {
+		await context.close();
+	}
+} );

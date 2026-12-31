@@ -193,8 +193,8 @@ test( "sign-out discards only the drafts it showed and refuses a draft saved whi
 						).length ?? 0
 				)
 			)
-			// The sign-out observer and the attempted save both wait for the account lock.
-			.toBe( 2 );
+			// The sign-out observer, this tab's copy of the typed name and the attempted save wait for the lock.
+			.toBe( 3 );
 		release();
 
 		await expect( first.getByRole( "link", { name: "Sign in", exact: true } ) ).toBeVisible();

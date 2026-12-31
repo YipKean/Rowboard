@@ -26,7 +26,7 @@ function hasInlineDetail( status: ShownStatus ): status is InlineDetail {
 }
 type ReviewTarget = { draftId: string; opener: HTMLButtonElement };
 
-function formatSavedAt( value: string, locale: string ) {
+export function formatSavedAt( value: string, locale: string ) {
 	const date = new Date( value );
 	if ( Number.isNaN( date.getTime() ) ) {
 		return value;

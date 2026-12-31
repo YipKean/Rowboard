@@ -4,6 +4,7 @@ import { useSignOut, type KeptImports } from "@/components/account/useSignOut";
 import SignedOutPanel from "@/components/account/SignedOutPanel";
 import { createUnsavedEditors, UnsavedEditorsContext } from "@/components/ui/unsaved/unsavedEditors";
 import { offlineViewDraftIds } from "@/features/dashboard/persistence/offlineViewDrafts";
+import { viewWorkingCopyEntries } from "@/features/dashboard/persistence/viewWorkingCopy";
 import { hasPendingReview } from "@/features/dashboard/review/persistence/reviewStorage";
 import { setAsideReviewIds } from "@/features/dashboard/review/persistence/setAsideReviews";
 import { useSourceFieldDiscovery } from "@/features/sources/useSourceFieldDiscovery";
@@ -37,12 +38,13 @@ export default function Page() {
 	const pendingEditsRef = useRef( false );
 	const keptImportsRef  = useRef<KeptImports>( { account: 0, device: 0 } );
 	const signOut         = useSignOut( {
-		// Each stored draft is its own entry, so one saved after the confirmation asks again.
+		// Each stored draft and kept view edit is its own entry, so one saved after the confirmation asks again.
 		unsyncedEdits: () => [
 			...( pendingEditsRef.current ? [ "view" ] : [] ),
 			...( hasPendingReview() ? [ "review" ] : [] ),
 			...setAsideReviewIds().map( ( id ) => `set-aside:${ id }` ),
 			...offlineViewDraftIds().map( ( id ) => `draft:${ id }` ),
+			...viewWorkingCopyEntries().map( ( id ) => `working:${ id }` ),
 			...editors.entries(),
 		],
 		keptImports: () => keptImportsRef.current,

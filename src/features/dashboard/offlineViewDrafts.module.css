@@ -79,6 +79,17 @@
 	flex-wrap: wrap;
 	gap: 8px;
 }
+/* Changes a closed page left. The amber edge sets them apart from the saved drafts above. */
+.left {
+	padding-left: 12px;
+	border-left: 3px solid #b7791f;
+}
+.leftName {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 650;
+	overflow-wrap: anywhere;
+}
 .dialog {
 	--modal-desktop-width: min(760px, calc(100vw - 32px));
 }

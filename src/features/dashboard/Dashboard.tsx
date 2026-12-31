@@ -5,6 +5,7 @@ import SaveLookupRuleDialog from "./SaveLookupRuleDialog";
 import { pageWorkspaceScope } from "@/lib/session/workspaceScope";
 import { canDraftOffline } from "./persistence/offlineViewDrafts";
 import OfflineViewDrafts from "./OfflineViewDrafts";
+import LeftViewEdits from "./LeftViewEdits";
 import RefusedReviewEdits from "./review/components/RefusedReviewEdits";
 import AccountControl from "@/components/account/AccountControl";
 import { useSession } from "@/components/account/useSession";
@@ -53,6 +54,7 @@ import { replacementImpactsFor, type ReplacementImpactLabelKey } from "./model/r
 import { SharedLookupLibrary } from "@/components/review/SharedLookupLibrary";
 import SortableTableGrid from "@/components/review/SortableTableGrid";
 import { useViewDrafts } from "./controllers/useViewDrafts";
+import { usePinnedViews, useShownPins } from "./controllers/usePinnedViews";
 import { useLeaveWarning } from "./controllers/useLeaveWarning";
 import { AddTableDialog, WorkspaceSettingsDialog } from "./WorkspaceDialogs";
 import ConnectionDialog, { type SourceFieldList } from "./ConnectionDialog";
@@ -195,7 +197,7 @@ export default function Dashboard( {
 	const [ newTableDatasetId, setNewTableDatasetId ] = useState( datasets[ 0 ]?.id || "" );
 	const addTableButton                              = useRef<HTMLButtonElement>( null );
 	const addChartButton                              = useRef<HTMLButtonElement>( null );
-	const [ pinnedIds, setPinnedIds ]                 = useState( () => initialConfig.views.slice( 0, 2 ).map( ( view ) => view.id ) );
+	const pins                                        = usePinnedViews( () => initialConfig.views.slice( 0, 2 ).map( ( view ) => view.id ) );
 
 	const {
 		activeView,
@@ -222,10 +224,18 @@ export default function Dashboard( {
 		hiddenViewCount,
 		savedOnServer,
 		offlinePanel,
+		copyOutcomes,
+		leftCopies,
 		offline,
 		signedOut,
 		addView: addDraft,
-	} = useViewDrafts( datasets, definitions, initialConfig, review, session, restoreReady );
+	} = useViewDrafts( datasets, definitions, initialConfig, review, session, restoreReady, pins );
+	const [ pinnedIds, setPinnedIds ] = useShownPins(
+		pins,
+		views.map( ( view ) => view.id )
+	);
+	// An unsaved view this browser could not keep is in this page only.
+	const copyFailed                  = [ ...copyOutcomes.values() ].includes( "failed" );
 	useWorkspaceScope( session );
 	// Keep draft state current; Page reads pending review edits directly when sign-out is requested.
 	useLayoutEffect( () => {
@@ -234,7 +244,7 @@ export default function Dashboard( {
 		}
 	}, [ hasUnsavedEdits, hydrated, pendingEditsRef, viewerReadOnly ] );
 	// Everything a reload would lose: view edits not saved, and editors with a draft of their own.
-	const editorsChanged        = useHasUnsavedEditors();
+	const editorsChanged              = useHasUnsavedEditors();
 	useLeaveWarning( hydrated && ( ( !viewerReadOnly && editsAtRisk ) || editorsChanged ) );
 	// A refusal means the session ended or changed, so the account shown may be stale.
 	useEffect( () => {
@@ -242,11 +252,11 @@ export default function Dashboard( {
 			refreshSession();
 		}
 	}, [ signedOut, review.refused, refreshSession ] );
-	const charts                = useViewCharts( activeView, datasets, connections.bindings, review, updateActiveView );
-	const editingChartId        = charts.editing?.id;
-	const replacementSnapshot   =
+	const charts                      = useViewCharts( activeView, datasets, connections.bindings, review, updateActiveView );
+	const editingChartId              = charts.editing?.id;
+	const replacementSnapshot         =
 		imports?.snapshots.find( ( snapshot ) => snapshot.dataset.id === newTableDatasetId ) ?? null;
-	const replacementImpacts    = useMemo(
+	const replacementImpacts          = useMemo(
 		() =>
 			replacementSnapshot
 				? replacementImpactsFor(
@@ -258,14 +268,14 @@ export default function Dashboard( {
 				: { references: {}, items: [] },
 		[ viewsForImpact, review.fields, replacementSnapshot, importT ]
 	);
-	const replacementReferences = replacementImpacts.references;
-	const replacementItems      = replacementImpacts.items;
-	const annotatedRecordIds    = replacementSnapshot
+	const replacementReferences       = replacementImpacts.references;
+	const replacementItems            = replacementImpacts.items;
+	const annotatedRecordIds          = replacementSnapshot
 		? [ ...review.recordIdsWithReviewData( replacementSnapshot.dataset.id ) ]
 		: [];
-	const viewReadOnlyReason    = _viewReadOnlyReason();
+	const viewReadOnlyReason          = _viewReadOnlyReason();
 	// Views this page cannot read may use fields the replacement drops.
-	const replacementReady      =
+	const replacementReady            =
 		!!replacementSnapshot && !!imports?.ready && hydrated && review.available && !viewsUnreadable;
 
 	function _viewReadOnlyReason() {
@@ -319,10 +329,8 @@ export default function Dashboard( {
 	}
 
 	async function deleteActiveView() {
-		const deletedId = activeViewId;
-		const deleted   = await deleteView();
+		const deleted = await deleteView();
 		if ( deleted ) {
-			setPinnedIds( ( ids ) => ids.filter( ( id ) => id !== deletedId ) );
 			setScreen( "view" );
 		}
 		return deleted;
@@ -546,6 +554,12 @@ export default function Dashboard( {
 					</p>
 				) }
 				<OfflineViewDrafts { ...offlinePanel } />
+				<LeftViewEdits { ...leftCopies } />
+				{ copyFailed && (
+					<p className={ styles.tableError } role="alert">
+						{ t( "copyNotKept" ) }
+					</p>
+				) }
 				{ offline && savedOnServer && (
 					<p className={ styles.saveState } role="status">
 						{ t( "viewsOffline" ) }

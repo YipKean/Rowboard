@@ -1379,6 +1379,36 @@ export const messages = {
 			importStorageUnavailable:
 				"Imported snapshots could not be read. Saved views are protected until the local snapshot store is available.",
 			untitledView: "Untitled view",
+			leftChanges: {
+				title: "Changes you did not save",
+				detail: "Kept in this browser only. Nothing changes until you restore one.",
+				leftAt: "You left with unsaved changes at {time}",
+				restore: "Restore",
+				discard: "Discard",
+				remove: "Remove",
+				cancel: "Cancel",
+				missingData:
+					"This device does not have data this view uses. The changes are still kept here.",
+				unreadable:
+					"{count, plural, one {# kept change cannot be read.} other {# kept changes cannot be read.}}",
+				discardTitle: "Discard these changes?",
+				discardText:
+					"The unsaved changes to “{name}” are removed from this browser and cannot be brought back.",
+				discardConfirm: "Discard changes",
+				removeTitle: "Remove what cannot be read?",
+				removeText:
+					"These entries are removed from this browser and cannot be brought back. A newer version of this dashboard may be able to read them.",
+				removeConfirm: "Remove",
+				results: {
+					restored: "Restored your changes to “{name}”.",
+					copied: "The view changed since you left, so your changes were restored as a new view, “{name}”. Nothing was overwritten.",
+					gone: "The changes to “{name}” are no longer kept in this browser.",
+					discarded: "Discarded the changes to “{name}”.",
+					removed: "Removed the entries that could not be read.",
+				},
+			},
+			copyNotKept:
+				"This browser could not keep a copy of your unsaved view changes. Save view before you close or reload this page.",
 			numberedView: "View {number, number}",
 			viewTables: "{view} tables",
 			tableCopy: "{title} copy",

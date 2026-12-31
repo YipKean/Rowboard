@@ -69,6 +69,10 @@ function fakeBrowser(
 	Object.defineProperty( globalThis, "localStorage", {
 		configurable: true,
 		value: {
+			get length() {
+				return values.size;
+			},
+			key: ( index: number ) => [ ...values.keys() ][ index ] ?? null,
 			getItem: ( key: string ) => values.get( key ) ?? null,
 			setItem: ( key: string, value: string ) => values.set( key, value ),
 			removeItem: ( key: string ) => values.delete( key ),
@@ -143,6 +147,42 @@ test( "views saved in this browser move to an empty server", async ( context ) =
 	assert.deepEqual( JSON.parse( String( requests[ 1 ].body ) ), { baseRevision: "", config: local } );
 	assert.deepEqual( loaded.store, { mode: "server", revision: "r1", hiddenViews: [] } );
 	assert.deepEqual( loaded.config, local );
+} );
+
+// A kept view edit of this scope; only its key matters to the loading of views.
+const keptEditKey = "general-data-dashboard.view-working-copy.v1.live.11111111-2222-4333-8444-555555555555";
+
+test( "a server copy that disappeared is not rebuilt from the cache while a view edit is kept", async ( context ) => {
+	const cached       = JSON.stringify( { config: config( "live", view( "live", "notes" ) ), revision: "r1" } );
+	const { requests } = fakeBrowser(
+		context,
+		[ Response.json( { enabled: true, revision: "r2", config: null } ) ],
+		new Map( [
+			[ serverCacheKey, cached ],
+			[ keptEditKey, "{}" ],
+		] )
+	);
+	const loaded       = await loadViewConfig( [ dataset( "notes" ) ] );
+
+	assert.equal( loaded.config, null );
+	assert.equal( loaded.store.mode, "server" );
+	assert.equal( requests.length, 1 );
+} );
+
+test( "views saved only in this browser still move to an empty server while a view edit is kept", async ( context ) => {
+	const local        = config( "live", view( "live", "notes" ) );
+	const { requests } = fakeBrowser(
+		context,
+		[ Response.json( { enabled: true, revision: "", config: null } ), Response.json( { revision: "r1" } ) ],
+		new Map( [
+			[ cacheKey, JSON.stringify( local ) ],
+			[ keptEditKey, "{}" ],
+		] )
+	);
+	const loaded       = await loadViewConfig( [ dataset( "notes" ) ] );
+
+	assert.equal( loaded.store.revision, "r1" );
+	assert.equal( requests[ 1 ].method, "PUT" );
 } );
 
 test( "server reads stay usable when the browser cache cannot be read or written", async ( context ) => {

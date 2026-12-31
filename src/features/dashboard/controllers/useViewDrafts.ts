@@ -1,6 +1,8 @@
 "use client";
 
 import { useOfflineViews } from "./useOfflineViews";
+import type { PinnedViews } from "./usePinnedViews";
+import { useWorkingCopies } from "./useWorkingCopies";
 import type { SessionState } from "@/lib/session/session";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -108,9 +110,10 @@ export function useViewDrafts(
 	datasets: DatasetDefinition[],
 	definitions: ReadonlyMap<string, DatasetDefinition>,
 	initialConfig: DashboardConfig,
-	review: Pick<DashboardReview, "fields" | "available">,
+	review: Pick<DashboardReview, "fields" | "available" | "ready">,
 	session: SessionState,
-	restoreReady = true
+	restoreReady: boolean,
+	pins: PinnedViews
 ) {
 	const t                                     = useTranslations( "dashboard.workspace" );
 	const [ savedConfig, setSavedConfig ]       = useState<DashboardConfig>( initialConfig );
@@ -140,6 +143,21 @@ export function useViewDrafts(
 	const applied                               = useRef( snapshot );
 	const actionVersion                         = useRef( 0 );
 	const activeViewIdRef                       = useRef( activeViewId );
+	const copies                                = useWorkingCopies( {
+		datasets,
+		drafts: draftViews,
+		shown: savedConfig.views,
+		persisted: persistedIds,
+		hidden: store.hiddenViews,
+		revision: store.mode === "server" ? store.revision : "",
+		session,
+		hydrated,
+		listable: review.ready && !store.unreadable,
+		copyName: ( name ) => t( "viewCopy", { name } ),
+		open: _openRestored,
+	} );
+	const { touch }                             = copies;
+	const { restore: restorePins }              = pins;
 	useEffect( () => {
 		if ( !restoreReady || restored.current ) {
 			return;
@@ -174,9 +192,10 @@ export function useViewDrafts(
 			activeViewIdRef.current = next.activeViewId;
 			setActiveViewId( next.activeViewId );
 			setRecentIds( [ next.activeViewId ] );
+			restorePins( next.views.map( ( view ) => view.id ) );
 			setHydrated( true );
 		}
-	}, [ datasets, initialConfig, restoreReady ] );
+	}, [ datasets, initialConfig, restoreReady, restorePins ] );
 
 	useEffect( () => {
 		if ( !hydrated || store.mode !== "server" ) {
@@ -242,6 +261,8 @@ export function useViewDrafts(
 		if ( fallbackCopyId && recovered.has( fallbackId ) ) {
 			if ( fallback && fallback !== savedConfig.views.find( ( item ) => item.id === fallbackId ) ) {
 				next[ fallbackCopyId ] = { ...fallback, id: fallbackCopyId };
+				copies.move( fallbackId, fallbackCopyId );
+				pins.alsoPin( fallbackId, fallbackCopyId );
 				if ( activeViewId === fallbackId ) {
 					setActiveViewId( fallbackCopyId );
 					setRecentIds( ( current ) => updateRecentIds( current, fallbackCopyId ) );
@@ -356,9 +377,15 @@ export function useViewDrafts(
 		setSaveError( "" );
 	}
 
+	function _openRestored( view: DashboardViewConfig ) {
+		setDraftViews( ( previous ) => ( { ...previous, [ view.id ]: view } ) );
+		selectView( view.id );
+	}
+
 	const updateActiveView = useCallback(
 		( update: ( view: DashboardViewConfig ) => DashboardViewConfig ) => {
 			actionVersion.current += 1;
+			touch( activeViewId );
 			setDraftViews( ( previous ) => {
 				const current = previous[ activeViewId ] || activeView;
 				return current ? { ...previous, [ activeViewId ]: update( current ) } : previous;
@@ -366,7 +393,7 @@ export function useViewDrafts(
 			setSaveNotice( "" );
 			setSaveError( "" );
 		},
-		[ activeView, activeViewId ]
+		[ activeView, activeViewId, touch ]
 	);
 
 	const updateTable = useCallback(
@@ -420,7 +447,9 @@ export function useViewDrafts(
 			setSavedConfig( next );
 			setPersistedIds( _ids( next ) );
 			setDraftViews( ( previous ) => _afterSave( previous, viewId, draftAtSave, savedDraft, standIns ) );
+			copies.saved( viewId, savedDraft, savedStore.mode === "server" ? savedStore.revision : "" );
 			if ( savedId !== viewId ) {
+				pins.alsoPin( viewId, savedId );
 				setActiveViewId( ( current ) => ( current === viewId ? savedId : current ) );
 				setRecentIds( ( current ) => current.map( ( id ) => ( id === viewId ? savedId : id ) ) );
 			}
@@ -510,6 +539,8 @@ export function useViewDrafts(
 			delete next[ deletedViewId ];
 			return next;
 		} );
+		copies.drop( deletedViewId );
+		pins.unpin( deletedViewId );
 		const sameContext   = actionVersion.current === version && activeViewIdRef.current === deletedViewId;
 		if ( sameContext ) {
 			selectView( nextViewId );
@@ -523,6 +554,7 @@ export function useViewDrafts(
 
 	function openNewView( name: string, items: DashboardViewItem[] ) {
 		const id = newId( "view" );
+		touch( id );
 		setDraftViews( ( previous ) => ( { ...previous, [ id ]: { id, name, items } } ) );
 		selectView( id );
 	}
@@ -568,6 +600,8 @@ export function useViewDrafts(
 		offline,
 		// Publishing moves the server revision, which would turn unsaved edits here into conflicts.
 		offlinePanel: { ...offlinePanel, blocked: hasUnsavedEdits },
+		copyOutcomes: copies.outcomes,
+		leftCopies: copies.panel,
 		signedOut,
 		saveError: saveError ? t( saveError ) : "",
 		saveNotice: saveNotice ? t( saveNotice ) : "",

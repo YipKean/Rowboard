@@ -1,4 +1,5 @@
 import { hasOfflineViewDrafts } from "./offlineViewDrafts";
+import { hasViewWorkingCopies } from "./viewWorkingCopy";
 import type { DatasetDefinition } from "@/lib/datasets/contracts";
 import { workspaceStorage } from "@/lib/session/scopedStorage";
 import { pageWorkspaceScope, scopedName, scopeIsCurrent } from "@/lib/session/workspaceScope";
@@ -81,8 +82,9 @@ export async function loadViewConfig( datasets: DatasetDefinition[] ): Promise<L
 		const cacheWarning = !( await _writeServerCache( text, response.revision ?? "", before ) );
 		return _loaded( text, datasets, "server", response.revision ?? "", false, cacheWarning );
 	}
-	// An absent server copy is a conflict for an existing draft, never an invitation to restore its old base.
-	if ( hasOfflineViewDrafts() ) {
+	// An absent server copy is a conflict for an existing draft or kept edit, never an invitation to restore
+	// its old base. Views saved only in this browser were never there, so a kept edit does not hold them back.
+	if ( hasOfflineViewDrafts() || ( cache.mode === "server" && hasViewWorkingCopies() ) ) {
 		return _loaded( null, datasets, "server", response.revision ?? "", false, cache.warning );
 	}
 	return _seedServer( cache.text, datasets, response.revision ?? "", cache.warning );
