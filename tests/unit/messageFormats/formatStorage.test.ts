@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { addGroup, removeGroup, switchSet } from "@/lib/messageFormats/changes";
 import { EMPTY_FORMATS, type FormatDocument } from "@/lib/messageFormats/document";
+import { isDemoVisitor } from "@/lib/session/session";
 import { isFormatsEvent, loadFormats, saveFormats } from "@/features/messageFormats/formatStorage";
 
 const scopeKey  = "general-data-dashboard.workspace-scope.v1";
@@ -113,6 +114,20 @@ test( "without the server the last copy still reads messages, and cannot be chan
 		const loaded = await loadFormats();
 		assert.deepEqual( [ loaded.document, loaded.readOnly ], [ shops, readOnly ] );
 	}
+} );
+
+test( "a demo never opens an account's formats to a browser whose session ended", async ( context ) => {
+	const browser = fakeBrowser( context, [
+		stored( shops, "r1" ),
+		() => Response.json( { signedIn: false, demo: true }, { status: 401 } ),
+	] );
+	await loadFormats();
+	const before  = new Map( browser.values );
+	const loaded  = await loadFormats();
+	assert.deepEqual( [ loaded.place, loaded.document, loaded.readOnly ], [ "server", shops, "signedOut" ] );
+	assert.equal( loaded.demo, undefined );
+	assert.deepEqual( browser.values, before );
+	assert.equal( isDemoVisitor( { status: "signedOut", demo: true } ), false );
 } );
 
 test( "formats from a newer Rowboard are not replaced", async ( context ) => {

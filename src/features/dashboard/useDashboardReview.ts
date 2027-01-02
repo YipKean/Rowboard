@@ -63,7 +63,9 @@ function _lookupFromJson( id: string, name: string, json: string ): LookupDefini
 export function useDashboardReview(
 	datasets: DatasetDefinition[],
 	restoreReady = true,
-	allowLookupRules = false
+	allowLookupRules = false,
+	// A demo visitor without an account. The server refuses every save, and that is no problem to report.
+	demoVisitor = false
 ) {
 	const t                                 = useTranslations( "review.validation" );
 	const describeLookupError               = useCallback(
@@ -112,14 +114,16 @@ export function useDashboardReview(
 		}
 	}, [] );
 
-	const { ready, storage, refused, syncs, blockedRef, runSync } = useReviewSync( {
-		restoreReady,
-		adoptStored,
-		datasetsRef,
-		canPersistRef,
-		setError,
-	} );
-	const refusedEdits                                            = useRefusedEdits( {
+	const {
+		ready,
+		storage,
+		refused: serverRefused,
+		syncs,
+		blockedRef,
+		runSync,
+	} = useReviewSync( { restoreReady, adoptStored, datasetsRef, canPersistRef, setError } );
+	const refused      = serverRefused && !demoVisitor;
+	const refusedEdits = useRefusedEdits( {
 		ready,
 		syncs,
 		datasetsRef,
@@ -621,7 +625,7 @@ export function useDashboardReview(
 		refused,
 		// Edits the server refused for what they are, such as their size.
 		refusedEdits,
-		error: error ? t( error ) : "",
+		error: error && !( demoVisitor && error === "syncSignedOut" ) ? t( error ) : "",
 		lookups: state.lookups,
 		fields: state.fields,
 		lookupUsageFields: lookupUsageFields( state ),

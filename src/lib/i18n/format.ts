@@ -1,8 +1,10 @@
+import type { FieldFormat } from "@/lib/datasets/contracts";
 import type { DecimalText } from "@/lib/decimal";
 import { locale } from "./messages";
 
 const integers = new Intl.NumberFormat( locale, { maximumFractionDigits: 0 } );
 const decimals = new Intl.NumberFormat( locale, { maximumFractionDigits: 8 } );
+const amounts  = new Intl.NumberFormat( locale, { minimumFractionDigits: 2, maximumFractionDigits: 8 } );
 const utcDay   = new Intl.DateTimeFormat( "en-GB", {
 	day: "2-digit",
 	month: "short",
@@ -14,8 +16,11 @@ export function formatUtcDay( value: string ) {
 	return utcDay.format( new Date( value ) );
 }
 
-export function formatDatasetNumber( value: number, integer: boolean ) {
-	return ( integer ? integers : decimals ).format( value );
+export function formatDatasetNumber( value: number, format?: FieldFormat ) {
+	if ( format === "integer" ) {
+		return integers.format( value );
+	}
+	return ( format === "money" ? amounts : decimals ).format( value );
 }
 
 function _currencyFormatter( currency: string ) {

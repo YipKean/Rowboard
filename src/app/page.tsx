@@ -33,7 +33,9 @@ export default function Page() {
 	const liveSources     = useLiveSources( scopeReady.ready );
 	const [ formatDesk ]  = useState( createFormatDesk );
 	const sourceAdapters  = useMemo(
-		() => liveSources && dashboardAdapters( liveSources.sources, formatDesk, liveSources.receivedOrder ),
+		() =>
+			liveSources &&
+			dashboardAdapters( liveSources.sources, formatDesk, liveSources.receivedOrder, liveSources.demo ),
 		[ liveSources, formatDesk ]
 	);
 	const pendingEditsRef = useRef( false );
@@ -81,13 +83,15 @@ const rereadBindings = new WeakMap<object, WeakMap<DatasetBinding, DatasetBindin
 
 /**
  * The live bindings as new ones for each set of formats, so tables and charts read their records again
- * when a format changes. The same formats and binding give the same result, so nothing else reloads.
+ * when a format changes. On a demo the made-up records are read again too. The same formats and binding give
+ * the same result, so nothing else reloads.
  */
-function reread( bindings: ReadonlyMap<string, DatasetBinding>, formats: object ) {
+function reread( bindings: ReadonlyMap<string, DatasetBinding>, formats: object, demo = false ) {
 	const known = rereadBindings.get( formats ) ?? new WeakMap<DatasetBinding, DatasetBinding>();
 	rereadBindings.set( formats, known );
 	return [ ...bindings ].map( ( [ id, binding ] ) => {
-		const next = binding.authentication === "none" ? binding : ( known.get( binding ) ?? { ...binding } );
+		const next =
+			binding.authentication === "none" && !demo ? binding : ( known.get( binding ) ?? { ...binding } );
 		known.set( binding, next );
 		return [ id, next ] as const;
 	} );
@@ -139,11 +143,11 @@ function Workspace( {
 		() => ( {
 			...liveConnections,
 			bindings: new Map( [
-				...reread( liveConnections.bindings, formats.document ),
+				...reread( liveConnections.bindings, formats.document, formats.demo ),
 				...imports.bindings.map( ( binding ) => [ binding.dataset.id, binding ] as const ),
 			] ),
 		} ),
-		[ liveConnections, imports.bindings, formats.document ]
+		[ liveConnections, imports.bindings, formats.document, formats.demo ]
 	);
 	const { observer }    = discovery;
 	const newFields       = useCallback(

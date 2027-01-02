@@ -1,8 +1,12 @@
 import { cardMessages } from "./cardMessages";
+import { welcomeMessages } from "./welcomeMessages";
+import { tourMessages } from "./tourMessages";
 export const locale = "en" as const;
 
 export const messages = {
 	cards: cardMessages,
+	welcome: welcomeMessages,
+	tour: tourMessages,
 	common: {
 		application: {
 			title: "Rowboard",

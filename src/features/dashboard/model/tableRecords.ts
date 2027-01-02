@@ -43,7 +43,7 @@ export function displayValue( value: unknown, field: DatasetField, zone = defaul
 		return String( value );
 	}
 	if ( field.type === "number" && typeof value === "number" ) {
-		return formatDatasetNumber( value, field.format === "integer" );
+		return formatDatasetNumber( value, field.format );
 	}
 	if ( field.type === "date" ) {
 		if ( validFilterDate( value ) ) {

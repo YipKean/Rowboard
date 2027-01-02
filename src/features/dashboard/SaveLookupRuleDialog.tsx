@@ -85,7 +85,13 @@ export default function SaveLookupRuleDialog( {
 					<button type="button" onClick={ onClose }>
 						{ t( "saveRuleNotNow" ) }
 					</button>
-					<button type="button" className={ styles.primary } disabled={ !ruleCanSave } onClick={ save }>
+					<button
+						type     ="button"
+						className={ styles.primary }
+						data-tour="save-rule"
+						disabled ={ !ruleCanSave }
+						onClick  ={ save }
+					>
 						{ requiresMove ? t( "saveRuleMoveAction" ) : t( "saveRuleSave" ) }
 					</button>
 				</div>

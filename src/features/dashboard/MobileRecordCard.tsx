@@ -64,19 +64,21 @@ export default function MobileRecordCard( {
 				<div className={ styles.recordHeaderActions }>
 					{ visibleReviewFields.length > 0 && (
 						<ExpandingButton
-							label        ={ t( "fields" ) }
-							title        ={ fieldsLabel }
-							className    ={ styles.reviewDetailsButton }
-							expanded     ={ reviewFieldsOpen }
-							aria-label   ={ fieldsLabel }
-							aria-expanded={ reviewFieldsOpen }
-							aria-controls={ reviewPanelId }
-							icon         ={
+							label           ={ t( "fields" ) }
+							title           ={ fieldsLabel }
+							className       ={ styles.reviewDetailsButton }
+							data-tour       ="fields"
+							data-tour-record={ id }
+							expanded        ={ reviewFieldsOpen }
+							aria-label      ={ fieldsLabel }
+							aria-expanded   ={ reviewFieldsOpen }
+							aria-controls   ={ reviewPanelId }
+							icon            ={
 								<svg viewBox="0 0 24 24" aria-hidden="true">
 									<path d="m6 9 6 6 6-6" />
 								</svg>
 							}
-							onClick      ={ onToggleFields }
+							onClick         ={ onToggleFields }
 						/>
 					) }
 					{ sourceDetailsButton }

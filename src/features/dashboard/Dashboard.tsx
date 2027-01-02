@@ -2,6 +2,11 @@
 import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
 import { Button } from "@/components/ui/button/Button";
 import SaveLookupRuleDialog from "./SaveLookupRuleDialog";
+import DemoTour from "@/components/tour/DemoTour";
+import { tourSteps } from "@/components/tour/tourPlan";
+import { useDemoTour } from "@/components/tour/useDemoTour";
+import { startingDashboardConfig } from "@/lib/demo/spendingWorkspace";
+import { isDemoVisitor } from "@/lib/session/session";
 import { pageWorkspaceScope } from "@/lib/session/workspaceScope";
 import { canDraftOffline } from "./persistence/offlineViewDrafts";
 import OfflineViewDrafts from "./OfflineViewDrafts";
@@ -33,7 +38,6 @@ import type {
 } from "@/lib/datasets/contracts";
 import { checkSnapshotReplacement } from "./controllers/checkSnapshotReplacement";
 import {
-	defaultDashboardConfig,
 	defaultTableField,
 	defaultTableForDataset,
 	tableItem,
@@ -182,14 +186,16 @@ export default function Dashboard( {
 	const restoreReady                                = ( imports?.ready ?? true ) && fieldsReady;
 	const [ session, refreshSession ]                 = useSession();
 	const viewerReadOnly                              = session.status === "signedIn" && session.role === "viewer";
+	const demoVisitor                                 = isDemoVisitor( session );
 	const allowLookupRules                            =
 		session.status === "off" ||
 		( session.status === "signedIn" && !viewerReadOnly ) ||
-		( session.status === "unavailable" && ( pageWorkspaceScope().kind === "device" || canDraftOffline() ) );
-	const review                                      = useDashboardReview( datasets, restoreReady, allowLookupRules );
+		( session.status === "unavailable" && ( pageWorkspaceScope().kind === "device" || canDraftOffline() ) ) ||
+		demoVisitor;
+	const review                                      = useDashboardReview( datasets, restoreReady, allowLookupRules, demoVisitor );
 	const saveStateId                                 = useId();
 	const reviewStorageLabel                          = review.storage === "server" ? "reviewStorageServer" : "reviewStorage";
-	const initialConfig                               = useMemo( () => defaultDashboardConfig( datasets ), [ datasets ] );
+	const initialConfig                               = useMemo( () => startingDashboardConfig( datasets ), [ datasets ] );
 	const definitions                                 = useMemo( () => new Map( datasets.map( ( dataset ) => [ dataset.id, dataset ] ) ), [ datasets ] );
 	const sourceFields                                = useMemo(
 		() => _sourceFieldLists( adapters, fieldLimitReached ),
@@ -197,6 +203,7 @@ export default function Dashboard( {
 	);
 	const [ screen, setScreen ]                       = useState<WorkspaceScreen>( "view" );
 	const [ formatsOpened, setFormatsOpened ]         = useState( false );
+	const showView                                    = useCallback( () => setScreen( "view" ), [] );
 	const showingLookups                              = screen === "lookups";
 	const [ replacementLock, setReplacementLock ]     = useState( false );
 	const [ utility, setUtility ]                     = useState<{
@@ -257,6 +264,7 @@ export default function Dashboard( {
 	// An unsaved view this browser could not keep is in this page only.
 	const copyFailed                  = [ ...copyOutcomes.values() ].includes( "failed" );
 	useWorkspaceScope( session );
+	const tour                        = useDemoTour( demoVisitor && hydrated && !!renderFormats );
 	// Keep draft state current; Page reads pending review edits directly when sign-out is requested.
 	useLayoutEffect( () => {
 		if ( pendingEditsRef ) {
@@ -507,6 +515,7 @@ export default function Dashboard( {
 				onSelectView     ={ selectView }
 				onShowLookups    ={ () => setScreen( "lookups" ) }
 				onShowFormats    ={ renderFormats && openFormats }
+				onTakeTour       ={ demoVisitor ? tour.start : undefined }
 				onShowSettings   ={ ( opener ) => setUtility( { kind: "workspace", opener } ) }
 				viewAction       ={
 					<AddMenu
@@ -736,6 +745,19 @@ export default function Dashboard( {
 					</SortableTableGrid>
 				</section>
 			</WorkspaceNavigation>
+			{ tour.running && (
+				<DemoTour
+					steps        ={ tourSteps(
+						review.fields.some( ( field ) => field.type === "lookup" && field.settings?.enabled ),
+						activeView.items.some( ( item ) => item.kind === "chart" )
+					) }
+					screen       ={ screen === "view" || screen === "formats" ? screen : "other" }
+					greeted      ={ tour.running === "menu" }
+					onShowFormats={ openFormats }
+					onShowView   ={ showView }
+					onEnd        ={ tour.end }
+				/>
+			) }
 			<ModalPresence>
 				{ cards.editor && cards.editing && editingRow && (
 					<CardEditor

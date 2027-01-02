@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DEMO_APP, demoMessage } from "@/lib/demo/demoMessage";
 import { activateFormats } from "@/lib/messageFormats/apply";
 import { parseBuiltInSets, type BuiltInSet } from "@/lib/messageFormats/builtInSets";
+import { DEMO_SOURCE_ID } from "@/lib/datasets/liveSources";
 import type { Change } from "@/lib/messageFormats/changes";
 import { EMPTY_FORMATS } from "@/lib/messageFormats/document";
 import type { FormatDesk } from "@/lib/messageFormats/recentMessages";
@@ -46,6 +48,9 @@ export function useMessageFormats( desk: FormatDesk ) {
 			if ( !same ) {
 				// Before the state, because tables start reading in the same commit.
 				desk.use( activateFormats( next.document ) );
+			}
+			if ( next.demo && !desk.recent().messages.some( ( message ) => message.sourceId === DEMO_SOURCE_ID ) ) {
+				desk.add( [ demoMessage() ], [ DEMO_APP ] );
 			}
 			setLoaded( latest.current );
 		},

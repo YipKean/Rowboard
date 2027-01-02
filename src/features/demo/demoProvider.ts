@@ -6,6 +6,8 @@ import type {
 	SourceProvider,
 } from "@/lib/datasets/contracts";
 import { checkDatasetRequest, DatasetReadError } from "@/lib/datasets/contracts";
+import type { FormatDesk } from "@/lib/messageFormats/recentMessages";
+import { spendingRecords, spendingSchema } from "./spendingDemo";
 
 const demoRecords: DatasetRecord[] = [
 	{
@@ -142,16 +144,19 @@ function matches( record: DatasetRecord, filter: DatasetFilter ) {
 	return true;
 }
 
-function filtered( filters: DatasetFilter[] ) {
-	return demoRecords.filter( ( record ) => filters.every( ( filter ) => matches( record, filter ) ) );
+function filtered( records: DatasetRecord[], filters: DatasetFilter[] ) {
+	return records.filter( ( record ) => filters.every( ( filter ) => matches( record, filter ) ) );
 }
 
-export function createDemoSession(): DatasetSession {
+function _session(
+	schema: typeof demoSchema | typeof spendingSchema,
+	records: () => DatasetRecord[]
+): DatasetSession {
 	return {
 		async read( request, signal ) {
 			signal.throwIfAborted();
-			checkDatasetRequest( request, demoSchema.capabilities );
-			const source                = filtered( request.filters );
+			checkDatasetRequest( request, schema.capabilities );
+			const source                = filtered( records(), request.filters );
 			const start                 = request.cursor ? Number( request.cursor ) : 0;
 			if ( !Number.isSafeInteger( start ) || start < 0 ) {
 				throw new DatasetReadError( "unsupported-query", "The demo cursor is invalid." );
@@ -167,7 +172,7 @@ export function createDemoSession(): DatasetSession {
 		},
 		async readDetail( recordId, signal ) {
 			signal.throwIfAborted();
-			const record = demoRecords.find( ( item ) => item.id === recordId );
+			const record = records().find( ( item ) => item.id === recordId );
 			if ( !record ) {
 				throw new DatasetReadError( "missing-record", "Demo record is no longer available." );
 			}
@@ -176,7 +181,24 @@ export function createDemoSession(): DatasetSession {
 	};
 }
 
+export function createDemoSession() {
+	return _session( demoSchema, () => demoRecords );
+}
+
 export const demoProvider = {
 	authentication: "none",
 	datasets: { "field-notes": { definition: demoSchema, createSession: createDemoSession } },
 } satisfies SourceProvider;
+
+/** The spending records that only a public demo has, with the payments that the formats on `desk` read. */
+export function createSpendingProvider( desk?: FormatDesk ) {
+	return {
+		authentication: "none",
+		datasets: {
+			spending: {
+				definition: spendingSchema,
+				createSession: () => _session( spendingSchema, () => spendingRecords( desk ) ),
+			},
+		},
+	} satisfies SourceProvider;
+}

@@ -1,0 +1,170 @@
+/* A dark bar and an orange ring over the dashboard. The layer covers the window and lets presses through. */
+.layer {
+	--mark: #e49962;
+	--mark-edge: #8a4a1c;
+	--tour-ease: cubic-bezier(0.23, 1, 0.32, 1);
+	position: fixed;
+	inset: 0;
+	width: auto;
+	height: auto;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	background: none;
+	color: #fff;
+	pointer-events: none;
+}
+.shade,
+.ping,
+.edge,
+.ring {
+	position: absolute;
+	inset: 0;
+	opacity: 0;
+	transition: opacity 200ms ease;
+}
+.layer[data-on] :is(.shade, .edge, .ring) {
+	opacity: 1;
+}
+.shade {
+	background: rgb(24 24 47 / 52%);
+}
+.edge {
+	background: var(--mark-edge);
+}
+.ring,
+.ping {
+	background: var(--mark);
+}
+.bar {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	padding: 14px 16px max(12px, env(safe-area-inset-bottom));
+	background: #18182f;
+	pointer-events: auto;
+}
+.text {
+	display: grid;
+	align-items: center;
+	min-height: 48px;
+	margin: 0;
+	font-size: 17px;
+	line-height: 24px;
+	text-wrap: balance;
+	transition:
+		opacity 200ms var(--tour-ease),
+		transform 200ms var(--tour-ease);
+}
+@starting-style {
+	.text {
+		opacity: 0;
+		transform: translateX(16px);
+	}
+}
+.spoken {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+}
+.row button {
+	min-height: 44px;
+	padding: 8px 12px;
+	border: 0;
+	border-radius: 12px;
+	background: none;
+	color: #e6e1f7;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+.row button:focus-visible {
+	outline: 3px solid #fff;
+	outline-offset: 2px;
+}
+.row .go {
+	width: 96px;
+	padding-inline: 0;
+	background: var(--mark);
+	color: #18182f;
+}
+.row .go:disabled {
+	background: none;
+	color: var(--mark);
+	cursor: default;
+	opacity: 1;
+}
+.progress {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin-right: auto;
+	color: #cfc9e6;
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.progress i {
+	position: relative;
+	width: 14px;
+	height: 4px;
+	border-radius: 2px;
+	background: #4a4868;
+	overflow: hidden;
+}
+.progress i::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: var(--mark);
+	transform: scaleX(0);
+	transform-origin: 0 50%;
+	transition: transform 320ms var(--tour-ease);
+}
+.progress i[data-state="now"]::after {
+	transform: scaleX(0.5);
+}
+.progress i[data-state="done"]::after {
+	transform: none;
+}
+.progress span {
+	margin-left: 6px;
+}
+@media (min-width: 701px) {
+	.bar {
+		right: auto;
+		bottom: 16px;
+		left: 50%;
+		width: 520px;
+		margin-left: -260px;
+		padding: 14px 20px;
+		border-radius: 18px;
+		box-shadow: 0 14px 40px rgb(24 12 70 / 35%);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.text,
+	.progress i::after {
+		transition: opacity 100ms;
+	}
+	@starting-style {
+		.text {
+			opacity: 0;
+			transform: none;
+		}
+	}
+}

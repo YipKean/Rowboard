@@ -1,4 +1,5 @@
 import { authorize } from "@/server/accounts/authorize";
+import { demoAnswer } from "@/server/demoAnswer";
 import { jsonResponse } from "@/server/http";
 import { FIRST_SOURCE_ID } from "@/lib/datasets/liveSources";
 import { isBuiltInSource } from "@/server/notifications/builtInReceiver";
@@ -16,5 +17,10 @@ export async function GET( request: Request ) {
 	if ( isBuiltInSource( null ) ) {
 		receivedOrder.push( FIRST_SOURCE_ID );
 	}
-	return jsonResponse( receivedOrder.length ? { sources, receivedOrder } : { sources } );
+	return jsonResponse( {
+		sources,
+		...( receivedOrder.length ? { receivedOrder } : {} ),
+		// With a workspace, only an account gets this far.
+		...( workspace ? {} : demoAnswer() ),
+	} );
 }

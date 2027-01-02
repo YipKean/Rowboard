@@ -8,6 +8,7 @@ import { Modal } from "@/components/ui/dialog/Modal";
 import { ModalPresence } from "@/components/ui/dialog/ModalPresence";
 import ActionIcon from "@/components/ui/icons/ActionIcon";
 import { useUnsavedEditor } from "@/components/ui/unsaved/unsavedEditors";
+import { DEMO_MESSAGE_ID } from "@/lib/demo/demoMessage";
 import { newId } from "@/lib/newId";
 import { activateFormats, readMessage } from "@/lib/messageFormats/apply";
 import {
@@ -303,7 +304,12 @@ export default function MessageFormatsScreen( {
 	)?.id;
 
 	return (
-		<section ref={ screenRef } className={ styles.screen } aria-labelledby="message-formats-title">
+		<section
+			ref            ={ screenRef }
+			className      ={ styles.screen }
+			aria-labelledby="message-formats-title"
+			data-tour-read ={ reading.isRead( DEMO_MESSAGE_ID ) || undefined }
+		>
 			<header className={ styles.intro }>
 				<h2 id="message-formats-title">{ t( "title" ) }</h2>
 				<p>{ t( "intro" ) }</p>
@@ -346,7 +352,7 @@ export default function MessageFormatsScreen( {
 							{ notice && (
 								<p className={ styles.notice }>
 									{ t( `editor.${ notice }` ) }
-									<Button variant="quiet" onClick={ onOpenView }>
+									<Button variant="quiet" data-tour="open-view" onClick={ onOpenView }>
 										{ t( "editor.openView" ) }
 									</Button>
 								</p>

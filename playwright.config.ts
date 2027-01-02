@@ -68,5 +68,13 @@ export default defineConfig( {
 			},
 			reuseExistingServer: false,
 		},
+		// Only welcome.spec.ts and demo-tour.spec.ts use this one: a public demo, which new visitors enter by the
+		// welcome page.
+		{
+			command: "npx next start -p 3106",
+			url: "http://127.0.0.1:3106/api/health",
+			env: { RECEIVER_URL: "http://127.0.0.1:3100", DATA_DIR: "off", DEMO: "true" },
+			reuseExistingServer: false,
+		},
 	],
 } );

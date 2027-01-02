@@ -4,7 +4,8 @@
 	--modal-enter: 200ms var(--ease-out);
 	--modal-exit: 150ms var(--ease-in-out);
 	width: var(--modal-desktop-width, min(520px, calc(100vw - 32px)));
-	max-height: min(760px, calc(100dvh - 40px));
+	/* --tour-bar is the height of the demo tour's bar, which stays in view under every dialog. */
+	max-height: min(760px, calc(100dvh - 40px - var(--tour-bar, 0px)));
 	padding: 0;
 	border: 1px solid #e2dcef;
 	border-radius: 18px;
@@ -95,10 +96,10 @@
 		--modal-enter: var(--sheet-enter);
 		--modal-exit: var(--sheet-exit);
 		position: fixed;
-		inset: auto 0 0;
+		inset: auto 0 var(--tour-bar, 0px);
 		width: 100%;
 		max-width: none;
-		max-height: min(90dvh, 820px);
+		max-height: min(90dvh, 820px, calc(100dvh - var(--tour-bar, 0px) - 12px));
 		margin: 0;
 		border-right: 0;
 		border-bottom: 0;

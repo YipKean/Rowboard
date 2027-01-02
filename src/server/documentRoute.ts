@@ -1,5 +1,6 @@
 import "server-only";
 import { authorize, saveAuthorized } from "./accounts/authorize";
+import { demoAnswer } from "./demoAnswer";
 import type { DocumentStore } from "./documentStore";
 import { jsonResponse, readJsonBody } from "./http";
 import { currentWorkspace, type Workspace } from "./workspace";
@@ -57,7 +58,7 @@ export function documentRoute(
 	async function GET( request: Request ) {
 		const workspace  = currentWorkspace();
 		if ( !workspace ) {
-			return jsonResponse( { enabled: false } );
+			return jsonResponse( { enabled: false, ...demoAnswer() } );
 		}
 		const authorized = await authorize( workspace, request, "viewer" );
 		if ( "response" in authorized ) {

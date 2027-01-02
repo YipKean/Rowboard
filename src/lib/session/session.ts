@@ -3,18 +3,20 @@ import {
 	forgetSignOut,
 	isCacheScope,
 	leavingAccount,
+	pageWorkspaceScope,
 	rememberAccountScope,
 	withAccountEditLock,
 } from "./workspaceScope";
 
 export type AccountRole = "owner" | "editor" | "viewer";
 
+// `demo` is set when the server runs with DEMO=true. It only comes with an answer to somebody without an account.
 // `unavailable` means the server could not be reached, so nothing is known about the account.
 export type SessionState =
 	| { status: "loading" }
 	| { status: "unavailable" }
-	| { status: "off" }
-	| { status: "signedOut" }
+	| { status: "off"; demo?: true }
+	| { status: "signedOut"; demo?: true }
 	| { status: "signedIn"; username: string; role: AccountRole; scope: string };
 
 // `limited` holds the seconds the server asked the browser to wait.
@@ -26,18 +28,36 @@ const REQUEST_MS               = 8000;
 
 /** The session a GET /api/session body describes. */
 export function parseSession( body: unknown ): SessionState {
-	const value = body as { enabled?: unknown; user?: unknown } | null;
+	const value = body as { enabled?: unknown; user?: unknown; demo?: unknown } | null;
+	const demo  = value?.demo === true ? { demo: true as const } : {};
 	if ( value?.enabled === false ) {
-		return { status: "off" };
+		return { status: "off", ...demo };
 	}
 	if ( value?.enabled !== true ) {
 		return { status: "unavailable" };
 	}
 	if ( !value.user ) {
-		return { status: "signedOut" };
+		return { status: "signedOut", ...demo };
 	}
 	const user  = _user( value.user );
 	return user ? { status: "signedIn", ...user } : { status: "unavailable" };
+}
+
+/**
+ * True on a demo for somebody without an account, whose changes stay in this browser. False while this page
+ * still holds an account's copy, for example after its session ended.
+ */
+export function isDemoVisitor( session: SessionState ) {
+	return (
+		( session.status === "off" || session.status === "signedOut" ) &&
+		session.demo === true &&
+		holdsNoAccount()
+	);
+}
+
+/** True while this page works with the copy of somebody without an account. */
+export function holdsNoAccount() {
+	return [ "device", "signedOut" ].includes( pageWorkspaceScope().kind );
 }
 
 function _user( value: unknown ) {

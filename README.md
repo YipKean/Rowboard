@@ -117,11 +117,13 @@ The table is created on the first request. One-time codes, sign-in alerts and ap
 
 Amount, Direction and Merchant are filled in for the banks under [Bank rules](#bank-rules).
 
-For a public demo, set only `DATA_DIR=off`. Visitors then see the made-up field notes, and anything they import stays in their own browser.
+For a public demo, set only `DATA_DIR=off` and `DEMO=true`. Visitors then start on made-up spending records with cards, a chart and a table, and a short tour shows how to read a bank message and make their own category. Anything they change or import stays in their own browser.
+
+With `DEMO=true`, a new visitor sees a page that explains Rowboard first, at `/welcome`. Each browser is shown it once, and a cookie remembers that for a year. After that, and for anyone signed in, `/` opens the dashboard as usual. Search engines may list the welcome page, but not the dashboard.
 
 ### Accounts on Vercel
 
-With accounts on, views, review data and field names are kept in the same database, so all your devices share them. Someone who isn't signed in sees only the made-up field notes.
+With accounts on, views, review data and field names are kept in the same database, so all your devices share them. Someone who isn't signed in sees only made-up records.
 
 1. On your computer, in a copy of this repository, run `npm ci`, then create the owner:
 
@@ -183,6 +185,7 @@ The last sample is a one-time code, which must be refused. Everything else is st
 | `DATABASE_URL` | PostgreSQL database for the built-in receiver, and for [accounts on Vercel](#accounts-on-vercel) | none |
 | `NOTIFICATION_RULES` | [Bank rules](#bank-rules) for the built-in receiver: `on`, `off`, or the names to use, such as `tng,mae` | `on` |
 | `DATA_DIR` | Folder for server data, `database` to use `DATABASE_URL` instead, or `off` to keep everything in the browser | `data` |
+| `DEMO` | `true` for a [public demo](#host-it-on-vercel): new visitors see the page at `/welcome` once. Anything else is off | off |
 | `DEV_ALLOWED_ORIGINS` | Extra hostnames allowed to use the development server | none |
 | `DASHBOARD_HOST`, `DASHBOARD_PORT` | Address and port Docker publishes | `127.0.0.1`, `3001` |
 | `CLIENT_IP_HEADER` | Trusted proxy header with the visitor's address | none |

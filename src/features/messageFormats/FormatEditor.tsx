@@ -357,6 +357,7 @@ export default function FormatEditor( {
 						<textarea
 							ref             ={ wordingRef }
 							id              ={ `${ id }-wording` }
+							data-tour       ="wording"
 							rows            ={ 2 }
 							value           ={ wording }
 							spellCheck      ={ false }
@@ -382,8 +383,9 @@ export default function FormatEditor( {
 						<div className={ styles.suggestions }>
 							{ suggestions.map( ( { line } ) => (
 								<Button
-									key    ={ line }
-									onClick={ () => {
+									key      ={ line }
+									data-tour="message"
+									onClick  ={ () => {
 										change( { wording: line, test: line } );
 										wordingRef.current?.focus( { preventScroll: true } );
 									} }
@@ -460,7 +462,13 @@ export default function FormatEditor( {
 					</p>
 				) }
 				<Button onClick={ onCancel }>{ t( "cancel" ) }</Button>
-				<Button variant="primary" type="submit" disabled={ saving } aria-busy={ saving }>
+				<Button
+					variant  ="primary"
+					type     ="submit"
+					data-tour="save-format"
+					disabled ={ saving }
+					aria-busy={ saving }
+				>
 					{ t( saving ? "saving" : "save" ) }
 				</Button>
 			</div>

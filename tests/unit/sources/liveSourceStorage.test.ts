@@ -66,3 +66,27 @@ test( "without a server answer or a kept list there are no extra sources", async
 	answer( context, () => Response.json( {}, { status: 500 } ) );
 	assert.deepEqual( await loadLiveSources(), { sources: [], receivedOrder: [] } );
 } );
+
+test( "a visitor of a demo is told so, also later without the server", async ( context ) => {
+	const catalogue = { sources: [], receivedOrder: [] };
+	answer( context, () => Response.json( { sources: [], demo: true } ) );
+	assert.deepEqual( await loadLiveSources(), { ...catalogue, demo: true } );
+	answer( context, () => {
+		throw new TypeError( "Failed to fetch" );
+	} );
+	assert.deepEqual( await loadLiveSources(), { ...catalogue, demo: true } );
+
+	// A server with accounts says it while it asks for a sign-in.
+	answer( context, () => Response.json( { signedIn: false, demo: true }, { status: 401 } ) );
+	assert.deepEqual( await loadLiveSources(), { ...catalogue, demo: true } );
+
+	for ( const respond of [
+		() => Response.json( { sources: [] } ),
+		() => Response.json( { signedIn: false }, { status: 401 } ),
+	] ) {
+		stored.set( "general-data-dashboard.demo.v1", "1" );
+		answer( context, respond );
+		assert.deepEqual( await loadLiveSources(), catalogue );
+		assert.equal( stored.has( "general-data-dashboard.demo.v1" ), false );
+	}
+} );

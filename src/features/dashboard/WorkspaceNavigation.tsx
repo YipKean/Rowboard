@@ -31,6 +31,8 @@ type WorkspaceNavigationProps = {
 	onShowLookups: () => void;
 	/** Without this, the sidebar has no Message formats. */
 	onShowFormats?: () => void;
+	/** Only on a demo. */
+	onTakeTour?: () => void;
 	onShowSettings: ( opener: HTMLButtonElement ) => void;
 	heading?: ReactNode;
 	utilityActions: ReactNode;
@@ -51,15 +53,19 @@ type WorkspaceNavigationListProps = {
 	onSelectView: ( id: string ) => void;
 	onShowLookups: () => void;
 	onShowFormats?: () => void;
+	/** Only on a demo. */
+	onTakeTour?: () => void;
 	onShowSettings: ( opener: HTMLButtonElement ) => void;
 };
 
-type IconName = "view" | "lookups" | "formats" | "settings" | "accounts" | "collapse" | "menu" | "workspace";
+type IconName =
+	"view" | "lookups" | "formats" | "tour" | "settings" | "accounts" | "collapse" | "menu" | "workspace";
 
 const iconPaths: Record<IconName, string[]> = {
 	view: [ "M6.25 3.75h7.5l4 4v12.5H6.25z", "M13.75 3.75v4h4M9 12h6M9 15.5h6" ],
 	lookups: [ "M8 5.5h11M8 12h11M8 18.5h11", "M4.5 5.5h.01M4.5 12h.01M4.5 18.5h.01" ],
 	formats: [ "M4 5h16v11.5h-9L6.5 20v-3.5H4z", "m9.5 8.5-2 2.25 2 2.25M14.5 8.5l2 2.25-2 2.25" ],
+	tour: [ "M8 5.5v13l10.5-6.5z" ],
 	settings: [
 		"M4 7h8M16 7h4M4 17h4M12 17h8",
 		"M12 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
@@ -102,9 +108,11 @@ function WorkspaceNavigationList( {
 	onSelectView,
 	onShowLookups,
 	onShowFormats,
+	onTakeTour,
 	onShowSettings,
 }: WorkspaceNavigationListProps ) {
 	const t          = useTranslations( "dashboard.navigation" );
+	const tourT      = useTranslations( "tour" );
 	const id         = useId();
 	const viewGroups = [
 		{ key: "pinned", views: pinnedViews, hint: "pinnedHint" },
@@ -132,6 +140,12 @@ function WorkspaceNavigationList( {
 					>
 						<WorkspaceIcon name="formats" />
 						<span>{ t( "formats" ) }</span>
+					</button>
+				) }
+				{ onTakeTour && (
+					<button type="button" onClick={ onTakeTour }>
+						<WorkspaceIcon name="tour" />
+						<span>{ tourT( "start" ) }</span>
 					</button>
 				) }
 				<button
@@ -194,6 +208,7 @@ export default function WorkspaceNavigation( {
 	onSelectView,
 	onShowLookups,
 	onShowFormats,
+	onTakeTour,
 	onShowSettings,
 	heading,
 	utilityActions,
@@ -296,6 +311,12 @@ export default function WorkspaceNavigation( {
 			onShowFormats();
 			closeMobileMenu();
 		} );
+	const takeTour                     =
+		onTakeTour &&
+		( () => {
+			closeMobileMenu();
+			onTakeTour();
+		} );
 	// The drawer closes at once, so its scroll lock is released before the settings dialog takes its own,
 	// and focus returns to the menu button because the drawer's button is gone.
 	const openSettings                 = ( opener: HTMLButtonElement ) => {
@@ -358,6 +379,7 @@ export default function WorkspaceNavigation( {
 						onSelectView  ={ navigateToView }
 						onShowLookups ={ navigateToLookups }
 						onShowFormats ={ navigateToFormats }
+						onTakeTour    ={ takeTour }
 						onShowSettings={ openSettings }
 					/>
 				</aside>
@@ -432,6 +454,7 @@ export default function WorkspaceNavigation( {
 						onSelectView  ={ navigateToView }
 						onShowLookups ={ navigateToLookups }
 						onShowFormats ={ navigateToFormats }
+						onTakeTour    ={ takeTour }
 						onShowSettings={ openSettings }
 					/>
 				</div>

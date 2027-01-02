@@ -47,6 +47,12 @@ test( "the session response says whether accounts are on and who is signed in", 
 	assert.deepEqual( parseSession( { enabled: false } ), { status: "off" } );
 	assert.deepEqual( parseSession( { enabled: true, user: null } ), { status: "signedOut" } );
 	assert.deepEqual( parseSession( { enabled: true } ), { status: "signedOut" } );
+	assert.deepEqual( parseSession( { enabled: true, user: null, demo: true } ), {
+		status: "signedOut",
+		demo: true,
+	} );
+	assert.deepEqual( parseSession( { enabled: false, demo: true } ), { status: "off", demo: true } );
+	assert.deepEqual( parseSession( { enabled: true, user: null, demo: "true" } ), { status: "signedOut" } );
 	assert.deepEqual(
 		parseSession( { enabled: true, user: { username: "kim", role: "viewer", scope: "0123456789abcdef" } } ),
 		{ status: "signedIn", username: "kim", role: "viewer", scope: "0123456789abcdef" }

@@ -19,6 +19,8 @@ export type LoadedFormats = {
 	document: FormatDocument;
 	revision: string;
 	readOnly: ReadOnlyReason | null;
+	/** Set on a demo, for a visitor without an account. */
+	demo?: true;
 };
 
 export type SaveProblem =
@@ -75,6 +77,11 @@ function _fromServer( body: { revision?: unknown; formats?: unknown } ): LoadedF
 	return { place: "server", document, revision, readOnly: null };
 }
 
+async function _isDemo( response: Response ) {
+	const body = await response.json().catch( () => null );
+	return body?.demo === true;
+}
+
 export async function loadFormats(): Promise<LoadedFormats> {
 	try {
 		const response = await fetch( endpoint, {
@@ -82,23 +89,32 @@ export async function loadFormats(): Promise<LoadedFormats> {
 			signal: AbortSignal.timeout( REQUEST_MS ),
 		} );
 		if ( response.status === 401 ) {
-			return _serverCopy( "signedOut" );
+			// On a demo, a visitor's formats stay in this browser. An account whose session ended keeps its own copy.
+			const visitor = ( await _isDemo( response ) ) && pageWorkspaceScope().kind === "signedOut";
+			return visitor ? { ..._browserFormats(), demo: true } : _serverCopy( "signedOut" );
 		}
 		if ( !response.ok ) {
 			return _serverCopy( "offline" );
 		}
 		const body     = await response.json();
-		return body?.enabled === false ? _browserFormats() : _fromServer( body );
+		if ( body?.enabled !== false ) {
+			return _fromServer( body );
+		}
+		return body.demo === true ? { ..._browserFormats(), demo: true } : _browserFormats();
 	} catch {
 		// A browser that never saw the server keep formats may be the one place that has them.
 		const local = _browserFormats();
+		if ( local.document !== EMPTY_FORMATS && pageWorkspaceScope().kind === "signedOut" ) {
+			// A demo visitor's formats keep reading. Only the server's answer makes them editable.
+			return { ...local, readOnly: local.readOnly ?? "offline" };
+		}
 		return local.document === EMPTY_FORMATS || pageWorkspaceScope().kind !== "device"
 			? _serverCopy( "offline" )
 			: local;
 	}
 }
 
-function _saveInBrowser( change: Change ): SaveResult {
+function _saveInBrowser( change: Change, demo?: true ): SaveResult {
 	// Read again, because another tab may have saved since.
 	const current = _browserFormats();
 	if ( current.readOnly ) {
@@ -117,7 +133,7 @@ function _saveInBrowser( change: Change ): SaveResult {
 	} catch {
 		return { ok: false, problem: "storage" };
 	}
-	return { ok: true, loaded: { ...current, document: next } };
+	return { ok: true, loaded: { ...current, document: next, ...( demo && { demo } ) } };
 }
 
 type Attempt = SaveResult | { ok: false; newer: LoadedFormats };
@@ -155,7 +171,7 @@ async function _put( loaded: LoadedFormats, next: FormatDocument ): Promise<Atte
 /** Makes one change and stores it. When another device saved first, the change is made on its copy. */
 export async function saveFormats( loaded: LoadedFormats, change: Change ): Promise<SaveResult> {
 	if ( loaded.place === "browser" ) {
-		return _saveInBrowser( change );
+		return _saveInBrowser( change, loaded.demo );
 	}
 	if ( !scopeIsCurrent() ) {
 		return { ok: false, problem: "signedOut" };

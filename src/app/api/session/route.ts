@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { clientAddress } from "@/server/accounts/clientAddress";
 import { SESSION_COOKIE, sessionCookie } from "@/server/accounts/sessionCookie";
 import { SESSION_SECONDS, type SessionUser } from "@/server/accounts/sessions";
+import { demoAnswer } from "@/server/demoAnswer";
 import { jsonResponse, readJsonBody } from "@/server/http";
 import { currentWorkspace } from "@/server/workspace";
 
@@ -10,12 +11,16 @@ const MAX_BODY_BYTES = 4 * 1024;
 export async function GET() {
 	const workspace = currentWorkspace();
 	if ( !workspace ) {
-		return jsonResponse( { enabled: false } );
+		return jsonResponse( { enabled: false, ...demoAnswer() } );
 	}
 	try {
 		const token = ( await cookies() ).get( SESSION_COOKIE )?.value;
 		const user  = await workspace.sessionUser( token );
-		return jsonResponse( { enabled: true, user: user && _publicUser( user ) } );
+		return jsonResponse( {
+			enabled: true,
+			user: user && _publicUser( user ),
+			...( user ? {} : demoAnswer() ),
+		} );
 	} catch ( error ) {
 		console.error( "Session read failed.", error );
 		return jsonResponse( { error: "The session could not be read." }, 500 );

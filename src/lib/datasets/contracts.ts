@@ -1,5 +1,5 @@
 export type FieldType      = "text" | "number" | "boolean" | "date" | "json";
-export type FieldFormat    = "datetime" | "epoch-ms" | "integer" | "decimal" | "plain";
+export type FieldFormat    = "datetime" | "epoch-ms" | "integer" | "decimal" | "money" | "plain";
 export type FilterOperator = "contains" | "equals" | "startsWith" | "greaterThan" | "lessThan";
 
 export type DatasetField = {
@@ -223,6 +223,7 @@ function isFieldFormat( value: unknown ): value is FieldFormat {
 		value === "epoch-ms" ||
 		value === "integer" ||
 		value === "decimal" ||
+		value === "money" ||
 		value === "plain"
 	);
 }

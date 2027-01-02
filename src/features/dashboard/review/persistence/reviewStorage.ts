@@ -1,4 +1,5 @@
 import type { DatasetDefinition } from "@/lib/datasets/contracts";
+import { withDemoCategories } from "@/lib/demo/spendingWorkspace";
 import { workspaceStorage } from "@/lib/session/scopedStorage";
 import { pageWorkspaceScope } from "@/lib/session/workspaceScope";
 import { emptyState, hashHex, restoreState, serializeState, type ReviewState } from "../model/reviewState";
@@ -42,7 +43,7 @@ export function readReviewRaw() {
 }
 
 export function restoreReview( raw: string | null, datasets: DatasetDefinition[] ) {
-	return raw ? restoreState( raw, datasets ) : emptyState();
+	return withDemoCategories( raw ? restoreState( raw, datasets ) : emptyState(), datasets );
 }
 
 // Reuse the existing one-character pending flag when quota prevents a new key.

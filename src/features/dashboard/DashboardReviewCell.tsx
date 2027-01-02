@@ -108,13 +108,16 @@ export default function DashboardReviewCell( {
 			{ smartLookup ? (
 				<div className={ styles.smartLookupCell }>
 					<button
-						ref          ={ lookupValueRef }
-						type         ="button"
-						className    ={ styles.smartLookupValue }
-						aria-label   ={ t( "change", { ...names, value: valueLabel( value, field ) } ) }
-						aria-haspopup="dialog"
-						title        ={ t( "chooseForRecord", names ) }
-						onClick      ={ ( event ) => setPickerOpener( event.currentTarget ) }
+						ref             ={ lookupValueRef }
+						type            ="button"
+						className       ={ styles.smartLookupValue }
+						data-tour       ="category"
+						data-tour-record={ recordId }
+						data-tour-status={ resolution.status }
+						aria-label      ={ t( "change", { ...names, value: valueLabel( value, field ) } ) }
+						aria-haspopup   ="dialog"
+						title           ={ t( "chooseForRecord", names ) }
+						onClick         ={ ( event ) => setPickerOpener( event.currentTarget ) }
 					>
 						<span>{ valueLabel( value, field ) }</span>
 						<svg viewBox="0 0 18 18" aria-hidden="true">
@@ -452,6 +455,7 @@ function SmartLookupPicker( {
 					<button
 						type     ="button"
 						className={ styles.createButton }
+						data-tour="create-category"
 						disabled ={ !trimmedSearch || duplicate || options.length >= MAX_LOOKUP_VALUES }
 						onClick  ={ createOption }
 					>
@@ -473,6 +477,7 @@ function SmartLookupPicker( {
 					<button
 						key         ={ option.id }
 						type        ="button"
+						data-tour-option
 						aria-pressed={ value === option.label }
 						onClick     ={ () => chooseOption( option.label ) }
 					>
@@ -548,10 +553,11 @@ function SmartLookupPicker( {
 							) : (
 								<label>
 									<input
-										type    ="checkbox"
-										checked ={ saveRule }
-										disabled={ !canSaveRule }
-										onChange={ ( event ) => setSaveRule( event.target.checked ) }
+										type     ="checkbox"
+										data-tour="with-rule"
+										checked  ={ saveRule }
+										disabled ={ !canSaveRule }
+										onChange ={ ( event ) => setSaveRule( event.target.checked ) }
 									/>
 									<span>{ t( "saveRuleFromRecord" ) }</span>
 								</label>

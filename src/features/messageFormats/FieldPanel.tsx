@@ -27,6 +27,7 @@ export function FieldButton( { name, onPick }: { name: string; onPick: ( name: s
 			className  ={ styles.fieldButton }
 			type       ="button"
 			data-own   ={ !isBuiltInField( name ) }
+			data-tour  ={ `field-${ name }` }
 			onMouseDown={ keepFocus }
 			onClick    ={ () => onPick( name ) }
 		>

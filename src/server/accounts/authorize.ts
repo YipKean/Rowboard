@@ -1,5 +1,6 @@
 import "server-only";
 import { WORKSPACE_SCOPE_HEADER } from "@/lib/session/workspaceScope";
+import { demoAnswer } from "../demoAnswer";
 import type { AccountRole } from "./accountDb.mjs";
 import { SESSION_COOKIE } from "./sessionCookie";
 import type { DocumentStorage } from "../documentStore";
@@ -22,7 +23,10 @@ class DeniedError extends Error {
 }
 
 function _denied( status: 401 | 403 | 500, error: string ) {
-	const body = status === 500 ? { error } : { error, signedIn: status === 403 };
+	const body =
+		status === 500
+			? { error }
+			: { error, signedIn: status === 403, ...( status === 401 ? demoAnswer() : {} ) };
 	return Response.json( body, { status, headers: { "Cache-Control": "no-store" } } );
 }
 

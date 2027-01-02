@@ -265,8 +265,8 @@
 	--modal-desktop-width: calc(100vw - 48px);
 }
 .expandedModal[data-modal] {
-	height: calc(100dvh - 32px);
-	max-height: calc(100dvh - 32px);
+	height: calc(100dvh - 32px - var(--tour-bar, 0px));
+	max-height: calc(100dvh - 32px - var(--tour-bar, 0px));
 }
 .expandedModal [data-modal-body] {
 	flex: 1 1 auto;
@@ -360,11 +360,11 @@
 		padding: 4px 16px 18px;
 	}
 	.expandedModal[data-modal] {
-		inset: 0;
+		inset: 0 0 auto;
 		width: 100%;
 		max-width: none;
-		height: 100dvh;
-		max-height: 100dvh;
+		height: calc(100dvh - var(--tour-bar, 0px));
+		max-height: calc(100dvh - var(--tour-bar, 0px));
 		border: 0;
 		border-radius: 0;
 	}
